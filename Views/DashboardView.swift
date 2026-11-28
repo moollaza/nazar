@@ -116,6 +116,9 @@ struct DashboardView: View {
         .frame(width: 420, height: 520)
         .background(Color(nsColor: .windowBackgroundColor))
         .onDisappear { pendingRemoval = nil }
+        .onChange(of: manager.providers.isEmpty) { _, isEmpty in
+            if isEmpty { pendingRemoval = nil }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
             if note.object is FloatingPanel { pendingRemoval = nil }
         }
@@ -655,23 +658,23 @@ struct OnboardingPicker: View {
             get: { selected.contains(entry.id) },
             set: { if $0 { selected.insert(entry.id) } else { selected.remove(entry.id) } }
         )
-        return HStack(spacing: 10) {
-            Toggle(entry.name, isOn: isOn)
-                .toggleStyle(.checkbox)
-                .labelsHidden()
-            ServiceIconView(name: entry.name, catalogId: entry.id)
-            Text(entry.name)
-                .lineLimit(1)
-            Spacer()
-            Text(entry.category)
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
+        return Toggle(isOn: isOn) {
+            HStack(spacing: 10) {
+                ServiceIconView(name: entry.name, catalogId: entry.id)
+                Text(entry.name)
+                    .lineLimit(1)
+                Spacer()
+                Text(entry.category)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+            .contentShape(Rectangle())
         }
+        .toggleStyle(.checkbox)
+        .accessibilityLabel(entry.name)
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
-        .contentShape(Rectangle())
-        .onTapGesture { isOn.wrappedValue.toggle() }
     }
 
     private func watch() {

@@ -253,8 +253,8 @@ final class JourneyUITests: XCTestCase {
         let row = githubRow(in: app)
 
         let filter = app.textFields["dashboard-filter"]
-        filter.click()
-        filter.typeText("zzz")
+        app.typeText("zzz")
+        XCTAssertEqual(filter.value as? String, "zzz", "The filter should have focus when the panel opens")
         XCTAssertTrue(row.waitForNonExistence(timeout: 5), "A filter with no match should hide the row")
         filter.typeKey("a", modifierFlags: .command)
         filter.typeKey(.delete, modifierFlags: [])

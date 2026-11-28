@@ -50,7 +50,7 @@ final class HistoryStore {
         if let last = attemptedAt[provider.id], now.timeIntervalSince(last) < Self.refreshInterval { return nil }
         attemptedAt[provider.id] = now
         return Task { [weak self] in
-            let fetched = await Self.fetch(url: url, session: session, name: provider.name)
+            let fetched = await Self.fetch(url: url, session: session, name: provider.name, componentIds: provider.componentIds)
             guard let self, let fetched, isCurrent(provider) else { return }
             self.intervals[provider.id] = fetched
         }
@@ -64,7 +64,9 @@ final class HistoryStore {
         builtFor[provider.id] = provider.type
     }
 
-    private nonisolated static func fetch(url: URL, session: URLSession, name: String) async -> [IncidentInterval]? {
+    /// With `componentIds`, keeps only incidents tagged with a followed
+    /// component, as `StatuspageSummary.scoped(to:)` does for live incidents.
+    private nonisolated static func fetch(url: URL, session: URLSession, name: String, componentIds: [String]?) async -> [IncidentInterval]? {
         do {
             let (data, response) = try await session.data(from: url)
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
@@ -77,7 +79,12 @@ final class HistoryStore {
                 return nil
             }
             let list = try JSONDecoder().decode(StatuspageIncidentList.self, from: data)
-            return list.incidents.compactMap(IncidentInterval.init(statuspage:))
+            var incidents = list.incidents
+            if let componentIds {
+                let listed = Set(componentIds)
+                incidents = incidents.filter { $0.components?.contains { $0.isFollowed(by: listed) } == true }
+            }
+            return incidents.compactMap(IncidentInterval.init(statuspage:))
         } catch {
             logger.warning("History fetch failed for \(name): \(error.localizedDescription)")
             return nil

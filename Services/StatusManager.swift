@@ -124,7 +124,7 @@ class StatusManager {
             return
         }
         do {
-            let saved = try JSONDecoder().decode([Provider].self, from: data)
+            let saved = try JSONDecoder().decode([Provider].self, from: data).map { Self.withCatalogFeed($0) }
             if !saved.isEmpty {
                 providers = saved
                 if !defaults.bool(forKey: "hasCompletedOnboarding") {
@@ -141,6 +141,21 @@ class StatusManager {
             logger.error("Failed to decode persisted providers (\(error.localizedDescription)). Backed up raw data at \(backupKey).")
             providers = []
         }
+    }
+
+    /// A catalog service polls what its catalog entry says now: URL, type
+    /// and component scope are read from the catalog on load, so a catalog
+    /// fix (a moved page, a new scope) reaches services added before it.
+    /// Scope is never persisted.
+    private static func withCatalogFeed(_ provider: Provider) -> Provider {
+        guard let id = provider.catalogEntryId,
+              let entry = Catalog.shared.entries.first(where: { $0.id == id }) else { return provider }
+        let current = Provider(from: entry)
+        var provider = provider
+        provider.baseURL = current.baseURL
+        provider.type = current.type
+        provider.componentIds = current.componentIds
+        return provider
     }
 
     func saveProviders() {
@@ -166,7 +181,7 @@ class StatusManager {
             logger.error("Refused to add provider with invalid URL: \(provider.baseURL)")
             return false
         }
-        guard !providers.contains(where: { $0.baseURL == provider.baseURL }) else {
+        guard !providers.contains(where: { $0.watchesSameFeed(as: provider) }) else {
             logger.warning("Refused to add duplicate provider: \(provider.baseURL)")
             return false
         }
@@ -481,9 +496,21 @@ class StatusManager {
 
     // MARK: - Statuspage JSON Parsing
 
+    static let followedComponentsMissing = "Followed components not found on status page"
+
     private func parseStatuspage(data: Data, provider: Provider) throws {
-        let decoder = JSONDecoder()
-        let summary = try decoder.decode(StatuspageSummary.self, from: data)
+        let page = try JSONDecoder().decode(StatuspageSummary.self, from: data)
+        let summary: StatuspageSummary
+        if let ids = provider.componentIds {
+            guard let scoped = page.scoped(to: ids) else {
+                logger.error("No followed components on the status page for \(provider.name)")
+                updateSnapshot(for: provider, error: Self.followedComponentsMissing)
+                return
+            }
+            summary = scoped
+        } else {
+            summary = page
+        }
 
         let indicatorStatus = ComponentStatus(fromIndicator: summary.status.indicator)
 

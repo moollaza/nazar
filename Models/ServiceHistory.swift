@@ -187,9 +187,10 @@ struct StatuspageHistoryIncident: Decodable {
     let updatedAt: String?
     let scheduledFor: String?
     let scheduledUntil: String?
+    let components: [StatuspageComponentRef]?
 
     enum CodingKeys: String, CodingKey {
-        case id, status, impact
+        case id, status, impact, components
         case createdAt = "created_at"
         case startedAt = "started_at"
         case resolvedAt = "resolved_at"

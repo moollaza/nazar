@@ -24,7 +24,6 @@ struct DashboardView: View {
     @State private var searchText = ""
     @State private var showIssuesOnly = false
     @State private var pendingRemoval: Provider?
-    @FocusState private var searchFocused: Bool
     @AppStorage("dashboardSort") private var sortOrder: DashboardSort = .severity
 
     /// Most catalog matches to list while filtering; enough to find a service
@@ -198,10 +197,6 @@ struct DashboardView: View {
 
             sortMenu
 
-            HoverButton(icon: "plus", fontSize: 13, help: "Add a service") {
-                searchFocused = true
-            }
-
             moreMenu
         }
         .padding(.horizontal, 16)
@@ -280,7 +275,6 @@ struct DashboardView: View {
                 .accessibilityIdentifier("dashboard-filter")
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
-                .focused($searchFocused)
                 // The field takes focus when the panel opens, so it gets Escape
                 // before the panel does. Clear the text first, then close.
                 .onExitCommand {
@@ -965,10 +959,10 @@ struct StatusBadge: View {
 
 struct HoverButton: View {
     let icon: String
-    var fontSize: CGFloat = 11
-    var isActive: Bool = false
-    var activeColor: Color = .orange
-    var help: String = ""
+    let fontSize: CGFloat
+    let isActive: Bool
+    let activeColor: Color
+    let help: String
     let action: () -> Void
     @State private var isHovered = false
 

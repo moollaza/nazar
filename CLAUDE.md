@@ -55,6 +55,8 @@ Before removing an entry, prove no readable endpoint exists. A dead `/api/v2/sum
 
 When a `statuspage` entry's page also covers other products (a parent company's page), set `component_ids` to that product's `components[].id` values from `/api/v2/summary.json`. A group id includes its children. The app then shows only those components and the incidents tagged with them, and the audit fails if an id leaves the page.
 
+The Settings window suggests services from installed apps. An app matches an entry when its name equals the entry name or extends it ("GitHub Desktop" matches GitHub), never when the entry name extends the app name (the "Sync" app is not "Sync for YNAB"). When a service's Mac app has a different name, set `app_bundle_ids` to the app's `CFBundleIdentifier` (Homebrew casks list it under `uninstall quit` or in `zap` paths).
+
 To add services: use the `statuspage-discovery` skill or `scripts/discover-services.py`.
 After any catalog edit, run `python3 scripts/check-service-count.py` and `python3 scripts/check-catalog-names.py`. Names must be the product name, not the status page title: no "Status Page", " - " suffixes, or "Inc." (CI runs both). The website, README, and OG image state the size as "N+" figures, and CI fails if a figure is above the real count, more than 200 below it, or if the `#catalog-cat-count` fallback doesn't match. To bring them in line, run `python3 scripts/check-service-count.py --fix` then `npm run build:og`, and commit the regenerated `website/og-image.*`.
 To verify catalog: `python3 scripts/audit-catalog.py` (also runs weekly via `.github/workflows/catalog-audit.yml`, which opens a `catalog-audit` issue when entries break)

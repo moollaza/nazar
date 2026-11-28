@@ -107,4 +107,45 @@ final class CatalogTests: XCTestCase {
         XCTAssertNotNil(github)
         XCTAssertEqual(github?.name, "GitHub")
     }
+
+    // MARK: - Installed app suggestions
+
+    private func suggestedIds(_ appNames: Set<String>, bundleIds: Set<String> = []) -> [String] {
+        Catalog.shared.suggestions(forAppNames: appNames, isInstalled: { bundleIds.contains($0) }).map(\.id).sorted()
+    }
+
+    func testAppMatchesEntryWithSameName() {
+        XCTAssertEqual(suggestedIds(["Airtable"]), ["airtable"])
+        XCTAssertEqual(suggestedIds(["zoom.us"]), ["zoom"])
+    }
+
+    func testAppNameThatExtendsEntryNameMatches() {
+        XCTAssertEqual(suggestedIds(["GitHub Desktop"]), ["github"])
+        XCTAssertEqual(suggestedIds(["1Password for Safari"]), ["1password"])
+    }
+
+    func testEntryNameThatExtendsAppNameDoesNotMatch() {
+        XCTAssertEqual(suggestedIds(["Sync"]), [])
+        XCTAssertEqual(suggestedIds(["Obsidian"]), [])
+        XCTAssertEqual(suggestedIds(["Dropbox"]), ["dropbox"])
+        XCTAssertEqual(suggestedIds(["Jira"]), ["jira"])
+        XCTAssertEqual(suggestedIds(["Smartsheet"]), ["smartsheet"])
+    }
+
+    func testInstalledBundleIdMatchesEntryWhoseNameDiffers() {
+        XCTAssertEqual(suggestedIds(["Superhuman"], bundleIds: ["com.superhuman.electron"]), ["superhuman-mail"])
+        XCTAssertEqual(suggestedIds(["Superhuman"]), [])
+    }
+
+    func testAppBundleIdsAreNonEmptyAndUnique() {
+        var owners: [String: String] = [:]
+        for entry in Catalog.shared.entries {
+            guard let ids = entry.appBundleIds else { continue }
+            XCTAssertFalse(ids.isEmpty, "\(entry.id): an empty app_bundle_ids matches nothing; omit the key instead")
+            for id in ids {
+                XCTAssertNil(owners[id], "\(id) is listed by both \(owners[id] ?? "") and \(entry.id)")
+                owners[id] = entry.id
+            }
+        }
+    }
 }

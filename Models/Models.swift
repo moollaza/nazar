@@ -16,11 +16,15 @@ struct CatalogEntry: Identifiable, Codable, Equatable {
     /// Statuspage component ids this entry follows when its page is shared
     /// with other products. Nil follows the whole page.
     var componentIds: [String]? = nil
+    /// Bundle ids of this service's Mac apps, for apps whose name does not
+    /// match the entry name ("Superhuman" is "Superhuman Mail").
+    var appBundleIds: [String]? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, type, category, platform
         case baseURL = "base_url"
         case componentIds = "component_ids"
+        case appBundleIds = "app_bundle_ids"
     }
 }
 
@@ -84,44 +88,49 @@ struct Catalog {
             .map(\.entry)
     }
 
-    /// Returns catalog entries that match installed applications in /Applications.
-    /// Uses strict matching to avoid false positives (e.g. "Obsidian" != "Obsidian Security").
+    /// Returns catalog entries that match installed applications.
     func suggestFromInstalledApps() -> [CatalogEntry] {
-        let fm = FileManager.default
         var appNames: Set<String> = []
-
         for dir in ["/Applications", NSHomeDirectory() + "/Applications"] {
-            if let contents = try? fm.contentsOfDirectory(atPath: dir) {
-                for item in contents where item.hasSuffix(".app") {
-                    let name = item.replacingOccurrences(of: ".app", with: "").lowercased()
-                    appNames.insert(name)
-                    // Also insert without common suffixes
-                    let normalized = name
-                        .replacingOccurrences(of: " desktop", with: "")
-                        .replacingOccurrences(of: ".us", with: "")
-                    if normalized != name { appNames.insert(normalized) }
-                }
+            guard let contents = try? FileManager.default.contentsOfDirectory(atPath: dir) else { continue }
+            for item in contents where item.hasSuffix(".app") {
+                appNames.insert(String(item.dropLast(".app".count)))
             }
         }
+        return suggestions(forAppNames: appNames) { bundleId in
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) != nil
+        }
+    }
 
-        guard !appNames.isEmpty else { return [] }
+    /// Returns catalog entries for these app names (without ".app") and
+    /// installed bundle ids.
+    ///
+    /// An entry matches when one of its `appBundleIds` is installed, when an
+    /// app name equals the entry name, or when an app name extends it ("GitHub
+    /// Desktop" matches GitHub). A catalog name that extends the app name is a
+    /// different product, often from a different company, so it never matches
+    /// by name: the "Sync" app is not "Sync for YNAB", and "Obsidian" is not
+    /// "Obsidian Security". Give such an entry `appBundleIds` instead.
+    func suggestions(forAppNames rawNames: Set<String>, isInstalled: (String) -> Bool) -> [CatalogEntry] {
+        var appNames: Set<String> = []
+        for raw in rawNames {
+            let name = raw.lowercased()
+            appNames.insert(name)
+            appNames.insert(name
+                .replacingOccurrences(of: " desktop", with: "")
+                .replacingOccurrences(of: ".us", with: ""))
+        }
+        appNames = appNames.filter { $0.count >= 4 }
 
         return entries.filter { entry in
+            if entry.appBundleIds?.contains(where: isInstalled) == true { return true }
             let entryName = entry.name.lowercased()
             guard entryName.count >= 4 else { return false }
-
-            return appNames.contains(where: { appName in
-                guard appName.count >= 4 else { return false }
-                // Exact match: "figma" == "figma"
-                if appName == entryName { return true }
-                // App name equals full catalog entry name (handles "1password" == "1password")
-                // Entry name starts with app name and next char is a space/separator
-                // e.g. "github" matches "github" but not "github desktop"
-                // App name starts with entry name: "grammarly desktop" matches "grammarly"
-                if appName.hasPrefix(entryName + " ") || appName.hasPrefix(entryName + "-") { return true }
-                if entryName.hasPrefix(appName + " ") || entryName.hasPrefix(appName + "-") { return true }
-                return false
-            })
+            return appNames.contains { appName in
+                appName == entryName
+                    || appName.hasPrefix(entryName + " ")
+                    || appName.hasPrefix(entryName + "-")
+            }
         }
     }
 }

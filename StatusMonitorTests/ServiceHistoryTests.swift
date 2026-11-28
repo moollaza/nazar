@@ -191,6 +191,25 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertEqual(store.intervals[provider.id], good)
     }
 
+    func testScopedProviderKeepsOnlyIncidentsOnFollowedComponents() async {
+        let shared = Data(#"""
+        {"incidents": [
+          {"id": "ours", "status": "resolved", "impact": "minor", "created_at": "2026-11-10T00:00:00Z",
+           "resolved_at": "2026-11-10T01:00:00Z", "components": [{"id": "c1", "group_id": "g1"}]},
+          {"id": "other", "status": "resolved", "impact": "major", "created_at": "2026-11-11T00:00:00Z",
+           "resolved_at": "2026-11-11T01:00:00Z", "components": [{"id": "c3"}]},
+          {"id": "untagged", "status": "resolved", "impact": "major", "created_at": "2026-11-12T00:00:00Z",
+           "resolved_at": "2026-11-12T01:00:00Z", "components": []}
+        ]}
+        """#.utf8)
+        StubURLProtocol.register(url: url, response: (shared, 200))
+        let scoped = Provider(name: "Ours", baseURL: "https://status.example.com", componentIds: ["g1"])
+        let store = HistoryStore()
+        await store.refreshIfNeeded(provider: scoped, session: session, now: start) { _ in true }?.value
+        XCTAssertEqual(store.intervals[scoped.id]?.map(\.severity), [.minor],
+                       "a child of a followed group counts; other products and untagged incidents do not")
+    }
+
     func testDropsAResultForARemovedProvider() async {
         let store = HistoryStore()
         StubURLProtocol.register(url: url, response: (feed("a"), 200))

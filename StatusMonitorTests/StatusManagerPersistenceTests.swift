@@ -116,6 +116,40 @@ final class StatusManagerPersistenceTests: XCTestCase {
         XCTAssertEqual(m.providers.count, 1)
     }
 
+    func testAddProviderAllowsDifferentComponentScopesOnOnePage() {
+        let m = makeManager()
+        XCTAssertTrue(m.addProvider(Provider(name: "A", baseURL: "https://status.example.com", componentIds: ["c1"])))
+        XCTAssertTrue(m.addProvider(Provider(name: "B", baseURL: "https://status.example.com", componentIds: ["c2", "c3"])))
+        XCTAssertFalse(m.addProvider(Provider(name: "B Again", baseURL: "https://status.example.com", componentIds: ["c3", "c2"])),
+                       "same components in another order are the same scope")
+        XCTAssertEqual(m.providers.map(\.name), ["A", "B"])
+    }
+
+    func testLoadReadsFeedAndScopeFromCatalog() throws {
+        let entry = try XCTUnwrap(Catalog.shared.entries.first { $0.componentIds != nil },
+                                  "needs one catalog entry with component_ids")
+        // Saved before the catalog moved this entry to its current page.
+        let stale = Provider(name: entry.name, baseURL: "https://status.old-host.example", type: .rss, catalogEntryId: entry.id)
+        let m1 = makeManager()
+        m1.providers = [stale]
+        m1.saveProviders()
+
+        let loaded = try XCTUnwrap(makeManager().providers.first)
+        XCTAssertEqual(loaded.id, stale.id)
+        XCTAssertEqual(loaded.baseURL, Provider(from: entry).baseURL)
+        XCTAssertEqual(loaded.type, entry.type)
+        XCTAssertEqual(loaded.componentIds, entry.componentIds)
+    }
+
+    func testLoadKeepsCustomProviderAsSaved() throws {
+        let custom = Provider(name: "Mine", baseURL: "https://status.mine.example")
+        let m1 = makeManager()
+        m1.providers = [custom]
+        m1.saveProviders()
+
+        XCTAssertEqual(makeManager().providers, [custom])
+    }
+
     func testAddProviderSetsOnboardingComplete() {
         let m = makeManager()
         XCTAssertFalse(suite.bool(forKey: "hasCompletedOnboarding"))

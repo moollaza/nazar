@@ -45,6 +45,7 @@
 		BB00000100000003000CODTF /* CodableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000004000CODTF /* CodableTests.swift */; };
 		BB00000100000005000CMPTF /* ComponentStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000006000CMPTF /* ComponentStatusTests.swift */; };
 		BB00000100000005000CNTRS /* ContrastTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000006000CNTRS /* ContrastTests.swift */; };
+		BB00000100000005000SVDTS /* ServiceDetailViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000006000SVDTS /* ServiceDetailViewTests.swift */; };
 		BB00000100000005000INSTA /* InstatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000006000INSTA /* InstatusTests.swift */; };
 		BB00000100000005000DDOG1 /* DatadogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000006000DDOG1 /* DatadogTests.swift */; };
 		BB00000100000005000PGDT1 /* PagerDutyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000006000PGDT1 /* PagerDutyTests.swift */; };
@@ -111,6 +112,7 @@
 		BB00000100000004000CODTF /* CodableTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodableTests.swift; sourceTree = "<group>"; };
 		BB00000100000006000CMPTF /* ComponentStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComponentStatusTests.swift; sourceTree = "<group>"; };
 		BB00000100000006000CNTRS /* ContrastTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContrastTests.swift; sourceTree = "<group>"; };
+		BB00000100000006000SVDTS /* ServiceDetailViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceDetailViewTests.swift; sourceTree = "<group>"; };
 		BB00000100000006000INSTA /* InstatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstatusTests.swift; sourceTree = "<group>"; };
 		BB00000100000006000DDOG1 /* DatadogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatadogTests.swift; sourceTree = "<group>"; };
 		BB00000100000006000PGDT1 /* PagerDutyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PagerDutyTests.swift; sourceTree = "<group>"; };
@@ -264,6 +266,7 @@
 				BB00000100000004000CODTF /* CodableTests.swift */,
 				BB00000100000006000CMPTF /* ComponentStatusTests.swift */,
 				BB00000100000006000CNTRS /* ContrastTests.swift */,
+				BB00000100000006000SVDTS /* ServiceDetailViewTests.swift */,
 				C0FFEE0000000000000HIST05 /* ServiceHistoryTests.swift */,
 				BB00000100000006000INSTA /* InstatusTests.swift */,
 				BB00000100000006000DDOG1 /* DatadogTests.swift */,
@@ -510,6 +513,7 @@
 				BB00000100000003000CODTF /* CodableTests.swift in Sources */,
 				BB00000100000005000CMPTF /* ComponentStatusTests.swift in Sources */,
 				BB00000100000005000CNTRS /* ContrastTests.swift in Sources */,
+				BB00000100000005000SVDTS /* ServiceDetailViewTests.swift in Sources */,
 				C0FFEE0000000000000HIST04 /* ServiceHistoryTests.swift in Sources */,
 				BB00000100000005000INSTA /* InstatusTests.swift in Sources */,
 				BB00000100000005000DDOG1 /* DatadogTests.swift in Sources */,

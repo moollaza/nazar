@@ -36,6 +36,7 @@
 		A1B2C3D4E5F60718293A4B5D /* RecoveryTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5E /* RecoveryTracker.swift */; };
 		957E228354DC8AD60E450400 /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E5A2340904F9E21F99F7E08 /* Updater.swift */; };
 		A1C474777F21B11EA94CA72C /* UpdaterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D06D8B42A6C227E732A87E10 /* UpdaterTests.swift */; };
+		9AA8B0D54C6F7ABB2EA9E761 /* OutsideClickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F0875A72A7A7AB79B2E9DAE /* OutsideClickTests.swift */; };
 		AA00000100000001000CATJN /* catalog.json in Resources */ = {isa = PBXBuildFile; fileRef = AA00000100000002000CATJN /* catalog.json */; };
 		AA00000100000006000SIVEW /* ServiceIconView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000100000007000SIVEW /* ServiceIconView.swift */; };
 		AA00000100000008000FBVEW /* FeedbackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000100000009000FBVEW /* FeedbackView.swift */; };
@@ -126,6 +127,7 @@
 		CC00000100000002000UIFRF /* StatusMonitorUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMonitorUITests.swift; sourceTree = "<group>"; };
 		CC00000100000003000UIXCT /* StatusMonitorUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StatusMonitorUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D06D8B42A6C227E732A87E10 /* UpdaterTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = UpdaterTests.swift; path = UpdaterTests.swift; sourceTree = "<group>"; };
+		4F0875A72A7A7AB79B2E9DAE /* OutsideClickTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = OutsideClickTests.swift; path = OutsideClickTests.swift; sourceTree = "<group>"; };
 		DC7DEBB5DFA9A34AE957180E /* UpdaterConfigurationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = UpdaterConfigurationTests.swift; path = UpdaterConfigurationTests.swift; sourceTree = "<group>"; };
 		DD00000100000001000VRSCF /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Version.xcconfig; path = Config/Version.xcconfig; sourceTree = "<group>"; };
 		E86E713219B6AF8887942121 /* MAS.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = MAS.xcconfig; path = Config/MAS.xcconfig; sourceTree = "<group>"; };
@@ -277,6 +279,7 @@
 				BB00000100000016000BOFTF /* StatusManagerBackoffTests.swift */,
 				BB00000100000018000CLDTF /* CloudProviderRSSTests.swift */,
 				D06D8B42A6C227E732A87E10 /* UpdaterTests.swift */,
+				4F0875A72A7A7AB79B2E9DAE /* OutsideClickTests.swift */,
 				DC7DEBB5DFA9A34AE957180E /* UpdaterConfigurationTests.swift */,
 			);
 			path = StatusMonitorTests;
@@ -523,6 +526,7 @@
 				BB00000100000015000BOFTF /* StatusManagerBackoffTests.swift in Sources */,
 				BB00000100000017000CLDTF /* CloudProviderRSSTests.swift in Sources */,
 				A1C474777F21B11EA94CA72C /* UpdaterTests.swift in Sources */,
+				9AA8B0D54C6F7ABB2EA9E761 /* OutsideClickTests.swift in Sources */,
 				723BF5F55FE91249EB43AB4F /* UpdaterConfigurationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

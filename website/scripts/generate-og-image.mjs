@@ -187,33 +187,8 @@ function sortIcon(size, color) {
   ]);
 }
 
-function abcIcon(size, color) {
-  return h(
-    'div',
-    {
-      style: {
-        width: size + 4,
-        height: size,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexShrink: 0,
-        color,
-        fontSize: size * 0.72,
-        lineHeight: 1,
-        fontWeight: 760,
-      },
-    },
-    'abc'
-  );
-}
-
 function magnifyingGlass(size, color) {
   return svgIcon(size, color, [h('circle', { cx: 11, cy: 11, r: 7 }), h('path', { d: 'm21 21-4.3-4.3' })]);
-}
-
-function refreshIcon(size, color) {
-  return svgIcon(size, color, [h('path', { d: 'M21 12a9 9 0 1 1-2.6-6.4' }), h('path', { d: 'M21 4v5h-5' })]);
 }
 
 function gearIcon(size, color) {
@@ -418,55 +393,13 @@ function productShot() {
             marginLeft: 'auto',
             display: 'flex',
             alignItems: 'center',
-            gap: 10,
+            gap: 16,
             color: '#64748B',
             fontSize: 18,
           },
         },
         issueIcon(22, '#64748B'),
-        h(
-          'div',
-          {
-            style: {
-              width: 74,
-              height: 32,
-              borderRadius: 9,
-              border: '1px solid #E2E8F0',
-              display: 'flex',
-              alignItems: 'center',
-              overflow: 'hidden',
-            },
-          },
-          h(
-            'div',
-            {
-              style: {
-                width: 36,
-                height: 32,
-                backgroundColor: '#DCDCFD',
-                color: '#4338CA',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              },
-            },
-            sortIcon(17, '#4338CA')
-          ),
-          h(
-            'div',
-            {
-              style: {
-                width: 37,
-                height: 32,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              },
-            },
-            abcIcon(17, '#64748B')
-          )
-        ),
-        refreshIcon(23, '#64748B'),
+        sortIcon(22, '#64748B'),
         gearIcon(22, '#64748B')
       )
     ),
@@ -484,6 +417,7 @@ function productShot() {
         'div',
         {
           style: {
+            flexGrow: 1,
             height: 40,
             borderRadius: 12,
             backgroundColor: '#F8FAFC',
@@ -496,7 +430,7 @@ function productShot() {
           },
         },
         magnifyingGlass(20, '#94A3B8'),
-        'Filter services...'
+        'Filter or add a service...'
       )
     ),
     h(

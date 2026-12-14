@@ -12,7 +12,7 @@ enum AppleSystemStatus {
         switch (page.host?.lowercased(), page.percentEncodedPath) {
         case ("developer.apple.com", "/system-status"),
              ("developer.apple.com", "/system-status/"):
-            path = "https://developer.apple.com/system-status/data/system_status_en_US.js"
+            path = "https://www.apple.com/support/systemstatus/data/developer/system_status_en_US.js"
         case ("www.apple.com", "/support/systemstatus"),
              ("www.apple.com", "/support/systemstatus/"):
             path = "https://www.apple.com/support/systemstatus/data/system_status_en_US.js"
@@ -24,37 +24,35 @@ enum AppleSystemStatus {
 
     static func snapshot(from data: Data, provider: Provider, now: Date) throws -> ProviderSnapshot {
         let feed = try JSONDecoder().decode(AppleFeed.self, from: jsonData(from: data))
-        guard feed.drpost != true, !feed.services.isEmpty else { throw FeedError.unavailable }
+        if feed.drpost == true { throw FeedError.disasterRecovery }
+        let services = (feed.services ?? []).compactMap(\.value).filter { !$0.serviceName.isBlank }
+        guard !services.isEmpty else { throw FeedError.malformed }
 
         var components: [ComponentSnapshot] = []
-        var incidents: [IncidentSnapshot] = []
-        for service in feed.services {
-            guard !service.serviceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw FeedError.malformed
-            }
+        var pending: [String: PendingIncident] = [:]
+        for service in services {
             var status = ComponentStatus.operational
-            var incidentIDs: Set<String> = []
-            for event in service.events {
-                guard !event.messageId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    throw FeedError.malformed
-                }
+            for event in service.events.compactMap(\.value) where !event.messageId.isBlank {
                 guard let impact = event.activeStatus(at: now) else { continue }
                 status = max(status, impact)
                 guard impact != .operational else { continue }
-                let id = "\(service.serviceName.utf8.count):\(service.serviceName)\(event.messageId)"
-                guard incidentIDs.insert(id).inserted else { continue }
-                incidents.append(IncidentSnapshot(
-                    id: id,
-                    name: "\(service.serviceName): \(event.statusType)",
-                    impact: impact,
-                    status: impact == .underMaintenance ? "ongoing" : event.eventStatus,
-                    latestUpdate: event.message,
-                    updatedAt: event.startDate
-                ))
+                var incident = pending[event.messageId] ?? PendingIncident(event: event, impact: impact)
+                incident.impact = max(incident.impact, impact)
+                incident.listedBy.insert(service.serviceName)
+                pending[event.messageId] = incident
             }
             components.append(ComponentSnapshot(id: service.serviceName, name: service.serviceName, status: status))
         }
-        incidents.sort {
+        let incidents = pending.map { id, incident in
+            IncidentSnapshot(
+                id: id,
+                name: "\(incident.serviceNames): \(incident.event.statusType)",
+                impact: incident.impact,
+                status: incident.impact == .underMaintenance ? "ongoing" : incident.event.eventStatus,
+                latestUpdate: incident.event.message,
+                updatedAt: incident.event.startDate
+            )
+        }.sorted {
             if $0.impact.severity != $1.impact.severity { return $0.impact.severity > $1.impact.severity }
             if $0.updatedAt != $1.updatedAt { return ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
             return $0.id < $1.id
@@ -84,20 +82,45 @@ enum AppleSystemStatus {
         return Data(text.utf8)
     }
 
-    private enum FeedError: Error {
+    enum FeedError: Error {
         case malformed
-        case unavailable
+        case disasterRecovery
+    }
+
+    private struct PendingIncident {
+        let event: AppleEvent
+        var impact: ComponentStatus
+        var listedBy: Set<String> = []
+
+        var serviceNames: String {
+            let affected = (event.affectedServices ?? []).filter { !$0.isBlank }
+            return (affected.isEmpty ? listedBy.sorted() : affected).joined(separator: ", ")
+        }
+    }
+}
+
+private extension String {
+    var isBlank: Bool { trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+/// Decodes to nil instead of failing, so one bad record cannot sink the feed.
+private struct Lossy<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: Decoder) throws {
+        value = try? Value(from: decoder)
     }
 }
 
 private struct AppleFeed: Decodable {
+    /// Apple's "status temporarily unavailable" notice (disaster-recovery post).
     let drpost: Bool?
-    let services: [AppleService]
+    let services: [Lossy<AppleService>]?
 }
 
 private struct AppleService: Decodable {
     let serviceName: String
-    let events: [AppleEvent]
+    let events: [Lossy<AppleEvent>]
 }
 
 private struct AppleEvent: Decodable {
@@ -105,6 +128,7 @@ private struct AppleEvent: Decodable {
     let statusType: String
     let eventStatus: String
     let message: String?
+    let affectedServices: [String]?
     let epochStartDate: Double?
     let epochEndDate: Double?
 
@@ -117,10 +141,11 @@ private struct AppleEvent: Decodable {
 
         let kind = statusType.lowercased()
         if kind == "maintenance" {
-            if let start = startDate, let end = Self.date(from: epochEndDate), start < end {
-                return start <= now && now < end ? .underMaintenance : nil
+            if lifecycle == "ongoing" { return .underMaintenance }
+            if let start = startDate, let end = Self.date(from: epochEndDate), start < end, start <= now, now < end {
+                return .underMaintenance
             }
-            return lifecycle == "ongoing" ? .underMaintenance : nil
+            return nil
         }
         guard lifecycle == "ongoing" else { return nil }
         // Apple can supply placeholder end epochs for ongoing incidents.

@@ -33,10 +33,11 @@ final class AppleSystemStatusTests: XCTestCase {
         ["serviceName": name, "events": events]
     }
 
-    private func event(_ type: String = "Issue", lifecycle: String = "ongoing", id: String = "event", start: Double? = nil, end: Double? = nil) -> [String: Any] {
+    private func event(_ type: String = "Issue", lifecycle: String = "ongoing", id: String = "event", start: Double? = nil, end: Double? = nil, affected: [String]? = nil) -> [String: Any] {
         var event: [String: Any] = ["messageId": id, "statusType": type, "eventStatus": lifecycle, "message": "Apple's update"]
         event["epochStartDate"] = start
         event["epochEndDate"] = end
+        event["affectedServices"] = affected
         return event
     }
 
@@ -59,7 +60,16 @@ final class AppleSystemStatusTests: XCTestCase {
     }
 
     func testStrictEnvelopeRejectsOtherJavaScript() {
-        for text in ["otherCallback(\(consumerFeed));", "var status = \(consumerFeed);", "jsonCallback(\(consumerFeed)", "jsonCallback(\(consumerFeed));alert(1);", "jsonCallback (\(consumerFeed));", "\(consumerFeed);", "<html>status</html>"] {
+        let scripts = [
+            "otherCallback(\(consumerFeed));",
+            "var status = \(consumerFeed);",
+            "jsonCallback(\(consumerFeed)",
+            "jsonCallback(\(consumerFeed));alert(1);",
+            "jsonCallback (\(consumerFeed));",
+            "\(consumerFeed);",
+            "<html>status</html>"
+        ]
+        for text in scripts {
             XCTAssertThrowsError(try parse(text), text)
         }
     }
@@ -95,18 +105,21 @@ final class AppleSystemStatusTests: XCTestCase {
         }
     }
 
-    func testMaintenanceUsesHalfOpenWindowForBothDeclaredPhases() throws {
+    func testOngoingMaintenanceIsActiveOutsideItsWindowButUpcomingFollowsTheWindow() throws {
         let start = now.timeIntervalSince1970 * 1_000
         let end = start + 60_000
-        for lifecycle in ["upcoming", "ongoing"] {
-            let text = try feed([service(events: [event("Maintenance", lifecycle: lifecycle, start: start, end: end)])])
-            for (offset, expected) in [(-1.0, ComponentStatus.operational), (0, .underMaintenance), (59, .underMaintenance), (60, .operational), (61, .operational)] {
-                let snapshot = try parse(text, at: now.addingTimeInterval(offset))
-                XCTAssertEqual(snapshot.overallStatus, expected, "\(lifecycle), \(offset)")
-                XCTAssertEqual(snapshot.activeIncidents.count, expected == .operational ? 0 : 1)
-                if expected == .underMaintenance {
-                    XCTAssertEqual(snapshot.activeIncidents.first?.status, "ongoing")
-                }
+        let offsets: [Double] = [-1, 0, 59, 60, 61]
+        for offset in offsets {
+            let ongoing = try parse(feed([service(events: [event("Maintenance", lifecycle: "ongoing", start: start, end: end)])]), at: now.addingTimeInterval(offset))
+            XCTAssertEqual(ongoing.overallStatus, .underMaintenance, "ongoing, \(offset)")
+            XCTAssertEqual(ongoing.activeIncidents.first?.status, "ongoing")
+
+            let upcoming = try parse(feed([service(events: [event("Maintenance", lifecycle: "upcoming", start: start, end: end)])]), at: now.addingTimeInterval(offset))
+            let expected: ComponentStatus = (0..<60).contains(offset) ? .underMaintenance : .operational
+            XCTAssertEqual(upcoming.overallStatus, expected, "upcoming, \(offset)")
+            XCTAssertEqual(upcoming.activeIncidents.count, expected == .operational ? 0 : 1)
+            if expected == .underMaintenance {
+                XCTAssertEqual(upcoming.activeIncidents.first?.status, "ongoing")
             }
         }
     }
@@ -153,10 +166,29 @@ final class AppleSystemStatusTests: XCTestCase {
         let services = [service("First", events: [event(), event()]), service("Second", events: [event()])]
         let first = try parse(feed(services))
         let second = try parse(feed(Array(services.reversed())))
-        XCTAssertEqual(first.activeIncidents.count, 2)
-        XCTAssertEqual(Set(first.activeIncidents.map(\.id)).count, 2)
-        XCTAssertEqual(first.activeIncidents.map(\.id), second.activeIncidents.map(\.id))
+        XCTAssertEqual(first.activeIncidents.count, 1)
+        XCTAssertEqual(first.activeIncidents.map(\.id), ["event"])
+        XCTAssertEqual(first.activeIncidents.map(\.name), ["First, Second: Issue"])
+        XCTAssertEqual(first.activeIncidents.map(\.name), second.activeIncidents.map(\.name))
         XCTAssertEqual(first.components.map(\.id), ["First", "Second"])
+    }
+
+    func testSameMessageIdUnderThreeServicesIsOneIncidentAndThreeComponents() throws {
+        let services = ["A", "B", "C"].map { service($0, events: [event("Outage", id: "1000006023")]) }
+        let snapshot = try parse(feed(services))
+        XCTAssertEqual(snapshot.activeIncidents.map(\.id), ["1000006023"])
+        XCTAssertEqual(snapshot.activeIncidents.first?.name, "A, B, C: Outage")
+        XCTAssertEqual(snapshot.components.map(\.status), [.majorOutage, .majorOutage, .majorOutage])
+    }
+
+    func testAffectedServicesNameTheIncidentWhenPresent() throws {
+        let services = [
+            service("A", events: [event("Outage", id: "1", affected: ["Shared", "Other"])]),
+            service("B", events: [event("Outage", id: "1", affected: ["Shared", "Other"])])
+        ]
+        let snapshot = try parse(feed(services))
+        XCTAssertEqual(snapshot.activeIncidents.count, 1)
+        XCTAssertEqual(snapshot.activeIncidents.first?.name, "Shared, Other: Outage")
     }
 
     func testSeverityIsComputedBeforeIncidentLimitAndSortingIsDeterministic() throws {
@@ -169,15 +201,52 @@ final class AppleSystemStatusTests: XCTestCase {
         XCTAssertEqual(snapshot.activeIncidents.dropFirst().map(\.updatedAt), (1...4).reversed().map { Date(timeIntervalSince1970: 1_700_000_000 + Double($0)) })
     }
 
-    func testUnavailableAndMalformedFeedsThrow() {
-        for text in [#"{"services":[],"drpost":false}"#, #"{"services":[{"serviceName":"API","events":[]}],"drpost":true}"#, #"{}"#, #"{"services":[{"serviceName":"API"}]}"#, #"{"services":[{"events":[]}]}"#, #"{"services":[{"serviceName":"  ","events":[]}]}"#, #"{"services":[{"serviceName":"API","events":[{"messageId":"","statusType":"Issue","eventStatus":"ongoing"}]}]}"#, #"{"services":[{"serviceName":"API","events":[{"messageId":"a","eventStatus":"ongoing"}]}]}"#, #"{"services":[{"serviceName":"API","events":[{"messageId":"a","statusType":"Issue"}]}]}"#] {
+    func testUnusableFeedsThrow() {
+        let feeds = [
+            "jsonCallback({",
+            #"{"services":[],"drpost":false}"#,
+            #"{"services":[{"serviceName":"API","events":[]}],"drpost":true}"#,
+            #"{}"#,
+            #"{"services":[{"serviceName":"API"}]}"#,
+            #"{"services":[{"events":[]}]}"#,
+            #"{"services":[{"serviceName":"  ","events":[]}]}"#
+        ]
+        for text in feeds {
             XCTAssertThrowsError(try parse(text), text)
         }
     }
 
+    func testDisasterRecoveryNoticeThrowsItsOwnError() {
+        XCTAssertThrowsError(try parse(#"{"services":[{"serviceName":"API","events":[]}],"drpost":true}"#)) { error in
+            guard case AppleSystemStatus.FeedError.disasterRecovery = error else {
+                return XCTFail("unexpected error \(error)")
+            }
+        }
+    }
+
+    func testMalformedRecordsAreSkippedAndTheRestIsKept() throws {
+        let text = #"""
+        {"services":[
+          {"serviceName":"API","events":[
+            {"messageId":"","statusType":"Issue","eventStatus":"ongoing"},
+            {"messageId":"a","eventStatus":"ongoing"},
+            {"messageId":"b","statusType":"Issue"},
+            {"messageId":"good","statusType":"Outage","eventStatus":"ongoing","message":"Down"}
+          ]},
+          {"serviceName":"  ","events":[]},
+          {"events":[]},
+          {"serviceName":"No events"}
+        ]}
+        """#
+        let snapshot = try parse(text)
+        XCTAssertEqual(snapshot.components.map(\.name), ["API"])
+        XCTAssertEqual(snapshot.overallStatus, .majorOutage)
+        XCTAssertEqual(snapshot.activeIncidents.map(\.id), ["good"])
+    }
+
     func testSupportedPageURLsResolveToExactEndpoints() {
         for (page, endpoint) in [
-            ("https://developer.apple.com/system-status", "https://developer.apple.com/system-status/data/system_status_en_US.js"),
+            ("https://developer.apple.com/system-status", "https://www.apple.com/support/systemstatus/data/developer/system_status_en_US.js"),
             ("https://www.apple.com/support/systemstatus", "https://www.apple.com/support/systemstatus/data/system_status_en_US.js")
         ] {
             for url in [page, page + "/"] {

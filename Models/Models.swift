@@ -243,7 +243,15 @@ enum ProviderType: String, Codable, CaseIterable {
     case instatus     // Instatus status page JSON (summary.json)
     case datadog      // Datadog status page JSON (config.json)
     case pagerduty    // PagerDuty status page JSON (/api/impacted_services and siblings)
-    case apple
+    case apple        // Apple System Status JSON feeds (fixed endpoints)
+
+    /// Apple's feeds are fixed endpoints, so users cannot point one at a custom URL.
+    var acceptsCustomURL: Bool {
+        switch self {
+        case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty: return true
+        case .apple: return false
+        }
+    }
 }
 
 // MARK: - Atlassian Statuspage API Response

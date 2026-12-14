@@ -102,6 +102,21 @@ final class CatalogTests: XCTestCase {
         }
     }
 
+    func testAppleCatalogEntriesResolveToFeeds() {
+        let expected = [
+            "apple": "https://www.apple.com/support/systemstatus/data/system_status_en_US.js",
+            "apple-developer": "https://www.apple.com/support/systemstatus/data/developer/system_status_en_US.js"
+        ]
+        for (id, feed) in expected {
+            guard let entry = Catalog.shared.entries.first(where: { $0.id == id }) else {
+                XCTFail("Missing catalog entry \(id)")
+                continue
+            }
+            XCTAssertEqual(entry.type, .apple)
+            XCTAssertEqual(Provider(from: entry).apiURL?.absoluteString, feed, id)
+        }
+    }
+
     func testKnownEntryExists() {
         let github = Catalog.shared.entries.first(where: { $0.id == "github" })
         XCTAssertNotNil(github)

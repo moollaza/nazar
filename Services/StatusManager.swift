@@ -342,6 +342,8 @@ class StatusManager {
                 do {
                     let snapshot = try AppleSystemStatus.snapshot(from: data, provider: provider, now: now())
                     applySnapshot(snapshot, for: provider)
+                } catch AppleSystemStatus.FeedError.disasterRecovery {
+                    updateSnapshot(for: provider, error: "Apple status is temporarily unavailable")
                 } catch {
                     logger.error("Apple schema mismatch for \(provider.name): \(String(describing: error))")
                     updateSnapshot(for: provider, error: "Status format not recognized")

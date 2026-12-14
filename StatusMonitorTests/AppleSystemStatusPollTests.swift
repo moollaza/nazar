@@ -46,10 +46,12 @@ final class AppleSystemStatusPollTests: XCTestCase {
 
     func testAppleParseErrorsPreserveLastGoodSnapshot() async throws {
         let invalidFeeds = [
-            "jsonCallback({", #"{"services":[{"serviceName":"App Store"}]}"#,
-            #"{"services":[]}"#, #"{"drpost":true,"services":[{"serviceName":"App Store","events":[]}]}"#
+            ("jsonCallback({", "Status format not recognized"),
+            (#"{"services":[{"serviceName":"App Store"}]}"#, "Status format not recognized"),
+            (#"{"services":[]}"#, "Status format not recognized"),
+            (#"{"drpost":true,"services":[{"serviceName":"App Store","events":[]}]}"#, "Apple status is temporarily unavailable")
         ]
-        for invalidFeed in invalidFeeds {
+        for (invalidFeed, message) in invalidFeeds {
             let spy = StatusManagerPollTests.NotificationSpy()
             let manager = makeManager(spy: spy)
             let provider = Provider(name: "Apple", baseURL: "https://www.apple.com/support/systemstatus", type: .apple)
@@ -63,7 +65,7 @@ final class AppleSystemStatusPollTests: XCTestCase {
             await manager.poll(provider: provider)
 
             let failed = try XCTUnwrap(manager.snapshots.first)
-            XCTAssertEqual(failed.error, "Status format not recognized")
+            XCTAssertEqual(failed.error, message)
             XCTAssertEqual(failed.overallStatus, .majorOutage)
             XCTAssertEqual(failed.components.map(\.id), good.components.map(\.id))
             XCTAssertEqual(failed.components.map(\.status), good.components.map(\.status))
@@ -74,14 +76,18 @@ final class AppleSystemStatusPollTests: XCTestCase {
     }
 
     func testUnavailableAppleFeedWithoutHistoryIsUnknown() async throws {
-        for payload in [#"{"services":[]}"#, #"{"drpost":true,"services":[{"serviceName":"App Store","events":[]}]}"#] {
+        let payloads = [
+            (#"{"services":[]}"#, "Status format not recognized"),
+            (#"{"drpost":true,"services":[{"serviceName":"App Store","events":[]}]}"#, "Apple status is temporarily unavailable")
+        ]
+        for (payload, message) in payloads {
             let manager = makeManager(spy: StatusManagerPollTests.NotificationSpy())
             let provider = Provider(name: "Apple", baseURL: "https://www.apple.com/support/systemstatus", type: .apple)
             manager.providers = [provider]
             StubURLProtocol.register(url: try XCTUnwrap(provider.apiURL), response: (Data(payload.utf8), 200))
             await manager.poll(provider: provider)
             XCTAssertEqual(manager.snapshots.first?.overallStatus, .unknown)
-            XCTAssertEqual(manager.snapshots.first?.error, "Status format not recognized")
+            XCTAssertEqual(manager.snapshots.first?.error, message)
         }
     }
 

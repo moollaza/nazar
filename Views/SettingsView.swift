@@ -244,9 +244,7 @@ struct AddCustomServiceView: View {
     private var validationMessage: String? {
         if trimmedName.isEmpty || trimmedURL.isEmpty { return nil }
         if !candidate.hasValidURL {
-            return type == .apple
-                ? "Use https://developer.apple.com/system-status/ or https://www.apple.com/support/systemstatus/"
-                : "URL must be a valid https:// address with a host"
+            return "URL must be a valid https:// address with a host"
         }
         if manager.providers.contains(where: { $0.baseURL == candidate.baseURL }) {
             return "A service with this URL is already being monitored"
@@ -270,15 +268,13 @@ struct AddCustomServiceView: View {
                 .textFieldStyle(.roundedBorder)
 
             Picker("Type", selection: $type) {
-                ForEach(ProviderType.allCases, id: \.self) { t in
+                ForEach(ProviderType.allCases.filter(\.acceptsCustomURL), id: \.self) { t in
                     Text(t.rawValue).tag(t)
                 }
             }
-            .pickerStyle(.menu)
+            .pickerStyle(.segmented)
 
-            Text(type == .apple
-                 ? "Apple supports https://developer.apple.com/system-status/ and https://www.apple.com/support/systemstatus/. Use either page URL."
-                 : "Supports Atlassian Statuspage, incident.io, Better Stack, Instatus, Datadog, PagerDuty, and Apple status pages, plus RSS/Atom feeds. Use the status page base URL (e.g. https://status.example.com). For RSS, provide the full feed URL.")
+            Text("Supports Atlassian Statuspage, incident.io, Better Stack, Instatus, Datadog, and PagerDuty status pages, plus RSS/Atom feeds. For everything except RSS, use the status page base URL (e.g. https://status.example.com). For RSS, provide the full feed URL.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 

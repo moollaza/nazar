@@ -678,7 +678,7 @@
   {"id": "status-updates-|-zerobounce", "name": "ZeroBounce", "base_url": "https://status.zerobounce.net", "type": "statuspage", "category": "Communication", "platform": "incident.io"},
   {"id": "stream", "name": "Stream", "base_url": "https://status.getstream.io", "type": "statuspage", "category": "Communication", "platform": "incident.io"},
   {"id": "streamyard", "name": "StreamYard", "base_url": "https://status.streamyard.com", "type": "statuspage", "category": "Communication", "platform": "incident.io"},
-  {"id": "stripo", "name": "Stripo", "base_url": "https://status.stripo.email", "type": "statuspage", "category": "Communication", "platform": "incident.io"},
+  {"id": "stripo", "name": "Stripo", "base_url": "https://status.stripo.email", "type": "betterstack", "category": "Communication", "platform": "betterstack"},
   {"id": "superhuman-mail", "name": "Superhuman Mail", "base_url": "https://status.superhuman.com", "type": "statuspage", "category": "Communication", "platform": "incident.io", "app_bundle_ids": ["com.superhuman.electron"]},
   {"id": "swapcard", "name": "Swapcard", "base_url": "https://www.swapcardstatus.com", "type": "statuspage", "category": "Communication", "platform": "incident.io"},
   {"id": "talkdesk", "name": "Talkdesk", "base_url": "https://status.talkdesk.com", "type": "statuspage", "category": "Communication", "platform": "incident.io"},

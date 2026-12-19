@@ -196,7 +196,11 @@ struct Provider: Identifiable, Codable, Equatable {
               !host.isEmpty else {
             return false
         }
-        return type != .apple || AppleSystemStatus.feedURL(for: baseURL) != nil
+        switch type {
+        case .apple: return AppleSystemStatus.feedURL(for: baseURL) != nil
+        case .slack: return SlackStatus.isStatusPage(baseURL)
+        case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty: return true
+        }
     }
 
     var apiURL: URL? {
@@ -216,6 +220,8 @@ struct Provider: Identifiable, Codable, Equatable {
             return URL(string: "\(baseURL)/api/impacted_services")
         case .apple:
             return AppleSystemStatus.feedURL(for: baseURL)
+        case .slack:
+            return SlackStatus.currentURL
         }
     }
 
@@ -244,12 +250,13 @@ enum ProviderType: String, Codable, CaseIterable {
     case datadog      // Datadog status page JSON (config.json)
     case pagerduty    // PagerDuty status page JSON (/api/impacted_services and siblings)
     case apple        // Apple System Status JSON feeds (fixed endpoints)
+    case slack        // Slack status API (fixed endpoint)
 
-    /// Apple's feeds are fixed endpoints, so users cannot point one at a custom URL.
+    /// Apple's and Slack's feeds are fixed endpoints, so users cannot point one at a custom URL.
     var acceptsCustomURL: Bool {
         switch self {
         case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty: return true
-        case .apple: return false
+        case .apple, .slack: return false
         }
     }
 }

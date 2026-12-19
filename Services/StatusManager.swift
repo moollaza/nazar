@@ -348,6 +348,14 @@ class StatusManager {
                     logger.error("Apple schema mismatch for \(provider.name): \(String(describing: error))")
                     updateSnapshot(for: provider, error: "Status format not recognized")
                 }
+            case .slack:
+                do {
+                    let snapshot = try SlackStatus.snapshot(from: data, provider: provider, now: now())
+                    applySnapshot(snapshot, for: provider)
+                } catch {
+                    logger.error("Slack schema mismatch for \(provider.name): \(String(describing: error))")
+                    updateSnapshot(for: provider, error: "Status format not recognized")
+                }
             case .statuspage:
                 do {
                     try parseStatuspage(data: data, provider: provider)
@@ -826,13 +834,17 @@ class StatusManager {
         Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
     }
 
-    /// PagerDuty update messages are HTML fragments, mostly text and `<br />`.
+    /// PagerDuty and Slack update messages are HTML fragments: mostly text,
+    /// `<br />`, paragraphs and lists.
     nonisolated static func plainText(fromHTML html: String) -> String {
-        var text = html.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: [.regularExpression, .caseInsensitive])
+        var text = html.replacingOccurrences(of: "<br\\s*/?>|</p>|</li>", with: "\n", options: [.regularExpression, .caseInsensitive])
+        text = text.replacingOccurrences(of: "<li(\\s[^>]*)?>", with: "• ", options: [.regularExpression, .caseInsensitive])
         text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
         for (entity, char) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&nbsp;", " "), ("&amp;", "&")] {
             text = text.replacingOccurrences(of: entity, with: char)
         }
+        text = text.replacingOccurrences(of: "[ \t]+\n", with: "\n", options: .regularExpression)
+        text = text.replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 

@@ -3,3 +3,7 @@
 # the newest non-prerelease asset, which is where scripts/release.sh uploads
 # each release's signed appcast.
 /appcast.xml  https://github.com/moollaza/nazar/releases/latest/download/appcast.xml  302
+
+# The app fetches the catalog from a versioned path (Services/CatalogStore.swift).
+# v1 is today's catalog.json; a breaking format change gets a new path.
+/catalog/v1.json  /catalog.json  200

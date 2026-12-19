@@ -174,6 +174,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.openSettings(tab: tab)
             })
             .environment(statusManager)
+            .environment(statusManager.catalogStore)
         )
         hostingView.frame = NSRect(origin: .zero, size: panelSize)
 
@@ -194,7 +195,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         localEventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.isPanelShown else { return event }
             if event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "r" {
-                self.statusManager.pollAll()
+                self.statusManager.refreshNow()
                 return nil
             }
             return event
@@ -202,6 +203,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Start polling
         statusManager.startPolling()
+        // Hosted unit tests launch the app; a live fetch would tie them to
+        // the network and to whatever the hosted catalog holds.
+        let underTest = uiTestMode || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if !underTest {
+            statusManager.catalogStore.startRefreshing()
+        }
 
         // Notification tap → open panel and deep-link to service
         NotificationService.shared.onNotificationTapped = { [weak self] providerId in
@@ -350,6 +357,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         let settingsView = SettingsView(onCheckForUpdates: checkForUpdates)
             .environment(statusManager)
+            .environment(statusManager.catalogStore)
 
         let controller = NSHostingController(rootView: settingsView)
         let window = NSWindow(contentViewController: controller)

@@ -40,6 +40,7 @@ class StatusManager {
     private var wakeObserver: NSObjectProtocol?
 
     let session: URLSession
+    let catalogStore: CatalogStore
     let notifier: NotificationServicing
     let defaults: UserDefaults
     /// Injectable clock so tests can drive backoff deterministically.
@@ -62,11 +63,13 @@ class StatusManager {
 
     init(
         session: URLSession = StatusManager.defaultSession,
+        catalogStore: CatalogStore? = nil,
         notifier: NotificationServicing = NotificationService.shared,
         defaults: UserDefaults = .standard,
         now: @escaping () -> Date = Date.init
     ) {
         self.session = session
+        self.catalogStore = catalogStore ?? CatalogStore()
         self.notifier = notifier
         self.defaults = defaults
         self.now = now
@@ -74,6 +77,7 @@ class StatusManager {
         loadProviders()
         recovery.load(knownProviders: Set(providers.map(\.id)))
         observeSleepWake()
+        self.catalogStore.onChange = { [weak self] in self?.applyCatalog() }
     }
 
     // Avoid the back-deployed MainActor deinit path on newer Swift toolchains,
@@ -124,7 +128,7 @@ class StatusManager {
             return
         }
         do {
-            let saved = try JSONDecoder().decode([Provider].self, from: data).map { Self.withCatalogFeed($0) }
+            let saved = try JSONDecoder().decode([Provider].self, from: data).map { withCatalogFeed($0) }
             if !saved.isEmpty {
                 providers = saved
                 if !defaults.bool(forKey: "hasCompletedOnboarding") {
@@ -147,15 +151,33 @@ class StatusManager {
     /// and component scope are read from the catalog on load, so a catalog
     /// fix (a moved page, a new scope) reaches services added before it.
     /// Scope is never persisted.
-    private static func withCatalogFeed(_ provider: Provider) -> Provider {
+    private func withCatalogFeed(_ provider: Provider) -> Provider {
         guard let id = provider.catalogEntryId,
-              let entry = Catalog.shared.entries.first(where: { $0.id == id }) else { return provider }
+              let entry = catalogStore.catalog.entries.first(where: { $0.id == id }) else { return provider }
         let current = Provider(from: entry)
         var provider = provider
         provider.baseURL = current.baseURL
         provider.type = current.type
         provider.componentIds = current.componentIds
         return provider
+    }
+
+    /// Moves catalog services to their entry's current feed after the
+    /// catalog changed, and polls each moved service now.
+    func applyCatalog() {
+        var changed = false
+        for index in providers.indices {
+            let old = providers[index]
+            let updated = withCatalogFeed(old)
+            guard updated != old else { continue }
+            providers[index] = updated
+            changed = true
+            if isPolling && updated.isEnabled {
+                schedulePolling(for: updated)
+                Task { await poll(provider: updated, force: true) }
+            }
+        }
+        if changed { saveProviders() }
     }
 
     func saveProviders() {
@@ -283,6 +305,12 @@ class StatusManager {
     /// task groups. `force: true` bypasses the per-provider backoff window so
     /// a user-initiated refresh always tries, even for recently-failed
     /// providers.
+    /// The user's Refresh: polls every service and checks the catalog.
+    func refreshNow() {
+        pollAll()
+        catalogStore.checkNow()
+    }
+
     func pollAll(force: Bool = true) {
         guard !isRefreshing else {
             logger.debug("pollAll dropped: refresh already in flight")

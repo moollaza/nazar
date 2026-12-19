@@ -76,6 +76,9 @@ jobs:
       - name: Check catalog names
         run: python3 scripts/check-catalog-names.py
 
+      - name: Check generated service pages
+        run: python3 scripts/build-service-pages.py --check
+
   build-and-test:
     name: Build + Test
     needs: changes

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0f" media="(prefers-color-scheme: dark)" />
+
+    <title>Stripe outage alerts on your Mac · Nazar</title>
+    <meta name="description" content="Get a Mac notification when Stripe reports an outage. Stripe is built into Nazar, a free, open-source menu bar app for macOS 14 or later." />
+    <link rel="canonical" href="https://usenazar.com/services/stripe" />
+
+    <script>
+      (function () {
+        try {
+          const saved = localStorage.getItem('theme') || 'auto';
+          if (saved === 'light') document.documentElement.style.colorScheme = 'light';
+          else if (saved === 'dark') document.documentElement.style.colorScheme = 'dark';
+        } catch {}
+      })();
+    </script>
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/page.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a href="/" class="brand">Nazar</a>
+      </div>
+    </header>
+
+    <main id="main" class="wrap">
+      <h1>Stripe outage alerts on your Mac</h1>
+      <p class="lead">
+        Nazar is a free, open-source menu bar app for macOS. Stripe is in its built-in catalog, so there is nothing to
+        set up. When Stripe reports an outage on its status page, or recovers, Nazar shows a Mac notification and
+        changes its menu bar icon.
+      </p>
+      <a class="button" href="https://github.com/moollaza/nazar/releases/latest" rel="noopener noreferrer">Download Nazar</a>
+
+      <dl class="facts">
+        <dt>Status source</dt>
+        <dd><a href="https://stripestatus.com" rel="noopener noreferrer">stripestatus.com</a> (official status page)</dd>
+        <dt>Category</dt>
+        <dd>Payments</dd>
+        <dt>Price</dt>
+        <dd>Free and open source (Apache-2.0)</dd>
+        <dt>Requirements</dt>
+        <dd>macOS 14 or later. No account.</dd>
+      </dl>
+
+      <h2>Add Stripe in three steps</h2>
+      <ol>
+        <li><a href="https://github.com/moollaza/nazar/releases/latest" rel="noopener noreferrer">Download Nazar</a> and open it.</li>
+        <li>Click the Nazar icon in the menu bar and type &ldquo;Stripe&rdquo; in the &ldquo;Filter or add a service&hellip;&rdquo; field.</li>
+        <li>Click Add. Nazar checks Stripe's status every minute.</li>
+      </ol>
+
+      <h2>What the alert looks like</h2>
+      <div class="notification" role="img" aria-label="Example notification: Stripe: Partial Outage">
+        <strong>Stripe: Partial Outage</strong>
+        <span>Operational &rarr; Partial Outage</span>
+      </div>
+      <p>You get another notification when Stripe is back to Operational.</p>
+
+      <h2>Good to know</h2>
+      <ul>
+        <li>Nazar reads Stripe's public status page. It alerts when Stripe reports a problem there, so it cannot warn you before Stripe does.</li>
+        <li>Nazar runs on your Mac. It has no account and sends no data about you.</li>
+      </ul>
+
+      <h2>Other services you can watch</h2>
+      <ul class="related">
+        <li><a href="/services/plaid">Plaid</a></li>
+        <li><a href="/services/asana">Asana</a></li>
+        <li><a href="/services/github">GitHub</a></li>
+        <li><a href="/services/notion">Notion</a></li>
+        <li><a href="/services/figma">Figma</a></li>
+        <li><a href="/services/linear">Linear</a></li>
+      </ul>
+      <p><a href="/services/">See all 1,800+ services</a></p>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <a href="/">&larr; Back to Nazar</a>
+        <a href="/services/">All services</a>
+        <a href="https://github.com/moollaza/nazar" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </footer>
+
+    <script src="https://cdn.usefathom.com/script.js" data-site="BEFUXWLN" data-included-domains="usenazar.com,www.usenazar.com" defer></script>
+  </body>
+</html>

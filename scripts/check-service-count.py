@@ -22,6 +22,7 @@ SOURCES = [
     ROOT / "README.md",
     ROOT / "website" / "scripts" / "generate-og-image.mjs",
     *sorted((ROOT / "website").glob("*.html")),
+    *sorted((ROOT / "website" / "services").glob("*.html")),
 ]
 MAX_LAG = 200
 ROUND_TO = 100

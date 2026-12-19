@@ -1,8 +1,8 @@
 # Nazar
 
-Nazar watches the services you depend on, right from your macOS menu bar.
+Nazar is a free, open-source Mac menu bar app that sends a notification when services like Asana, GitHub, and Notion report an outage or recover. No account. macOS 14 or later.
 
-[**usenazar.com**](https://usenazar.com/) · [Download](https://github.com/moollaza/nazar/releases) · [Request a service](https://github.com/moollaza/nazar/issues/new?template=service_request.yml)
+[**usenazar.com**](https://usenazar.com/) · [Download](https://github.com/moollaza/nazar/releases) · [All services](https://usenazar.com/services/) · [Request a service](https://github.com/moollaza/nazar/issues/new?template=service_request.yml)
 
 <img src="docs/assets/screenshot.png" alt="The Nazar menu bar panel listing watched services and their status" width="420">
 

@@ -30,3 +30,7 @@
   details > summary { list-style: none; }
   details > summary::-webkit-details-marker { display: none; }
 }
+
+/* Search, chips, count and pager only work with the page script. Unlayered so
+   it wins over display utilities such as flex. */
+html:not(.js) [data-needs-js] { display: none; }

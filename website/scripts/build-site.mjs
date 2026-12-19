@@ -65,7 +65,7 @@ for (const [from, to] of [
   ['<div id="catalog-loading" class="py-16', '<div id="catalog-loading" class="hidden py-16'],
   ['<ul id="catalog-list" class="hidden grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"></ul>', `<ul id="catalog-list" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" data-prerendered>${cards}</ul>`],
   ['<span id="catalog-showing" aria-live="polite">Showing all services</span>', `<span id="catalog-showing" aria-live="polite">Showing ${DESKTOP_PAGE_SIZE} of ${roundedTotal(catalog.length)} services</span>`],
-  ['<nav id="catalog-pager" class="hidden items-center', '<nav id="catalog-pager" class="flex items-center'],
+  ['<nav id="catalog-pager" data-needs-js class="hidden items-center', '<nav id="catalog-pager" data-needs-js class="flex items-center'],
   ['>Page 1 of 1</span>', `>Page 1 of ${Math.ceil(catalog.length / DESKTOP_PAGE_SIZE)}</span>`],
 ]) index = replaceOnce(index, from, to);
 writeFileSync(`${OUT}index.html`, index);
@@ -80,17 +80,21 @@ for (const s of catalog) {
   if (!byCategory.has(s.category)) byCategory.set(s.category, []);
   byCategory.get(s.category).push(s);
 }
-const sections = [...byCategory.keys()]
-  .sort((a, b) => a.localeCompare(b))
+const slug = (cat) => cat.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const categoryNames = [...byCategory.keys()].sort((a, b) => a.localeCompare(b));
+const categoryIndex = categoryNames
+  .map((cat) => `        <a class="chip" href="#${slug(cat)}">${esc(cat)} <span>${byCategory.get(cat).length}</span></a>`)
+  .join('\n');
+const sections = categoryNames
   .map((cat) => {
     const items = byCategory
       .get(cat)
       .map((s) => {
         const url = homepages[s.id];
-        return `          <li>${url ? `<a href="${esc(url)}" rel="noopener noreferrer">${esc(s.name)}</a>` : esc(s.name)}</li>`;
+        return `            <li>${url ? `<a href="${esc(url)}" rel="noopener noreferrer">${esc(s.name)}</a>` : `<span>${esc(s.name)}</span>`}</li>`;
       })
       .join('\n');
-    return `        <section>\n          <h2>${esc(cat)}</h2>\n          <ul>\n${items}\n          </ul>\n        </section>`;
+    return `        <section id="${slug(cat)}">\n          <h2>${esc(cat)}</h2>\n          <ul>\n${items}\n          </ul>\n          <a class="to-top" href="#main">Back to top</a>\n        </section>`;
   })
   .join('\n');
 
@@ -98,6 +102,7 @@ const total = roundedTotal(catalog.length);
 const template = readFileSync(`${SITE}scripts/services.template.html`, 'utf8');
 const directory = template
   .replaceAll('{{total}}', total)
+  .replace('{{index}}', () => categoryIndex)
   .replace('{{sections}}', () => sections);
 if (directory.includes('{{')) throw new Error('unfilled placeholder in services.template.html');
 mkdirSync(`${OUT}services`, { recursive: true });

@@ -20,6 +20,16 @@ struct CatalogEntry: Identifiable, Codable, Equatable {
     /// match the entry name ("Superhuman" is "Superhuman Mail").
     var appBundleIds: [String]? = nil
 
+    /// Id, name and an https base URL with a host: the least an entry needs
+    /// to be listed and polled.
+    var isUsable: Bool {
+        guard !id.isEmpty, !name.isEmpty,
+              let url = URL(string: baseURL),
+              url.scheme?.lowercased() == "https",
+              let host = url.host, !host.isEmpty else { return false }
+        return true
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, name, type, category, platform
         case baseURL = "base_url"
@@ -28,7 +38,7 @@ struct CatalogEntry: Identifiable, Codable, Equatable {
     }
 }
 
-// MARK: - Catalog (static bundled data)
+// MARK: - Catalog (immutable snapshot)
 
 struct Catalog {
     let entries: [CatalogEntry]
@@ -37,26 +47,58 @@ struct Catalog {
     /// Pre-computed category counts for picker display
     let categoryCounts: [(String, Int)]
 
-    static let shared: Catalog = {
-        // catalog.json ships in the app bundle and is generated + validated
-        // by `scripts/audit-catalog.py`. A missing or malformed file is a
-        // build regression, not a runtime condition — fail loud in DEBUG so
-        // the problem surfaces immediately, and gracefully fall back to an
-        // empty catalog in release so the app still launches.
-        guard let url = Bundle.main.url(forResource: "catalog", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let entries = try? JSONDecoder().decode([CatalogEntry].self, from: data) else {
-            catalogLogger.error("Failed to load catalog.json — shipping a broken bundle?")
-            assertionFailure("catalog.json missing or malformed — check scripts/audit-catalog.py")
-            return Catalog(entries: [], categories: [], categoryCounts: [])
-        }
+    init(entries: [CatalogEntry]) {
         let sorted = entries.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         let categories = Array(Set(sorted.map(\.category))).sorted()
         var countsByCategory: [String: Int] = [:]
         for entry in sorted { countsByCategory[entry.category, default: 0] += 1 }
-        let categoryCounts = categories.map { ($0, countsByCategory[$0] ?? 0) }.sorted { $0.1 > $1.1 }
-        catalogLogger.info("Loaded \(sorted.count) catalog entries")
-        return Catalog(entries: sorted, categories: categories, categoryCounts: categoryCounts)
+        self.entries = sorted
+        self.categories = categories
+        self.categoryCounts = categories.map { ($0, countsByCategory[$0] ?? 0) }.sorted { $0.1 > $1.1 }
+    }
+
+    enum DecodeError: Error {
+        case noValidEntries
+    }
+
+    /// Decodes a catalog file: the bundled copy, the cache and the hosted
+    /// copy all pass through here. The file is a JSON array. An element this
+    /// build cannot use (a `type` it does not know, a missing field, a base
+    /// URL that is not https) is skipped, so a newer catalog degrades to the
+    /// entries an older app understands. A file with no usable entry throws,
+    /// so an empty or garbage file never replaces a good catalog.
+    static func decode(_ data: Data) throws -> Catalog {
+        let elements = try JSONDecoder().decode([LossyEntry].self, from: data)
+        let entries = elements.compactMap(\.entry).filter(\.isUsable)
+        guard !entries.isEmpty else { throw DecodeError.noValidEntries }
+        let skipped = elements.count - entries.count
+        if skipped > 0 {
+            catalogLogger.warning("Skipped \(skipped) unusable catalog entries")
+        }
+        return Catalog(entries: entries)
+    }
+
+    private struct LossyEntry: Decodable {
+        let entry: CatalogEntry?
+        init(from decoder: Decoder) throws {
+            entry = try? CatalogEntry(from: decoder)
+        }
+    }
+
+    /// The catalog.json that ships in the app bundle, generated and validated
+    /// by `scripts/audit-catalog.py`. A missing or malformed file is a build
+    /// regression, not a runtime condition: fail loud in DEBUG, and fall back
+    /// to an empty catalog in release so the app still launches.
+    static let bundled: Catalog = {
+        guard let url = Bundle.main.url(forResource: "catalog", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let catalog = try? Catalog.decode(data) else {
+            catalogLogger.error("Failed to load catalog.json — shipping a broken bundle?")
+            assertionFailure("catalog.json missing or malformed — check scripts/audit-catalog.py")
+            return Catalog(entries: [])
+        }
+        catalogLogger.info("Loaded \(catalog.entries.count) bundled catalog entries")
+        return catalog
     }()
 
     func entries(in category: String) -> [CatalogEntry] {

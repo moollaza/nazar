@@ -1,5 +1,12 @@
+const path = require('path');
 const { expect, test } = require('@playwright/test');
 const { argosScreenshot } = require('@argos-ci/playwright');
+
+// The page renders counts and the first grid page from catalog.json, so the
+// screenshot tests serve this frozen copy. Catalog edits then move no pixels.
+// Refresh it only with a deliberate baseline change:
+//   cp website/catalog.json website/tests/fixture-catalog.json
+const FIXTURE = path.join(__dirname, 'fixture-catalog.json');
 
 async function capture(page, testInfo, name) {
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -10,6 +17,12 @@ async function capture(page, testInfo, name) {
 }
 
 test.describe('Nazar website', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/catalog.json', (route) =>
+      route.fulfill({ path: FIXTURE, contentType: 'application/json' }),
+    );
+  });
+
   test('homepage and service catalog render', async ({ page }, testInfo) => {
     await page.goto('/');
 
@@ -77,4 +90,16 @@ test.describe('Nazar website', () => {
     await expect(popup).toHaveURL('https://www.githubstatus.com/');
     await popup.close();
   });
+});
+
+test('real catalog loads and renders', async ({ page }, testInfo) => {
+  await page.goto('/#services');
+  await expect(page.locator('#catalog-list a').first()).toBeVisible();
+  await expect(page.getByText('Failed to load catalog')).toHaveCount(0);
+  const initialCatalogCount = testInfo.project.name === 'mobile' ? 12 : 30;
+  await expect(page.locator('#catalog-list a')).toHaveCount(initialCatalogCount);
+  await expect(page.locator('#catalog-total')).toHaveText(/^\d[\d,]*\+$/);
+
+  await page.locator('#catalog-search').fill('GitHub');
+  await expect(page.locator('#catalog-list a', { hasText: 'GitHub' }).first()).toBeVisible();
 });

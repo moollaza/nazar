@@ -64,7 +64,7 @@ for (const [from, to] of [
   ['aria-pressed="true">All</button>', `aria-pressed="true">All</button>${chips}`],
   ['<div id="catalog-loading" class="py-16', '<div id="catalog-loading" class="hidden py-16'],
   ['<ul id="catalog-list" class="hidden grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"></ul>', `<ul id="catalog-list" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" data-prerendered>${cards}</ul>`],
-  ['<span id="catalog-showing">Showing all services</span>', `<span id="catalog-showing">Showing ${DESKTOP_PAGE_SIZE} of ${roundedTotal(catalog.length)} services</span>`],
+  ['<span id="catalog-showing" aria-live="polite">Showing all services</span>', `<span id="catalog-showing" aria-live="polite">Showing ${DESKTOP_PAGE_SIZE} of ${roundedTotal(catalog.length)} services</span>`],
   ['<nav id="catalog-pager" class="hidden items-center', '<nav id="catalog-pager" class="flex items-center'],
   ['>Page 1 of 1</span>', `>Page 1 of ${Math.ceil(catalog.length / DESKTOP_PAGE_SIZE)}</span>`],
 ]) index = replaceOnce(index, from, to);

@@ -624,7 +624,7 @@
           </div>
 
           <div id="catalog-footer" class="mt-8 flex flex-col items-center gap-3 text-sm text-text-tertiary sm:flex-row sm:justify-between">
-            <p aria-live="polite"><span id="catalog-showing">Showing all services</span></p>
+            <p><span id="catalog-showing" aria-live="polite">Showing all services</span><span class="mx-2" aria-hidden="true">&middot;</span><a href="/services/" class="transition hover:text-text-secondary" data-fathom-event="services.full_list.click">Full list</a></p>
             <nav id="catalog-pager" class="hidden items-center gap-2" aria-label="Catalog pages">
               <button type="button" id="catalog-prev" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-surface-raised text-text-secondary transition hover:border-accent hover:text-text-primary disabled:pointer-events-none disabled:opacity-40" aria-label="Previous page">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
@@ -747,8 +747,6 @@
           <span class="mx-2" aria-hidden="true">&middot;</span>
           <a href="https://github.com/moollaza/nazar" class="transition hover:text-text-secondary" target="_blank" rel="noopener noreferrer" data-fathom-event="footer.github.click">GitHub</a>
           <span class="mx-2" aria-hidden="true">&middot;</span>
-          <a href="/services/" class="transition hover:text-text-secondary" data-fathom-event="footer.services.click">Services</a>
-          <span class="mx-2" aria-hidden="true">&middot;</span>
           <a href="/privacy" class="transition hover:text-text-secondary" data-fathom-event="footer.privacy.click">Privacy</a>
         </p>
       </div>
@@ -774,6 +772,7 @@
           'cta.github.click': 'github_repository_opened',
           'services.request.click': 'service_request_opened',
           'services.status_page.click': 'service_status_page_opened',
+          'services.full_list.click': 'service_list_opened',
           'faq.item.open': 'faq_answer_opened',
           'theme.toggle.click': 'theme_changed',
           'services.category.select': 'catalog_category_selected',

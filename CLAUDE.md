@@ -98,6 +98,18 @@ The auto mode classifier reads this section. Never post a PR, issue, comment, re
    - Good: "Adds a pre-post review for PR, issue, and release text."
 9. No leftovers: duplicate or stale screenshots, images after the footer, template hint comments, `TODO`s, unchecked boxes without a reason.
 
+## Design review
+
+Every change a user can see gets a design review before it is shown for approval or merged: app views, the menu bar icon, notifications, onboarding, Settings, and the website. This covers design options and mocks, not only PRs. Catalog data edits, and the service counts and OG image regenerated from them, are exempt. Whoever made the change does not review it. A fresh reviewer does (the `design-review` skill, where installed).
+
+- Review real renders, never HTML or SVG drawings of the app, and never the code alone. Render the real SwiftUI views at their real size, @2x, in light and dark. Show the menu bar icon on a light and a dark menu bar, and check the panel with Reduce Transparency and Increase Contrast on. Website: desktop and mobile widths, light and dark.
+- Render every state the change reaches: all operational, partial and major outage, maintenance, an empty list, long service and incident titles, a full list, a fetch error, and any menu, hover, focus, or disabled state of a new control.
+- Judge against the current app and macOS conventions (Apple HIG for menu bar extras, menus, and SF Symbols): system text styles, semantic colors, standard control sizes. Where the app differs on purpose, such as fixed text sizes in the panel or colors chosen for contrast, match the app. Keep titles clear of extra controls. Align new elements to the existing columns, spacing, and icon sizes.
+- Every action has a visible control in the panel, a detail view, or Settings: a button, a link, a clickable row, or an item in a menu with a visible button, such as the gear menu. Frequent actions on one service or incident go on its row or in its detail view. Right-click and hover are only shortcuts (HIG, Context menus: "Always make context menu items available in the main interface, too").
+- For a new interaction, render two or three options side by side and review each one. Only the chosen option must pass.
+- The reviewer gives one verdict per screen, state, and theme: `ok`, or `issue` with what is wrong, where, and the fix. Any `issue` that the change causes or makes worse blocks. Fix it, render again, and review again. A problem already on `main` does not block, but needs a GitHub issue.
+- List the final verdicts (screen, state, theme, result) in the PR description, next to the before/after images.
+
 ## Deployment
 
 - **Website**: Workers Builds deploys the `nazar` Worker (`wrangler.jsonc`) on push to `main` and uploads a preview version for each PR branch -> https://usenazar.com/. `_headers` and `_redirects` in `website/` work as they did on Pages. The old `nazar-ewj.pages.dev` host 301s to usenazar.com through an account Bulk Redirect.

@@ -1,7 +1,7 @@
 name: Release Please
 
-# Security note: every action-output used in a run: step (TAG, REPO) is
-# passed via env: and referenced as "$TAG" / "$REPO" rather than interpolated
+# Security note: every action-output used in a run: step (TAG) is
+# passed via env: and referenced as "$TAG" rather than interpolated
 # directly. No untrusted user input (PR titles, commit messages, issue bodies)
 # reaches any run: step. Safe per
 # https://github.blog/security/vulnerability-research/how-to-catch-github-actions-workflow-injections-before-attackers-do/
@@ -31,18 +31,21 @@ jobs:
           config-file: .github/release-please-config.json
           manifest-file: .github/.release-please-manifest.json
 
+      # The release is a draft (release-please-config.json `draft`) so nothing
+      # public points at it before release.sh uploads the DMG and appcast.
+      # GitHub tags a draft only on publish, so `force-tag-creation` tags it
+      # now: release.sh runs from the tag, and release-please finds the last
+      # release by it.
+      #
       # Leave a breadcrumb on the release summary so a maintainer knows the
-      # DMG still needs to be uploaded. release-please can't build/notarize
-      # the app here (needs the Developer ID cert + Keychain profile), so
-      # DMG upload remains a local step.
+      # release is still a draft. release-please can't build/notarize the app
+      # here (needs the Developer ID cert + Keychain profile), so release.sh
+      # builds, uploads, and publishes it locally.
       - name: Note next-steps when a release is cut
         if: ${{ steps.release.outputs.release_created == 'true' }}
         env:
           TAG: ${{ steps.release.outputs.tag_name }}
-          REPO: ${{ github.repository }}
         run: |
-          echo "::notice::Release $TAG created (empty). Build the notarized DMG locally with:"
-          echo "::notice::  git checkout $TAG"
+          echo "::notice::Draft release $TAG created. Build, upload, and publish it locally with:"
+          echo "::notice::  git fetch --tags && git checkout $TAG"
           echo "::notice::  scripts/release.sh"
-          echo "::notice::  gh release upload $TAG build/release/Nazar-\${TAG#v}.dmg build/release/appcast.xml --repo $REPO"
-          echo "::notice::Both files are required: the appcast is what installed copies read to find this release."

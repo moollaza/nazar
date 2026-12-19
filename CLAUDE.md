@@ -101,8 +101,9 @@ The auto mode classifier reads this section. Never post a PR, issue, comment, re
 ## Deployment
 
 - **Website**: Cloudflare Pages Git integration deploys on push to `main` (no in-repo deploy workflow; see the `Cloudflare Pages` PR check) -> https://usenazar.com/
-- **App**: release-please opens a Release PR; merging it creates the tag + GitHub release. The maintainer then runs `scripts/release.sh` locally (build, sign, notarize, staple, DMG, signed `appcast.xml`) and uploads the DMG *and* the appcast with `gh release upload`. Signing credentials and the Sparkle EdDSA private key stay in the local Keychain, never CI. Details: README "Releasing".
-- **Updates**: the DMG build polls `https://usenazar.com/appcast.xml`, which `website/_redirects` 302s to the newest release's `appcast.xml` asset.
+- **App**: release-please opens a Release PR; merging it creates the tag + a *draft* GitHub release. The maintainer then runs `scripts/release.sh` locally from the tag; it builds `Nazar.dmg` and `appcast.xml`, uploads both, and publishes the draft. Signing credentials and the Sparkle EdDSA private key stay in the local Keychain, never CI. Details: README "Releasing".
+- **Updates**: the DMG build polls `https://usenazar.com/appcast.xml`, which `website/_redirects` 302s to the newest release's `appcast.xml` asset. Sparkle checks daily without asking first (`SUEnableAutomaticChecks`).
+- **Download**: every website Download button links `https://usenazar.com/download`, which 302s to the newest release's `Nazar.dmg` (`scripts/check-download-redirect.py` keeps the two names in sync).
 
 ## Status Page Support
 

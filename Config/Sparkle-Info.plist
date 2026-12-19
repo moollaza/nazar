@@ -8,5 +8,7 @@
 	<string>$(SPARKLE_PUBLIC_EDKEY)</string>
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
 </dict>
 </plist>

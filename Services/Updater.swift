@@ -14,7 +14,9 @@ private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "StatusMo
 /// Nazar runs as `.accessory`, so Sparkle's scheduled update alert would open
 /// behind whatever the user is looking at. Instead we let Sparkle show its
 /// window only when it already has focus, and otherwise reach the user through
-/// a notification plus a changed menu title.
+/// a notification plus a changed menu title. When notifications can't appear
+/// on screen, Sparkle shows its window anyway (behind other apps) and the menu
+/// title still changes.
 @MainActor
 final class Updater: NSObject, SPUStandardUserDriverDelegate {
 
@@ -86,12 +88,6 @@ final class Updater: NSObject, SPUStandardUserDriverDelegate {
         return true
     }
 
-    /// Sparkle only lets a scheduled alert take focus when it can do so
-    /// without stealing it. When it can't, we handle the reminder ourselves.
-    nonisolated static func shouldHandleShowingScheduledUpdate(immediateFocus: Bool) -> Bool {
-        immediateFocus
-    }
-
     // MARK: - SPUStandardUserDriverDelegate (gentle reminders)
 
     nonisolated var supportsGentleScheduledUpdateReminders: Bool { true }
@@ -100,7 +96,15 @@ final class Updater: NSObject, SPUStandardUserDriverDelegate {
         _ update: SUAppcastItem,
         andInImmediateFocus immediateFocus: Bool
     ) -> Bool {
-        Self.shouldHandleShowingScheduledUpdate(immediateFocus: immediateFocus)
+        shouldHandleShowingScheduledUpdate(immediateFocus: immediateFocus)
+    }
+
+    /// Sparkle only lets a scheduled alert take focus when it can do so
+    /// without stealing it. When it can't, we handle the reminder ourselves,
+    /// but only if our notification will actually appear. Split from the
+    /// delegate call so tests need no Sparkle types.
+    func shouldHandleShowingScheduledUpdate(immediateFocus: Bool) -> Bool {
+        immediateFocus || !notifier.canShowUpdateNotification
     }
 
     func standardUserDriverWillHandleShowingUpdate(
@@ -108,12 +112,17 @@ final class Updater: NSObject, SPUStandardUserDriverDelegate {
         forUpdate update: SUAppcastItem,
         state: SPUUserUpdateState
     ) {
-        // Sparkle is showing its own window for user-initiated checks and for
-        // scheduled ones it could bring to the front; nothing to announce.
-        guard !state.userInitiated, !handleShowingUpdate else { return }
+        // The user asked, so Sparkle's window is already in front of them.
+        guard !state.userInitiated else { return }
         let version = update.displayVersionString
+        // Even when Sparkle shows its window, it may sit behind other apps, so
+        // the menu title says so too. It resets once the window gets attention.
         updateAvailableVersion = version
-        notifier.notifyUpdateAvailable(version: version)
+        // Sparkle showing the window means the window has focus or a
+        // notification would not appear.
+        if !handleShowingUpdate {
+            notifier.notifyUpdateAvailable(version: version)
+        }
         logger.info("Background check found \(version, privacy: .public)")
     }
 

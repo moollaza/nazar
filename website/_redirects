@@ -1,5 +1,9 @@
 # Sparkle's feed URL is baked into the app (Config/Sparkle.xcconfig), so it
 # has to stay stable across releases. GitHub's latest/download path 302s to
-# the newest non-prerelease asset, which is where scripts/release.sh uploads
-# each release's signed appcast.
+# the newest published, non-prerelease release's asset, which is where
+# scripts/release.sh uploads each release's signed appcast and DMG.
 /appcast.xml  https://github.com/moollaza/nazar/releases/latest/download/appcast.xml  302
+
+# Every Download button. The DMG keeps the same name in every release
+# (scripts/release.sh), so this always serves the newest one.
+/download     https://github.com/moollaza/nazar/releases/latest/download/Nazar.dmg    302

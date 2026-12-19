@@ -74,7 +74,7 @@ main strong { font-weight: 600; color: var(--text-primary); }
 .hidden { display: none; }
 
 /* Services directory */
-.wrap-wide { max-width: 64rem; }
+.wrap-wide { max-width: 72rem; }
 .lead { font-size: 1.125rem; }
 .category-index { margin-top: 2rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .chip { display: inline-flex; align-items: center; gap: 0.375rem; border-radius: 9999px; border: 1px solid var(--border); background: var(--surface-raised); padding: 0.375rem 0.875rem; font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--text-secondary); transition: border-color 150ms, color 150ms; }

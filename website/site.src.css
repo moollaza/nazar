@@ -1,0 +1,32 @@
+@import "tailwindcss";
+@source "./*.html";
+
+@theme {
+  --color-surface: light-dark(#ffffff, #0a0a0f);
+  --color-surface-raised: light-dark(#fafafa, #15151f);
+  --color-surface-overlay: light-dark(#f4f4f6, #1e1e2c);
+  --color-border-subtle: light-dark(#e5e5ea, #26263a);
+  --color-accent: light-dark(#4f46e5, #818cf8);
+  --color-accent-hover: light-dark(#4338ca, #a5b4fc);
+  --color-on-accent: #ffffff;
+  --color-text-primary: light-dark(#111113, #f0f0f5);
+  --color-text-secondary: light-dark(#4a4a52, #b0b0c8);
+  --color-text-tertiary: light-dark(#6b6b77, #8a8aa4);
+  --color-green: #22c55e;
+  --color-yellow: #eab308;
+  --color-orange: #f97316;
+  --color-red: #ef4444;
+}
+
+@layer base {
+  :root { color-scheme: light dark; }
+  h1, h2, h3, summary { text-wrap: balance; }
+  p, li, dd { text-wrap: pretty; }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  details > summary { list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+}

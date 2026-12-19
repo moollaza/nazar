@@ -1,8 +1,11 @@
 {
   "name": "nazar",
   "compatibility_date": "2026-12-17",
+  "build": {
+    "command": "npm run build:site"
+  },
   "assets": {
-    "directory": "./website",
+    "directory": "./dist",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },

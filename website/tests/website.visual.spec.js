@@ -8,6 +8,16 @@ const { argosScreenshot } = require('@argos-ci/playwright');
 //   cp website/catalog.json website/tests/fixture-catalog.json
 const FIXTURE = path.join(__dirname, 'fixture-catalog.json');
 
+// index.html ships the first catalog page prerendered from the real catalog;
+// the page script then replaces it. Prerendered items past the mobile page
+// carry max-sm:hidden and rendered ones never do, so their absence means the
+// script has rendered.
+async function openCatalog(page, url) {
+  await page.goto(url);
+  await expect(page.locator('#catalog-list li.max-sm\\:hidden')).toHaveCount(0);
+  await expect(page.locator('#catalog-list a').first()).toBeVisible();
+}
+
 async function capture(page, testInfo, name) {
   await page.evaluate(() => window.scrollTo(0, 0));
   await argosScreenshot(page, `${testInfo.project.name}-${name}`, {
@@ -24,7 +34,7 @@ test.describe('Nazar website', () => {
   });
 
   test('homepage and service catalog render', async ({ page }, testInfo) => {
-    await page.goto('/');
+    await openCatalog(page, '/');
 
     await expect(page.getByRole('heading', { name: 'Know when the services you rely on go down.' })).toBeVisible();
     await expect(page.getByText('No accounts. Open-Source. Requires macOS 14 or later.')).toBeVisible();
@@ -62,8 +72,7 @@ test.describe('Nazar website', () => {
   });
 
   test('catalog search empty state renders', async ({ page }, testInfo) => {
-    await page.goto('/#services');
-    await expect(page.locator('#catalog-list a').first()).toBeVisible();
+    await openCatalog(page, '/#services');
 
     await page.locator('#catalog-search').fill('service-that-does-not-exist-argos-check');
     await expect(page.getByText('No services match.')).toBeVisible();
@@ -73,8 +82,7 @@ test.describe('Nazar website', () => {
   });
 
   test('catalog service result opens its status page', async ({ page }, testInfo) => {
-    await page.goto('/#services');
-    await expect(page.locator('#catalog-list a').first()).toBeVisible();
+    await openCatalog(page, '/#services');
 
     await page.locator('#catalog-search').fill('GitHub');
     const github = page.locator('#catalog-list a', { hasText: 'GitHub' }).first();
@@ -93,8 +101,7 @@ test.describe('Nazar website', () => {
 });
 
 test('real catalog loads and renders', async ({ page }, testInfo) => {
-  await page.goto('/#services');
-  await expect(page.locator('#catalog-list a').first()).toBeVisible();
+  await openCatalog(page, '/#services');
   await expect(page.getByText('Failed to load catalog')).toHaveCount(0);
   const initialCatalogCount = testInfo.project.name === 'mobile' ? 12 : 30;
   await expect(page.locator('#catalog-list a')).toHaveCount(initialCatalogCount);
@@ -102,4 +109,36 @@ test('real catalog loads and renders', async ({ page }, testInfo) => {
 
   await page.locator('#catalog-search').fill('GitHub');
   await expect(page.locator('#catalog-list a', { hasText: 'GitHub' }).first()).toBeVisible();
+});
+
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('the first catalog page is in the HTML', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#catalog-list a')).toHaveCount(30);
+    await expect(page.locator('#catalog-showing')).toContainText('Showing 30 of ');
+    await expect(page.locator('#catalog-categories .category-chip')).not.toHaveCount(1);
+    await expect(page.locator('#catalog-loading')).toBeHidden();
+  });
+});
+
+test('the page script renders the same markup as the prerender', async ({ browser, page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'markup does not depend on the viewport');
+  const items = '#catalog-list li:nth-child(-n+12)';
+  const chips = '#catalog-categories .category-chip:not([data-category="all"])';
+  const read = (p) => Promise.all([
+    p.locator(items).evaluateAll((els) => els.map((el) => el.outerHTML)),
+    p.locator(chips).evaluateAll((els) => els.map((el) => el.outerHTML)),
+  ]);
+
+  const staticContext = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const staticPage = await staticContext.newPage();
+  await staticPage.goto('/');
+  const prerendered = await read(staticPage);
+  await staticContext.close();
+
+  await openCatalog(page, '/');
+  expect(prerendered[0]).toHaveLength(12);
+  expect(await read(page)).toEqual(prerendered);
 });

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0f" media="(prefers-color-scheme: dark)" />
+
+    <title>Services Nazar watches · Nazar</title>
+    <meta name="description" content="The {{total}} services Nazar watches for outages, grouped by category. Nazar is a free, open-source menu bar app for macOS 14 or later." />
+    <link rel="canonical" href="{{canonical}}" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="{{canonical}}" />
+    <meta property="og:site_name" content="Nazar" />
+    <meta property="og:title" content="Services Nazar watches · Nazar" />
+    <meta property="og:description" content="The {{total}} services Nazar watches for outages, grouped by category. Nazar is a free, open-source menu bar app for macOS 14 or later." />
+    <meta property="og:image" content="https://usenazar.com/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <script>
+      (function () {
+        try {
+          const saved = localStorage.getItem('theme') || 'auto';
+          if (saved === 'light') document.documentElement.style.colorScheme = 'light';
+          else if (saved === 'dark') document.documentElement.style.colorScheme = 'dark';
+        } catch {}
+      })();
+    </script>
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
+    <link rel="stylesheet" href="/page.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap wrap-wide">
+        <a href="/" class="brand">Nazar</a>
+      </div>
+    </header>
+
+    <main id="main" class="wrap wrap-wide">
+      <h1>Services Nazar watches</h1>
+      <p class="lead">Nazar watches these {{total}} services for outages. Add any of them in one click from the menu bar.</p>
+      <p class="cta"><a class="btn btn-primary" href="https://github.com/moollaza/nazar/releases/latest" rel="noopener noreferrer">Download Nazar</a></p>
+      <p>Missing one? <a href="https://github.com/moollaza/nazar/issues/new?template=service_request.yml" rel="noopener noreferrer">Request it on GitHub</a></p>
+
+      <div class="categories">
+{{sections}}
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap wrap-wide">
+        <a href="/">&larr; Back to Nazar</a>
+        <a href="https://github.com/moollaza/nazar" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </footer>
+
+    <script src="https://cdn.usefathom.com/script.js" data-site="BEFUXWLN" data-included-domains="usenazar.com,www.usenazar.com" defer></script>
+  </body>
+</html>

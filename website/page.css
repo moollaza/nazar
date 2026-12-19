@@ -72,3 +72,12 @@ main strong { font-weight: 600; color: var(--text-primary); }
 .icon-btn:hover { border-color: var(--text-tertiary); color: var(--text-primary); }
 .icon-btn svg { width: 1rem; height: 1rem; }
 .hidden { display: none; }
+
+/* Services directory */
+.wrap-wide { max-width: 64rem; }
+.lead { font-size: 1.125rem; }
+main .cta { margin-top: 1.5rem; }
+.categories { margin-top: 2rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0 2rem; }
+.categories h2 { margin-top: 1.5rem; font-size: 1.125rem; }
+.categories ul { list-style: none; padding-left: 0; margin-top: 0.5rem; font-size: 0.9375rem; }
+.categories li + li { margin-top: 0.25rem; }

@@ -13,7 +13,7 @@
     <link rel="canonical" href="https://usenazar.com/" />
 
     <link rel="preload" href="catalog.json" as="fetch" type="application/json" crossorigin="anonymous" />
-    <script src="metrics.js"></script>
+    <script src="metrics.js" defer></script>
 
     <script>
       (function () {
@@ -145,47 +145,8 @@
       ]
     }
     </script>
+    <link rel="stylesheet" href="/site.css" />
 
-    <script
-      src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.2"
-      integrity="sha384-qKt1F1k7v69ebd7q6Na1d2FGVMI+43GgA5hpfz7i+zDfrz8rIjXYu7majL1fXSeS"
-      crossorigin="anonymous"
-    ></script>
-    <style type="text/tailwindcss">
-      @theme {
-        --color-surface: light-dark(#ffffff, #0a0a0f);
-        --color-surface-raised: light-dark(#fafafa, #15151f);
-        --color-surface-overlay: light-dark(#f4f4f6, #1e1e2c);
-        --color-border-subtle: light-dark(#e5e5ea, #26263a);
-        --color-accent: light-dark(#4f46e5, #818cf8);
-        --color-accent-hover: light-dark(#4338ca, #a5b4fc);
-        --color-on-accent: #ffffff;
-        --color-text-primary: light-dark(#111113, #f0f0f5);
-        --color-text-secondary: light-dark(#4a4a52, #b0b0c8);
-        --color-text-tertiary: light-dark(#6b6b77, #8a8aa4);
-        --color-green: #22c55e;
-        --color-yellow: #eab308;
-        --color-orange: #f97316;
-        --color-red: #ef4444;
-      }
-
-      @layer base {
-        :root { color-scheme: light dark; }
-        h1, h2, h3, summary { text-wrap: balance; }
-        p, li, dd { text-wrap: pretty; }
-        :focus-visible {
-          outline: 2px solid var(--color-accent);
-          outline-offset: 2px;
-          border-radius: 6px;
-        }
-        details > summary { list-style: none; }
-        details > summary::-webkit-details-marker { display: none; }
-
-      }
-    </style>
-
-    <!-- Hero demo styles live outside the Tailwind block: the browser CDN drops
-         bare attribute selectors like [data-state="2"] when they sit in @layer base. -->
     <style>
   /* Hero demo: transitions only. The three states are applied as inline styles
      by the script below — the Tailwind CDN's injected sheet was overriding
@@ -646,11 +607,12 @@
 
           <div id="catalog-categories" class="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Service categories">
             <button type="button" data-category="all" class="category-chip rounded-full border border-border-subtle bg-surface-raised px-3.5 py-1.5 text-xs font-medium text-text-secondary transition hover:border-text-tertiary hover:text-text-primary aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent" aria-pressed="true">All</button>
+            <!-- prerender:chips --><!-- /prerender:chips -->
           </div>
 
           <div id="catalog-results" class="mt-8">
-            <div id="catalog-loading" class="py-16 text-center text-sm text-text-tertiary">Loading catalog…</div>
-            <ul id="catalog-list" class="hidden grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"></ul>
+            <div id="catalog-loading" class="hidden py-16 text-center text-sm text-text-tertiary">Loading catalog…</div>
+            <ul id="catalog-list" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"><!-- prerender:cards --><!-- /prerender:cards --></ul>
             <p id="catalog-empty" class="hidden py-16 text-center text-sm text-text-tertiary">No services match. <a id="catalog-empty-submit" class="text-accent underline-offset-2 hover:underline" href="https://github.com/moollaza/nazar/issues/new?template=service_request.yml" target="_blank" rel="noopener noreferrer" data-fathom-event="services.request.click">Request it on GitHub →</a></p>
             <div id="catalog-error" class="hidden py-16 text-center" role="status" aria-live="polite">
               <svg class="mx-auto text-text-tertiary" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/></svg>
@@ -663,12 +625,12 @@
           </div>
 
           <div id="catalog-footer" class="mt-8 flex flex-col items-center gap-3 text-sm text-text-tertiary sm:flex-row sm:justify-between">
-            <p aria-live="polite"><span id="catalog-showing">Showing all services</span></p>
-            <nav id="catalog-pager" class="hidden items-center gap-2" aria-label="Catalog pages">
+            <p aria-live="polite"><span id="catalog-showing"><!-- prerender:showing --><!-- /prerender:showing --></span></p>
+            <nav id="catalog-pager" class="flex items-center gap-2" aria-label="Catalog pages">
               <button type="button" id="catalog-prev" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-surface-raised text-text-secondary transition hover:border-accent hover:text-text-primary disabled:pointer-events-none disabled:opacity-40" aria-label="Previous page">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
               </button>
-              <span id="catalog-page-label" class="min-w-[7.5rem] text-center text-sm text-text-secondary">Page 1 of 1</span>
+              <span id="catalog-page-label" class="min-w-[7.5rem] text-center text-sm text-text-secondary"><!-- prerender:pages --><!-- /prerender:pages --></span>
               <button type="button" id="catalog-next" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-surface-raised text-text-secondary transition hover:border-accent hover:text-text-primary disabled:pointer-events-none disabled:opacity-40" aria-label="Next page">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
               </button>
@@ -785,6 +747,8 @@
           <a href="https://github.com/moollaza/nazar/blob/main/LICENSE" class="transition hover:text-text-secondary" target="_blank" rel="noopener noreferrer" data-fathom-event="footer.license.click">Apache-2.0 License</a>
           <span class="mx-2" aria-hidden="true">&middot;</span>
           <a href="https://github.com/moollaza/nazar" class="transition hover:text-text-secondary" target="_blank" rel="noopener noreferrer" data-fathom-event="footer.github.click">GitHub</a>
+          <span class="mx-2" aria-hidden="true">&middot;</span>
+          <a href="/services/" class="transition hover:text-text-secondary" data-fathom-event="footer.services.click">Services</a>
           <span class="mx-2" aria-hidden="true">&middot;</span>
           <a href="/privacy" class="transition hover:text-text-secondary" data-fathom-event="footer.privacy.click">Privacy</a>
         </p>
@@ -1027,6 +991,7 @@
 
           els.total.textContent = roundedTotal();
           els.catCount.textContent = sorted.length;
+          els.categories.querySelectorAll('.category-chip:not([data-category="all"])').forEach((b) => b.remove());
 
           for (const [cat, count] of sorted) {
             const btn = document.createElement('button');
@@ -1186,7 +1151,7 @@
 
         function loadCatalog() {
           errorEl.classList.add('hidden');
-          els.loading.classList.remove('hidden');
+          if (!els.list.children.length) els.loading.classList.remove('hidden');
           setChromeHidden(false);
           fetch('catalog.json')
             .then((r) => {

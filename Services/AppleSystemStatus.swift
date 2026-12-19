@@ -50,7 +50,7 @@ enum AppleSystemStatus {
                 impact: incident.impact,
                 status: incident.impact == .underMaintenance ? "ongoing" : incident.event.eventStatus,
                 latestUpdate: incident.event.message,
-                updatedAt: incident.event.startDate
+                updatedAt: incident.event.postedDate ?? incident.event.startDate
             )
         }.sorted {
             if $0.impact.severity != $1.impact.severity { return $0.impact.severity > $1.impact.severity }
@@ -131,8 +131,18 @@ private struct AppleEvent: Decodable {
     let affectedServices: [String]?
     let epochStartDate: Double?
     let epochEndDate: Double?
+    /// When Apple posted the message, such as "12/18/2026 12:01 PST".
+    let datePosted: String?
 
     var startDate: Date? { Self.date(from: epochStartDate) }
+    var postedDate: Date? { datePosted.flatMap(Self.postedFormatter.date(from:)) }
+
+    private static let postedFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MM/dd/yyyy HH:mm zzz"
+        return formatter
+    }()
 
     func activeStatus(at now: Date) -> ComponentStatus? {
         let lifecycle = eventStatus.lowercased()

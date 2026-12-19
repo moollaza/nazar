@@ -612,8 +612,8 @@ class StatusManager {
                 // falling through to `.unknown` and outranking a healthy page.
                 impact: incident.impact.map(ComponentStatus.init(fromInstatus:)) ?? pageStatus,
                 status: (incident.status ?? "").capitalized,
-                latestUpdate: nil,
-                updatedAt: incident.updatedAt.flatMap(StatusDate.parse)
+                latestUpdate: incident.lastUpdate?.message,
+                updatedAt: (incident.lastUpdate?.createdAt ?? incident.updatedAt).flatMap(StatusDate.parse)
             )
         }
 
@@ -623,8 +623,8 @@ class StatusManager {
                 name: maint.name,
                 impact: .underMaintenance,
                 status: (maint.status ?? "").capitalized,
-                latestUpdate: nil,
-                updatedAt: maint.start.flatMap(StatusDate.parse)
+                latestUpdate: maint.lastUpdate?.message,
+                updatedAt: (maint.lastUpdate?.createdAt ?? maint.updatedAt).flatMap(StatusDate.parse)
             )
         }
 
@@ -701,7 +701,7 @@ class StatusManager {
                     impact: .underMaintenance,
                     status: (maint.currentStatus ?? "").capitalized,
                     latestUpdate: maint.timeline?.first?.description ?? maint.description,
-                    updatedAt: (maint.scheduledStartDate ?? maint.lastModifiedAt ?? maint.publishedDate)
+                    updatedAt: (maint.lastModifiedAt ?? maint.publishedDate)
                         .flatMap(StatusDate.parse),
                     updates: Self.datadogUpdates(maint.timeline)
                 )

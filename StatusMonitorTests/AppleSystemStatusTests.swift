@@ -97,6 +97,13 @@ final class AppleSystemStatusTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(snapshot.activeIncidents.first).updates.isEmpty)
     }
 
+    func testPostedDateIsTheUpdateTime() throws {
+        var issue = event(start: 1_797_512_700_000)
+        issue["datePosted"] = "12/18/2026 12:01 PST"
+        let snapshot = try parse(feed([service(events: [issue])]))
+        XCTAssertEqual(snapshot.activeIncidents.first?.updatedAt, StatusDate.parse("2026-12-18T20:01:00Z"))
+    }
+
     func testTerminalLifecycleWinsOverMaintenanceWindow() throws {
         for lifecycle in ["RESOLVED", "Completed"] {
             let snapshot = try parse(feed([service(events: [event("Maintenance", lifecycle: lifecycle, start: 1_799_999_000_000, end: 1_800_001_000_000)])]))

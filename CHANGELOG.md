@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.6.0](https://github.com/moollaza/nazar/compare/v1.5.0...v1.6.0) (2026-12-19)
+
+
+### Features
+
+* **catalog:** add Apple System Status support ([#118](https://github.com/moollaza/nazar/issues/118)) ([caf202c](https://github.com/moollaza/nazar/commit/caf202c3767ba5fb98638d07a18e2c49e90a6d05))
+
+
+### Bug Fixes
+
+* **catalog:** retype Stripo to betterstack ([#115](https://github.com/moollaza/nazar/issues/115)) ([971274a](https://github.com/moollaza/nazar/commit/971274a9a6220e5e61bfa4721f111dd1c54f5792))
+
 ## [1.5.0](https://github.com/moollaza/nazar/compare/v1.4.0...v1.5.0) (2026-12-11)
 
 

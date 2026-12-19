@@ -72,6 +72,7 @@ This project uses the compound engineering skill suite:
 - Requirements docs live in `docs/brainstorms/`
 - Plans live in `docs/plans/`
 - Keep commits short and factual
+- Before merging a PR whose `argos/website` check reports changes, review that build with the Argos MCP: `getBuild` for its status, `listBuildDiffs` for every changed snapshot, then compare the base, head and diff images and the `.aria.yml` diffs. Give each snapshot one verdict against the PR's stated intent: intended, regression, or noise. Approve the build only when every snapshot is intended. Otherwise fix the cause and report it. List the verdicts in the PR description.
 
 ## Issue Tracking
 

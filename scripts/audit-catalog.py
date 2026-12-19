@@ -73,8 +73,18 @@ KIND_LABEL = {
 RETRY_DELAYS = (3, 8, 20)
 
 
+# Apple's two pages are client-rendered; their data lives in fixed feeds.
+# Keep in step with AppleSystemStatus.feedURL(for:).
+APPLE_FEEDS = {
+    "https://www.apple.com/support/systemstatus": "https://www.apple.com/support/systemstatus/data/system_status_en_US.js",
+    "https://developer.apple.com/system-status": "https://www.apple.com/support/systemstatus/data/developer/system_status_en_US.js",
+}
+
+
 def endpoint(entry):
     base = entry["base_url"].rstrip("/")
+    if entry["type"] == "apple":
+        return APPLE_FEEDS.get(base, base)
     return {
         "statuspage": base + "/api/v2/summary.json",
         "betterstack": base + "/index.json",
@@ -110,6 +120,22 @@ def check(entry, ctx, timeout=20):
             if head.startswith(b"<?xml") or b"<rss" in head or b"<feed" in head:
                 return True, "feed", None
             return False, "Response is not an RSS/Atom feed", KIND_MALFORMED
+
+        if entry["type"] == "apple":
+            # The developer feed is JSONP: jsonCallback({...}) or jsonCallback({...});
+            text = data.decode("utf-8-sig").strip()
+            if text.startswith("jsonCallback("):
+                text = text[len("jsonCallback("):].removesuffix(";")
+                if not text.endswith(")"):
+                    return False, "Unterminated jsonCallback( in Apple feed", KIND_MALFORMED
+                text = text.removesuffix(")")
+            feed = json.loads(text)
+            if feed.get("drpost") is True:
+                return False, "Apple feed shows disaster-recovery notice", KIND_UNREACHABLE
+            services = feed.get("services")
+            if not isinstance(services, list) or not services:
+                return False, "Missing or empty services in Apple feed", KIND_MALFORMED
+            return True, f"services={len(services)}", None
 
         j = json.loads(data)
 

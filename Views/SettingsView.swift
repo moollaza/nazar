@@ -268,7 +268,7 @@ struct AddCustomServiceView: View {
                 .textFieldStyle(.roundedBorder)
 
             Picker("Type", selection: $type) {
-                ForEach(ProviderType.allCases, id: \.self) { t in
+                ForEach(ProviderType.allCases.filter(\.acceptsCustomURL), id: \.self) { t in
                     Text(t.rawValue).tag(t)
                 }
             }

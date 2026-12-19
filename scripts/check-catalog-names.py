@@ -34,6 +34,11 @@ RULES = [
         r"|[a-z]status\b|^status\b",
         re.I,
     )),
+    ("retired marker", re.compile(
+        r"\b(decommissioned|deprecated|discontinued|retired|sunset(ted)?|defunct|obsolete"
+        r"|end[- ]of[- ]life|eol|inactive)\b",
+        re.I,
+    )),
     ("legal suffix", re.compile(
         r",?\s+(inc|llc|ltd|limited|gmbh|corp|corporation|plc|pty|s\.?a|ag|bv|oy|ab|as)\.?$",
         re.I,

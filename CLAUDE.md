@@ -8,7 +8,7 @@ macOS menu bar app that watches the services users depend on and alerts on outag
 - **Architecture**: Menu bar accessory (`LSUIElement=true`), no Dock icon, floating NSPanel (not NSPopover)
 - **Persistence**: `UserDefaults` for provider list and preferences
 - **Network**: `URLSession` for polling; sandboxed (`com.apple.security.network.client`)
-- **Website**: Static HTML + Tailwind CSS v4 (compiled at build time), served by a Cloudflare Worker with static assets at https://usenazar.com/. `npm run build:site` writes `dist/`: compiled `site.css`, the first catalog page written into `index.html` for crawlers that skip JavaScript, and `/services/` (every service, linked to its homepage from `website/scripts/service-homepages.json`). Never commit `dist/`.
+- **Website**: Static HTML + Tailwind CSS v4, built by `npm run build:site` into `dist/` (never commit it) and served by a Cloudflare Worker with static assets at https://usenazar.com/. The build compiles `site.css`, writes the first catalog page into `index.html` for crawlers that skip JavaScript, and generates `/services/`.
 - **License**: Apache-2.0
 
 ## Repo Layout

@@ -9,6 +9,7 @@ on:
   push:
     branches: [main]
     paths:
+      - "wrangler.jsonc"
       - ".github/workflows/visual.yml"
       - "Resources/catalog.json"
       - "website/**"
@@ -18,6 +19,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - "wrangler.jsonc"
       - ".github/workflows/visual.yml"
       - "Resources/catalog.json"
       - "website/**"

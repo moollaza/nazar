@@ -607,12 +607,11 @@
 
           <div id="catalog-categories" class="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Service categories">
             <button type="button" data-category="all" class="category-chip rounded-full border border-border-subtle bg-surface-raised px-3.5 py-1.5 text-xs font-medium text-text-secondary transition hover:border-text-tertiary hover:text-text-primary aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent" aria-pressed="true">All</button>
-            <!-- prerender:chips --><!-- /prerender:chips -->
           </div>
 
           <div id="catalog-results" class="mt-8">
-            <div id="catalog-loading" class="hidden py-16 text-center text-sm text-text-tertiary">Loading catalog…</div>
-            <ul id="catalog-list" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"><!-- prerender:cards --><!-- /prerender:cards --></ul>
+            <div id="catalog-loading" class="py-16 text-center text-sm text-text-tertiary">Loading catalog…</div>
+            <ul id="catalog-list" class="hidden grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"></ul>
             <p id="catalog-empty" class="hidden py-16 text-center text-sm text-text-tertiary">No services match. <a id="catalog-empty-submit" class="text-accent underline-offset-2 hover:underline" href="https://github.com/moollaza/nazar/issues/new?template=service_request.yml" target="_blank" rel="noopener noreferrer" data-fathom-event="services.request.click">Request it on GitHub →</a></p>
             <div id="catalog-error" class="hidden py-16 text-center" role="status" aria-live="polite">
               <svg class="mx-auto text-text-tertiary" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/></svg>
@@ -625,12 +624,12 @@
           </div>
 
           <div id="catalog-footer" class="mt-8 flex flex-col items-center gap-3 text-sm text-text-tertiary sm:flex-row sm:justify-between">
-            <p aria-live="polite"><span id="catalog-showing"><!-- prerender:showing --><!-- /prerender:showing --></span></p>
-            <nav id="catalog-pager" class="flex items-center gap-2" aria-label="Catalog pages">
+            <p aria-live="polite"><span id="catalog-showing">Showing all services</span></p>
+            <nav id="catalog-pager" class="hidden items-center gap-2" aria-label="Catalog pages">
               <button type="button" id="catalog-prev" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-surface-raised text-text-secondary transition hover:border-accent hover:text-text-primary disabled:pointer-events-none disabled:opacity-40" aria-label="Previous page">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
               </button>
-              <span id="catalog-page-label" class="min-w-[7.5rem] text-center text-sm text-text-secondary"><!-- prerender:pages --><!-- /prerender:pages --></span>
+              <span id="catalog-page-label" class="min-w-[7.5rem] text-center text-sm text-text-secondary">Page 1 of 1</span>
               <button type="button" id="catalog-next" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-surface-raised text-text-secondary transition hover:border-accent hover:text-text-primary disabled:pointer-events-none disabled:opacity-40" aria-label="Next page">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
               </button>
@@ -939,6 +938,7 @@
           const shown = results.slice(start, start + perPage);
 
           els.list.replaceChildren();
+          delete els.list.dataset.prerendered;
 
           if (results.length === 0) {
             els.list.classList.add('hidden');

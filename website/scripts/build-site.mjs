@@ -8,7 +8,6 @@ import { execFileSync } from 'node:child_process';
 const ROOT = new URL('../../', import.meta.url).pathname;
 const SITE = `${ROOT}website/`;
 const OUT = `${ROOT}dist/`;
-const ORIGIN = 'https://usenazar.com';
 const DESKTOP_PAGE_SIZE = 30;
 const MOBILE_PAGE_SIZE = 12;
 
@@ -44,29 +43,38 @@ const counts = {};
 for (const s of catalog) counts[s.category] = (counts[s.category] || 0) + 1;
 const categories = Object.entries(counts).sort((a, b) => b[1] - a[1]);
 
-const blocks = {
-  chips: categories
-    .map(([c, n]) => `<button type="button" data-category="${esc(c)}" class="${CHIP_CLASS}" aria-pressed="false">${esc(c)} <span class="ml-1 opacity-60">${n}</span></button>`)
-    .join(''),
-  cards: catalog
-    .slice(0, DESKTOP_PAGE_SIZE)
-    .map((s, i) =>
-      `<li${i >= MOBILE_PAGE_SIZE ? ' class="max-sm:hidden"' : ''}><a href="${esc(s.base_url)}" target="_blank" rel="noopener noreferrer" class="${CARD_CLASS}" data-fathom-event="services.status_page.click"><span class="flex min-w-0 flex-1 items-baseline gap-2"><span class="truncate text-sm font-medium text-text-primary">${esc(s.name)}</span><span class="truncate text-xs text-text-tertiary">${esc(host(s.base_url))}</span></span><span class="shrink-0 text-xs text-text-tertiary">${esc(s.category)}</span></a></li>`)
-    .join(''),
-  showing: `Showing ${DESKTOP_PAGE_SIZE} of ${roundedTotal(catalog.length)} services`,
-  pages: `Page 1 of ${Math.ceil(catalog.length / DESKTOP_PAGE_SIZE)}`,
+const chips = categories
+  .map(([c, n]) => `<button type="button" data-category="${esc(c)}" class="${CHIP_CLASS}" aria-pressed="false">${esc(c)} <span class="ml-1 opacity-60">${n}</span></button>`)
+  .join('');
+const cards = catalog
+  .slice(0, DESKTOP_PAGE_SIZE)
+  .map((s, i) =>
+    `<li${i >= MOBILE_PAGE_SIZE ? ' class="max-sm:hidden"' : ''}><a href="${esc(s.base_url)}" target="_blank" rel="noopener noreferrer" class="${CARD_CLASS}" data-fathom-event="services.status_page.click"><span class="flex min-w-0 flex-1 items-baseline gap-2"><span class="truncate text-sm font-medium text-text-primary">${esc(s.name)}</span><span class="truncate text-xs text-text-tertiary">${esc(host(s.base_url))}</span></span><span class="shrink-0 text-xs text-text-tertiary">${esc(s.category)}</span></a></li>`)
+  .join('');
+
+// Each edit must match exactly once, so a markup change in index.html fails
+// the build instead of shipping a page without the prerender.
+const replaceOnce = (html, from, to) => {
+  const count = html.split(from).length - 1;
+  if (count !== 1) throw new Error(`expected one match in index.html, found ${count}: ${from}`);
+  return html.replace(from, () => to);
 };
 let index = indexHtml;
-for (const [name, html] of Object.entries(blocks)) {
-  const marker = new RegExp(`(<!-- prerender:${name} -->)(<!-- /prerender:${name} -->)`);
-  if (!marker.test(index)) throw new Error(`marker prerender:${name} missing from index.html`);
-  index = index.replace(marker, (_, open, close) => `${open}${html}${close}`);
-}
+for (const [from, to] of [
+  ['aria-pressed="true">All</button>', `aria-pressed="true">All</button>${chips}`],
+  ['<div id="catalog-loading" class="py-16', '<div id="catalog-loading" class="hidden py-16'],
+  ['<ul id="catalog-list" class="hidden grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"></ul>', `<ul id="catalog-list" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" data-prerendered>${cards}</ul>`],
+  ['<span id="catalog-showing">Showing all services</span>', `<span id="catalog-showing">Showing ${DESKTOP_PAGE_SIZE} of ${roundedTotal(catalog.length)} services</span>`],
+  ['<nav id="catalog-pager" class="hidden items-center', '<nav id="catalog-pager" class="flex items-center'],
+  ['>Page 1 of 1</span>', `>Page 1 of ${Math.ceil(catalog.length / DESKTOP_PAGE_SIZE)}</span>`],
+]) index = replaceOnce(index, from, to);
 writeFileSync(`${OUT}index.html`, index);
 
 // /services/: every service by category, each name linked to the service's own
 // site where one is known. Status page URLs stay on the homepage cards only.
 const homepages = JSON.parse(readFileSync(`${SITE}scripts/service-homepages.json`, 'utf8'));
+const unknown = Object.keys(homepages).filter((id) => !catalog.some((s) => s.id === id));
+if (unknown.length) throw new Error(`service-homepages.json has ids missing from catalog.json: ${unknown.join(', ')}`);
 const byCategory = new Map();
 for (const s of catalog) {
   if (!byCategory.has(s.category)) byCategory.set(s.category, []);
@@ -90,7 +98,7 @@ const total = roundedTotal(catalog.length);
 const template = readFileSync(`${SITE}scripts/services.template.html`, 'utf8');
 const directory = template
   .replaceAll('{{total}}', total)
-  .replace('{{sections}}', sections)
-  .replace('{{canonical}}', `${ORIGIN}/services/`);
+  .replace('{{sections}}', () => sections);
+if (directory.includes('{{')) throw new Error('unfilled placeholder in services.template.html');
 mkdirSync(`${OUT}services`, { recursive: true });
 writeFileSync(`${OUT}services/index.html`, directory);

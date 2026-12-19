@@ -8,13 +8,12 @@ const { argosScreenshot } = require('@argos-ci/playwright');
 //   cp website/catalog.json website/tests/fixture-catalog.json
 const FIXTURE = path.join(__dirname, 'fixture-catalog.json');
 
-// index.html ships the first catalog page prerendered from the real catalog;
-// the page script then replaces it. Prerendered items past the mobile page
-// carry max-sm:hidden and rendered ones never do, so their absence means the
-// script has rendered.
+// The built index.html ships the first catalog page prerendered from the real
+// catalog, marked data-prerendered; the page script drops the mark when it
+// renders.
 async function openCatalog(page, url) {
   await page.goto(url);
-  await expect(page.locator('#catalog-list li.max-sm\\:hidden')).toHaveCount(0);
+  await expect(page.locator('#catalog-list[data-prerendered]')).toHaveCount(0);
   await expect(page.locator('#catalog-list a').first()).toBeVisible();
 }
 

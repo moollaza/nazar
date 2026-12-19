@@ -51,7 +51,7 @@ jobs:
           echo "$files"
           # Anything NOT matched here is treated as app code (fail-safe:
           # unknown paths trigger a build rather than silently skipping it).
-          app_files=$(printf '%s\n' "$files" | grep -vE '^(website/|workers/|docs/|\.github/workflows/visual\.yml$|package(-lock)?\.json$|playwright\.config\.js$|[^/]*\.md$|LICENSE$)' || true)
+          app_files=$(printf '%s\n' "$files" | grep -vE '^(website/|wrangler\.jsonc$|docs/|\.github/workflows/visual\.yml$|package(-lock)?\.json$|playwright\.config\.js$|[^/]*\.md$|LICENSE$)' || true)
           if [ -n "$app_files" ]; then
             echo "app=true" >> "$GITHUB_OUTPUT"
           else

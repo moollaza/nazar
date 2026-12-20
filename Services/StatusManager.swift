@@ -939,7 +939,11 @@ class StatusManager {
     // MARK: - RSS Parsing (basic)
 
     nonisolated static func rssStatusHeuristic(title: String, description: String) -> ComponentStatus {
+        // Negated impact ("There will be no service impact") describes a
+        // harmless notice, so drop it before the keyword rules read it.
         let text = (title + " " + description).lowercased()
+            .replacingOccurrences(of: "no service impact", with: "")
+            .replacingOccurrences(of: "no impact", with: "")
 
         // 1. Resolved family beats everything else. "Resolved: Major outage"
         //    describes a healed incident, not an active one.

@@ -549,6 +549,32 @@ final class StatusManagerPollTests: XCTestCase {
 
         XCTAssertTrue(spy.calls.isEmpty, "Muted providers must not fire transition notifications")
     }
+    // MARK: - RSS item order
+
+    /// Some feeds list items oldest first (Slack's does). The overall status
+    /// must come from the newest item, not the first one in the file.
+    func testRSSStatusComesFromNewestItemWhateverTheFeedOrder() async {
+        let feed = #"""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel><title>Example</title>
+          <item><title>Incident: Major outage</title><description>We are investigating a major outage.</description><guid>old</guid><pubDate>Fri, 26 Jun 2026 03:09:39 -0700</pubDate></item>
+          <item><title>Incident: Delayed messages</title><description>The issue has been resolved.</description><guid>new</guid><pubDate>Thu, 17 Dec 2026 11:20:45 -0800</pubDate></item>
+          <item><title>Incident: Slow uploads</title><description>The issue has been resolved.</description><guid>mid</guid><pubDate>Wed, 09 Dec 2026 08:37:05 -0800</pubDate></item>
+        </channel></rss>
+        """#.data(using: .utf8)!
+        let url = URL(string: "https://status.example.com/feed/rss")!
+        StubURLProtocol.register(url: url, response: (feed, 200))
+
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy(), defaults: freshDefaults())
+        manager.snapshots = []
+        let provider = Provider(name: "Example", baseURL: url.absoluteString, type: .rss)
+        manager.providers = [provider]
+
+        await manager.poll(provider: provider)
+
+        XCTAssertEqual(manager.snapshots.first?.overallStatus, .operational)
+        XCTAssertEqual(manager.snapshots.first?.activeIncidents.map(\.id), ["new", "mid", "old"])
+    }
 }
 
 // MARK: - URLProtocol stub

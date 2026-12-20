@@ -988,9 +988,23 @@ class StatusManager {
         return .unknown
     }
 
+    /// Some feeds list items oldest first, and the overall status comes from
+    /// the first item. Items without a date keep their feed order, after the
+    /// dated ones.
+    nonisolated static func newestFirst(_ items: [RSSItem]) -> [RSSItem] {
+        items.enumerated().sorted { a, b in
+            switch (a.element.pubDate, b.element.pubDate) {
+            case let (x?, y?) where x != y: return x > y
+            case (.some, nil): return true
+            case (nil, .some): return false
+            default: return a.offset < b.offset
+            }
+        }.map(\.element)
+    }
+
     private func parseRSS(data: Data, provider: Provider) throws {
         let parser = RSSStatusParser(data: data)
-        let items = try parser.parse()
+        let items = Self.newestFirst(try parser.parse())
 
         // Heuristic: check titles/descriptions for outage keywords.
         // Empty feed → operational (no recent items on a status-page feed

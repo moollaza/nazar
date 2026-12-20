@@ -8,7 +8,7 @@ macOS menu bar app that watches the services users depend on and alerts on outag
 - **Architecture**: Menu bar accessory (`LSUIElement=true`), no Dock icon, floating NSPanel (not NSPopover)
 - **Persistence**: `UserDefaults` for provider list and preferences
 - **Network**: `URLSession` for polling; sandboxed (`com.apple.security.network.client`)
-- **Website**: Static HTML + Tailwind CSS CDN (no build step), Cloudflare Pages at https://usenazar.com/
+- **Website**: Static HTML + Tailwind CSS CDN (no build step), served by a Cloudflare Worker with static assets at https://usenazar.com/
 - **License**: Apache-2.0
 
 ## Repo Layout
@@ -20,7 +20,7 @@ Views/                    SwiftUI views (Dashboard, Settings, Detail, Feedback, 
 Services/                 StatusManager, NotificationService, RSSParser
 Resources/                catalog.json (verified service catalog)
 scripts/                  Discovery, verification, and categorization tooling
-website/                  Marketing site (deployed to Cloudflare Pages)
+website/                  Marketing site (deployed as the `nazar` Worker; see wrangler.jsonc)
 docs/
   brainstorms/            Requirements docs
   plans/                  Implementation plans
@@ -100,7 +100,7 @@ The auto mode classifier reads this section. Never post a PR, issue, comment, re
 
 ## Deployment
 
-- **Website**: Cloudflare Pages Git integration deploys on push to `main` (no in-repo deploy workflow; see the `Cloudflare Pages` PR check) -> https://usenazar.com/
+- **Website**: Workers Builds deploys the `nazar` Worker (`wrangler.jsonc`) on push to `main` and uploads a preview version for each PR branch -> https://usenazar.com/. `_headers` and `_redirects` in `website/` work as they did on Pages. The old `nazar-ewj.pages.dev` host 301s to usenazar.com through an account Bulk Redirect.
 - **App**: release-please opens a Release PR; merging it creates the tag + GitHub release. The maintainer then runs `scripts/release.sh` locally (build, sign, notarize, staple, DMG, signed `appcast.xml`) and uploads the DMG *and* the appcast with `gh release upload`. Signing credentials and the Sparkle EdDSA private key stay in the local Keychain, never CI. Details: README "Releasing".
 - **Updates**: the DMG build polls `https://usenazar.com/appcast.xml`, which `website/_redirects` 302s to the newest release's `appcast.xml` asset.
 

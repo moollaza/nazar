@@ -3,3 +3,8 @@
 # the newest non-prerelease asset, which is where scripts/release.sh uploads
 # each release's signed appcast.
 /appcast.xml  https://github.com/moollaza/nazar/releases/latest/download/appcast.xml  302
+
+# Workers' html_handling answers these with 307; keep them permanent.
+/index.html    /         308
+/privacy.html  /privacy  308
+/privacy/      /privacy  308

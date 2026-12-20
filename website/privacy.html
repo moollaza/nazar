@@ -11,6 +11,14 @@
     <meta name="description" content="How the Nazar app and usenazar.com handle your data. The app collects no personal data; the website uses cookieless analytics." />
     <link rel="canonical" href="https://usenazar.com/privacy" />
 
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://usenazar.com/privacy" />
+    <meta property="og:site_name" content="Nazar" />
+    <meta property="og:title" content="Privacy Policy · Nazar" />
+    <meta property="og:description" content="How the Nazar app and usenazar.com handle your data. The app collects no personal data; the website uses cookieless analytics." />
+    <meta property="og:image" content="https://usenazar.com/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+
     <script>
       (function () {
         try {
@@ -25,51 +33,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
 
-    <!-- Plain CSS, no third-party requests. Colors match the homepage theme. -->
-    <style>
-      :root {
-        color-scheme: light dark;
-        --surface: light-dark(#ffffff, #0a0a0f);
-        --border: light-dark(#e5e5ea, #26263a);
-        --accent: light-dark(#4f46e5, #818cf8);
-        --text-primary: light-dark(#111113, #f0f0f5);
-        --text-secondary: light-dark(#4a4a52, #b0b0c8);
-        --text-tertiary: light-dark(#6b6b77, #8a8aa4);
-      }
-      *, *::before, *::after { box-sizing: border-box; }
-      body {
-        margin: 0;
-        background: var(--surface);
-        color: var(--text-primary);
-        font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
-        line-height: 1.5;
-        -webkit-font-smoothing: antialiased;
-      }
-      a { color: inherit; text-decoration: none; }
-      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-      .wrap { max-width: 48rem; margin: 0 auto; padding: 0 1.5rem; }
-      .site-header { border-bottom: 1px solid var(--border); }
-      .site-header .wrap { display: flex; align-items: center; padding-top: 1rem; padding-bottom: 1rem; }
-      .brand { font-size: 1.125rem; font-weight: 600; letter-spacing: -0.025em; }
-      main.wrap { padding-top: 4rem; padding-bottom: 4rem; }
-      h1 { margin: 0; font-size: 1.875rem; line-height: 1.2; font-weight: 700; letter-spacing: -0.025em; text-wrap: balance; }
-      .updated { margin-top: 1rem; font-size: 0.875rem; color: var(--text-tertiary); }
-      main h2 { margin: 2.5rem 0 0; font-size: 1.25rem; font-weight: 600; text-wrap: balance; }
-      main p, main ul { margin: 1rem 0 0; line-height: 1.625; color: var(--text-secondary); }
-      main p, main li { text-wrap: pretty; }
-      main ul { padding-left: 1.5rem; }
-      main li + li { margin-top: 0.5rem; }
-      main a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
-      main strong { font-weight: 600; color: var(--text-primary); }
-      .site-footer { border-top: 1px solid var(--border); padding: 2.5rem 0; }
-      .site-footer .wrap { display: flex; flex-direction: column; align-items: center; gap: 1rem; font-size: 0.875rem; color: var(--text-tertiary); }
-      .site-footer a { transition: color 150ms; }
-      .site-footer a:hover { color: var(--text-secondary); }
-      @media (min-width: 640px) {
-        h1 { font-size: 2.25rem; line-height: 1.1; }
-        .site-footer .wrap { flex-direction: row; justify-content: space-between; }
-      }
-    </style>
+    <link rel="stylesheet" href="/page.css" />
   </head>
   <body>
     <header class="site-header">

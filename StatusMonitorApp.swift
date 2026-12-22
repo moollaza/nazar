@@ -238,6 +238,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             self.updateTooltip()
             if self.isPanelShown { self.statusManager.markRecoveriesSeen() }
+            NotificationService.shared.refreshAuthorizationStatusIfStale()
         }
 
         // First launch → auto-open panel (slight delay so menu bar button window is ready)

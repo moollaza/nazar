@@ -212,33 +212,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                   let status = notification.userInfo?["status"] as? ComponentStatus,
                   let self = self else { return }
             Task { @MainActor in
-                if let idx = self.statusManager.snapshots.firstIndex(where: { $0.id == id }) {
-                    let oldStatus = self.statusManager.snapshots[idx].overallStatus
-                    let name = self.statusManager.snapshots[idx].name
-                    self.statusManager.snapshots[idx] = ProviderSnapshot(
-                        id: id,
-                        name: name,
-                        overallStatus: status,
-                        components: self.statusManager.snapshots[idx].components,
-                        activeIncidents: self.statusManager.snapshots[idx].activeIncidents,
-                        lastUpdated: Date(),
-                        error: nil
-                    )
-                    self.statusManager.recordRecovery(for: id, from: oldStatus, to: status)
-                    if self.isPanelShown { self.statusManager.markRecoveriesSeen() }
-                    self.statusManager.recalcWorstStatus()
-                    // Fire notification on simulated status change
-                    if oldStatus != status {
-                        NotificationService.shared.notify(
-                            providerId: id,
-                            provider: name,
-                            from: oldStatus,
-                            to: status,
-                            incident: nil
-                        )
-                    }
-                    logger.debug("Simulated status: \(status.label)")
-                }
+                self.statusManager.simulate(status, for: id)
+                logger.debug("Simulated status: \(status.label)")
             }
         }
         #endif

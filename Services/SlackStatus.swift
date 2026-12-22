@@ -50,7 +50,8 @@ enum SlackStatus {
                 status: issue.statusLabel,
                 latestUpdate: updates.first?.body,
                 updatedAt: issue.dateUpdated.flatMap(StatusDate.parse),
-                updates: updates
+                updates: updates,
+                componentIds: issue.services ?? []
             ))
         }
         incidents.sort {
@@ -61,15 +62,15 @@ enum SlackStatus {
         let components = (services + extraServices).map { name in
             ComponentSnapshot(id: name, name: name, status: serviceStatus[name] ?? .operational)
         }
-        let active = Array(incidents.prefix(5))
         return ProviderSnapshot(
             id: provider.id,
             name: provider.name,
-            overallStatus: active.map(\.impact).max() ?? .operational,
+            overallStatus: incidents.map(\.impact).max() ?? .operational,
             components: components,
-            activeIncidents: active,
+            activeIncidents: incidents,
             lastUpdated: now,
-            error: nil
+            error: nil,
+            rollup: .incidents
         )
     }
 }

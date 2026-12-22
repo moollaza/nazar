@@ -172,6 +172,32 @@ final class PagerDutyTests: XCTestCase {
 
     /// The status lives in four responses. A page missing any one of them is
     /// a failed poll, not a healthy page.
+    func testIgnoringAPostCoversOnlyServicesItSaysAreStillAffected() async {
+        func impacted(_ ids: [String]) {
+            let list = ids.map { #"{"service_id":"\#($0)","impact_severity_id":"I_OUT"}"# }.joined(separator: ",")
+            stub("/api/impacted_services", #"{"status_page_id":"P1","impacted_services":[\#(list)]}"#)
+        }
+        impacted(["SVC_WEB"])
+        stub("/api/post_enums", enumsJSON)
+        stub("/api/services", servicesJSON)
+        stub(postsPath, #"""
+        {"posts":[{"id":"POST","title":"Web down","post_type":"incident","last_update_at":1794400000000,
+          "latest_update":{"id":"U1","status_id":"S_INV","message":"API is back.","reported_at":1794400000000,
+            "impacts":[{"service_id":"SVC_API","severity_id":"I_OK"},{"service_id":"SVC_WEB","severity_id":"I_OUT"}]},
+          "updates":[]}]}
+        """#)
+        let manager = makeManager()
+        let provider = Provider(name: "PD", baseURL: base, type: .pagerduty)
+        manager.providers = [provider]
+        await manager.poll(provider: provider)
+        manager.ignoreIncident("POST", for: provider.id)
+        XCTAssertEqual(manager.snapshots.first?.overallStatus, .operational)
+
+        impacted(["SVC_WEB", "SVC_API"])
+        await manager.poll(provider: provider)
+        XCTAssertEqual(manager.snapshots.first?.overallStatus, .majorOutage)
+    }
+
     func testFailedSecondaryRequestIsAFailedPoll() async {
         stubHealthyPage()
         stub(postsPath, "", status: 404)

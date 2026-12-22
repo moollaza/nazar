@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const { expect, test } = require('@playwright/test');
 const { argosScreenshot } = require('@argos-ci/playwright');
@@ -58,6 +59,19 @@ test.describe('Nazar website', () => {
       const item = details.nth(i);
       expect(norm(await item.locator('summary').textContent())).toBe(norm(entry.name));
       expect(norm(await item.locator('div').textContent())).toBe(norm(entry.acceptedAnswer.text));
+    }
+  });
+
+  test('GitHub form links point at templates that exist', async ({ page }) => {
+    await page.goto('/');
+    const hrefs = await page
+      .locator('a[href*="issues/new?template="]')
+      .evaluateAll((links) => links.map((a) => a.href));
+    const templates = new Set(hrefs.map((href) => new URL(href).searchParams.get('template')));
+    expect([...templates].sort()).toEqual(['service_problem.yml', 'service_request.yml']);
+    for (const name of templates) {
+      const file = path.join(__dirname, '../../.github/ISSUE_TEMPLATE', name);
+      expect(fs.existsSync(file), `${name} exists`).toBe(true);
     }
   });
 

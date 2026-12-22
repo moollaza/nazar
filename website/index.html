@@ -105,6 +105,14 @@
         },
         {
           "@type": "Question",
+          "name": "How accurate is it?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Nazar reads each company's own status page, so it is only as current as that page. Each week we also test every service's feed to catch broken or moved pages. If something looks wrong, report it on GitHub."
+          }
+        },
+        {
+          "@type": "Question",
           "name": "Is it really free?",
           "acceptedAnswer": {
             "@type": "Answer",
@@ -509,6 +517,8 @@
               </button>
             </nav>
           </div>
+
+          <p class="mt-6 text-center text-sm text-text-tertiary sm:text-left">Status comes from each company's own status page. Something wrong? <a id="catalog-report" class="ml-1 rounded-sm px-0.5 text-accent underline-offset-2 outline-offset-2 hover:underline" href="https://github.com/moollaza/nazar/issues/new?template=service_problem.yml" target="_blank" rel="noopener noreferrer" data-fathom-event="services.problem.click">Report a problem →</a></p>
         </div>
       </section>
 
@@ -535,6 +545,16 @@
               </summary>
               <div class="px-6 pb-5 text-sm leading-relaxed text-text-secondary">
                 Nazar monitors 1,800+ services covering AI, developer tools, cloud hosting, databases, productivity apps, monitoring, payments, and more. We support any service whose status page runs on Atlassian Statuspage, incident.io, Better Stack, Instatus, Datadog, or PagerDuty, or that publishes an RSS/Atom status feed. If something is missing let us know and we'll try to include it!
+              </div>
+            </details>
+
+            <details class="group rounded-xl border border-border-subtle bg-surface-raised">
+              <summary class="flex cursor-pointer items-center justify-between px-6 py-5 text-left font-medium transition hover:text-accent">
+                How accurate is it?
+                <span class="ml-4 text-text-tertiary transition group-open:rotate-45" aria-hidden="true">+</span>
+              </summary>
+              <div class="px-6 pb-5 text-sm leading-relaxed text-text-secondary">
+                Nazar reads each company's own status page, so it is only as current as that page. Each week we also test every service's feed to catch broken or moved pages. If something looks wrong, <a class="text-accent underline-offset-2 hover:underline" href="https://github.com/moollaza/nazar/issues/new?template=service_problem.yml" target="_blank" rel="noopener noreferrer" data-fathom-event="faq.problem.click">report it on GitHub</a>.
               </div>
             </details>
 
@@ -645,6 +665,8 @@
           'hero.github.click': 'github_repository_opened',
           'cta.github.click': 'github_repository_opened',
           'services.request.click': 'service_request_opened',
+          'services.problem.click': 'service_problem_opened',
+          'faq.problem.click': 'service_problem_opened',
           'services.status_page.click': 'service_status_page_opened',
           'faq.item.open': 'faq_answer_opened',
           'theme.toggle.click': 'theme_changed',

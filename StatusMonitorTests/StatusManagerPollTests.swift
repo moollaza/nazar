@@ -110,6 +110,40 @@ final class StatusManagerPollTests: XCTestCase {
     }
     """#.data(using: .utf8)!
 
+    /// Trimmed from the live https://status.novita.ai/index.json (2026-12-22):
+    /// resources reference sections by number, sections have string ids. The
+    /// untitled section (as on https://status.helicone.ai) and the second,
+    /// newer update are added.
+    private let betterStackLiveJSON = #"""
+    {
+      "data": {
+        "id": "179971", "type": "status_page",
+        "attributes": { "company_name": "Novita AI", "timezone": "UTC", "announcement": null, "aggregate_state": "degraded" }
+      },
+      "included": [
+        { "id": "199097", "type": "status_page_section", "attributes": { "name": "Platform", "position": 0 } },
+        { "id": "199098", "type": "status_page_section", "attributes": { "name": "", "position": 1 } },
+        { "id": "8362144", "type": "status_page_resource",
+          "attributes": { "status_page_section_id": 199098, "public_name": "Console", "status": "operational" } },
+        { "id": "8362143", "type": "status_page_resource",
+          "attributes": { "status_page_section_id": 199097, "resource_id": 1715921, "chart_id": null, "resource_type": "Monitor",
+                          "public_name": "API Gateway", "explanation": "", "position": 0, "availability": 1.0,
+                          "status": "operational", "status_not_updated_since": null,
+                          "status_history": [ { "day": "2026-09-24", "status": "operational", "downtime_duration": 0, "maintenance_duration": 0 } ] } },
+        { "id": "6295070", "type": "status_update",
+          "attributes": { "message": "sandbox event success rate check: status=degraded", "published_at": "2026-12-21T18:08:38.993Z",
+                          "published_at_timezone": null, "notify_subscribers": true,
+                          "affected_resources": [ { "status_page_resource_id": "8980837", "status": "degraded" } ] } },
+        { "id": "6295071", "type": "status_update",
+          "attributes": { "message": "sandbox recovering", "published_at": "2026-12-21T18:20:00.000Z" } },
+        { "id": "1162611", "type": "status_report",
+          "attributes": { "title": "Degraded Performance", "report_type": "manual", "starts_at": "2026-12-21T18:08:38.993Z", "ends_at": null,
+                          "affected_resources": [ { "status_page_resource_id": "8980837", "status": "degraded" } ], "aggregate_state": "degraded" },
+          "relationships": { "status_updates": { "data": [ { "id": "6295070", "type": "status_update" }, { "id": "6295071", "type": "status_update" } ] } } }
+      ]
+    }
+    """#.data(using: .utf8)!
+
     // MARK: - Happy path
 
     func testPoll200AppliesSnapshotAsOperational() async {
@@ -235,6 +269,27 @@ final class StatusManagerPollTests: XCTestCase {
         XCTAssertEqual(manager.snapshots[0].components.count, 1)
         XCTAssertEqual(manager.snapshots[0].components[0].name, "API (Core)")
         XCTAssertEqual(manager.snapshots[0].components[0].status, .operational)
+    }
+
+    func testPollBetterStackReadsLivePayload() async throws {
+        let url = URL(string: "https://status.example.com/index.json")!
+        StubURLProtocol.register(url: url, response: (betterStackLiveJSON, 200))
+
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy())
+        let provider = Provider(name: "Novita AI", baseURL: "https://status.example.com", type: .betterstack)
+        manager.providers = [provider]
+
+        await manager.poll(provider: provider)
+
+        let snapshot = try XCTUnwrap(manager.snapshots.first)
+        XCTAssertNil(snapshot.error)
+        XCTAssertEqual(snapshot.overallStatus, .degradedPerformance)
+        XCTAssertEqual(snapshot.components.map(\.name), ["Console", "API Gateway (Platform)"])
+        XCTAssertEqual(snapshot.activeIncidents.map(\.name), ["Degraded Performance"])
+        let incident = try XCTUnwrap(snapshot.activeIncidents.first)
+        XCTAssertEqual(incident.updates.map(\.id), ["6295071", "6295070"], "newest first")
+        XCTAssertEqual(incident.latestUpdate, "sandbox recovering")
+        XCTAssertEqual(incident.updatedAt, incident.updates.first?.createdAt)
     }
 
     func testPollBetterStackOutageReflectsWorstComponentAndActiveReports() async {

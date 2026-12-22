@@ -4,8 +4,9 @@
 // `build.command` in wrangler.jsonc.
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = new URL('../../', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SITE = `${ROOT}website/`;
 const OUT = `${ROOT}dist/`;
 const DESKTOP_PAGE_SIZE = 30;

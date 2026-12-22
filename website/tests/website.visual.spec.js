@@ -119,6 +119,8 @@ test('real catalog loads and renders', async ({ page }, testInfo) => {
   await expect(page.locator('#catalog-list a', { hasText: 'GitHub' }).first()).toBeVisible();
 });
 
+const chipFor = (page, category) => page.locator(`#catalog-categories [data-category="${category}"]`);
+
 test('a filter picked before catalog.json arrives applies once it does', async ({ page }) => {
   let release;
   const held = new Promise((resolve) => { release = resolve; });
@@ -130,7 +132,7 @@ test('a filter picked before catalog.json arrives applies once it does', async (
 
   const chip = page.locator('#catalog-categories .category-chip').nth(3);
   const category = await chip.getAttribute('data-category');
-  await chip.click();
+  await chip.press('Enter');
   await expect(page.locator('#catalog-list[data-prerendered] a').first()).toBeVisible();
   await expect(page.locator('#catalog-empty')).toBeHidden();
   await expect(page.locator('#catalog-pager')).toBeHidden();
@@ -138,8 +140,60 @@ test('a filter picked before catalog.json arrives applies once it does', async (
   release();
   await expect(page.locator('#catalog-list[data-prerendered]')).toHaveCount(0);
   await expect(page.locator('#catalog-categories [aria-pressed="true"]')).toHaveAttribute('data-category', category);
+  await expect(chipFor(page, category)).toBeFocused();
   const shown = await page.locator('#catalog-list a > span:last-child').allTextContents();
   expect(new Set(shown)).toEqual(new Set([category]));
+});
+
+test('a focused service keeps focus when catalog.json arrives', async ({ page }) => {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route('**/catalog.json', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+
+  const card = page.locator('#catalog-list a').nth(5);
+  const href = await card.getAttribute('href');
+  await card.focus();
+  release();
+  await expect(page.locator('#catalog-list[data-prerendered]')).toHaveCount(0);
+  await expect(page.locator('#catalog-list a').nth(5)).toBeFocused();
+  await expect(page.locator('#catalog-list a').nth(5)).toHaveAttribute('href', href);
+});
+
+test('focus moves to search when an early filter removes the focused service', async ({ page }) => {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route('**/catalog.json', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+
+  const card = page.locator('#catalog-list a').first();
+  const category = await card.locator('> span:last-child').textContent();
+  await page.locator(`#catalog-categories .category-chip:not([data-category="all"]):not([data-category="${category}"])`).first().click();
+  await card.focus();
+  release();
+  await expect(page.locator('#catalog-list[data-prerendered]')).toHaveCount(0);
+  await expect(page.locator('#catalog-search')).toBeFocused();
+});
+
+test('focus moves to the retry button when a failed load hides the focused control', async ({ page }) => {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route('**/catalog.json', async (route) => {
+    await held;
+    await route.abort();
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+
+  await page.locator('#catalog-search').focus();
+  release();
+  await expect(page.locator('#catalog-search')).toBeHidden();
+  await expect(page.locator('#catalog-retry')).toBeFocused();
 });
 
 test('a failed catalog load keeps the prerendered services and can be retried', async ({ page }) => {

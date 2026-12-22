@@ -20,7 +20,7 @@ final class StatusManagerTests: XCTestCase {
         id: UUID = UUID(),
         name: String = "Test",
         status: ComponentStatus,
-        error: String? = nil
+        error: PollError? = nil
     ) -> ProviderSnapshot {
         ProviderSnapshot(
             id: id,
@@ -75,7 +75,7 @@ final class StatusManagerTests: XCTestCase {
         // so the menu bar doesn't revert to green during a transient failure.
         manager.snapshots = [
             makeSnapshot(status: .operational),
-            makeSnapshot(status: .majorOutage, error: "Network error"),
+            makeSnapshot(status: .majorOutage, error: .network(.unknown)),
         ]
         manager.recalcWorstStatus()
         XCTAssertEqual(manager.worstStatus, .majorOutage,
@@ -84,8 +84,8 @@ final class StatusManagerTests: XCTestCase {
 
     func testWorstStatusAllErrors() {
         manager.snapshots = [
-            makeSnapshot(status: .majorOutage, error: "Error 1"),
-            makeSnapshot(status: .partialOutage, error: "Error 2"),
+            makeSnapshot(status: .majorOutage, error: .http(500)),
+            makeSnapshot(status: .partialOutage, error: .http(503)),
         ]
         manager.recalcWorstStatus()
         XCTAssertEqual(manager.worstStatus, .majorOutage,
@@ -96,7 +96,7 @@ final class StatusManagerTests: XCTestCase {
         manager.snapshots = [
             makeSnapshot(status: .operational),
             makeSnapshot(status: .degradedPerformance),
-            makeSnapshot(status: .majorOutage, error: "Network error"),
+            makeSnapshot(status: .majorOutage, error: .network(.unknown)),
         ]
         manager.recalcWorstStatus()
         XCTAssertEqual(manager.worstStatus, .majorOutage,
@@ -128,8 +128,8 @@ final class StatusManagerTests: XCTestCase {
     func testUnreachableCountCountsErrorSnapshots() {
         manager.snapshots = [
             makeSnapshot(status: .operational),
-            makeSnapshot(status: .majorOutage, error: "Network error"),
-            makeSnapshot(status: .operational, error: "Timeout"),
+            makeSnapshot(status: .majorOutage, error: .network(.unknown)),
+            makeSnapshot(status: .operational, error: .network(.timedOut)),
         ]
         XCTAssertEqual(manager.unreachableCount, 2)
     }
@@ -197,5 +197,55 @@ final class StatusManagerTests: XCTestCase {
 
         XCTAssertEqual(callCount, 0,
                        "Callback should not fire when status stays the same")
+    }
+}
+
+final class PollErrorTests: XCTestCase {
+    func testMovedOrChangedPageSuggestsWrongEntry() {
+        let errors: [PollError] = [.http(404), .http(410), .http(301), .formatNotRecognized, .feedNotParsed, .followedComponentsMissing]
+        for error in errors {
+            XCTAssertTrue(error.suggestsWrongEntry(othersWorking: false), error.message)
+        }
+    }
+
+    func testConnectionAndTemporaryFailuresDoNot() {
+        let errors: [PollError] = [
+            .network(.notConnectedToInternet), .network(.timedOut), .network(.cannotConnectToHost),
+            .network(.secureConnectionFailed), .http(403), .http(429), .http(500), .http(503),
+            .temporarilyUnavailable, .unreadable,
+        ]
+        for error in errors {
+            XCTAssertFalse(error.suggestsWrongEntry(othersWorking: true), error.message)
+        }
+    }
+
+    func testUnknownHostCountsOnlyWhileAnotherServiceWorks() {
+        XCTAssertTrue(PollError.network(.cannotFindHost).suggestsWrongEntry(othersWorking: true))
+        XCTAssertFalse(PollError.network(.cannotFindHost).suggestsWrongEntry(othersWorking: false))
+    }
+}
+
+final class ServiceProblemTests: XCTestCase {
+    private func query(_ url: URL) -> [String: String] {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        return Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
+    }
+
+    func testPrefillsServiceAndStatusPage() {
+        let url = ServiceProblem.url(name: "Weights & Biases", statusURL: URL(string: "https://status.example.com/a?b=c&d=e"))
+        let query = query(url)
+        XCTAssertTrue(url.absoluteString.hasPrefix("https://github.com/moollaza/nazar/issues/new?"))
+        XCTAssertEqual(query["template"], "service_problem.yml")
+        XCTAssertEqual(query["title"], "[Catalog]: Weights & Biases")
+        XCTAssertEqual(query["service-name"], "Weights & Biases")
+        XCTAssertEqual(query["status-url"], "https://status.example.com/a?b=c&d=e")
+    }
+
+    func testLeavesServiceFieldsOutWhenUnknown() {
+        let query = query(ServiceProblem.url())
+        XCTAssertEqual(query["template"], "service_problem.yml")
+        XCTAssertNil(query["title"])
+        XCTAssertNil(query["service-name"])
+        XCTAssertNil(query["status-url"])
     }
 }

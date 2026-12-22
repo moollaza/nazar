@@ -65,7 +65,7 @@ final class AppleSystemStatusPollTests: XCTestCase {
             await manager.poll(provider: provider)
 
             let failed = try XCTUnwrap(manager.snapshots.first)
-            XCTAssertEqual(failed.error, message)
+            XCTAssertEqual(failed.error?.message, message)
             XCTAssertEqual(failed.overallStatus, .majorOutage)
             XCTAssertEqual(failed.components.map(\.id), good.components.map(\.id))
             XCTAssertEqual(failed.components.map(\.status), good.components.map(\.status))
@@ -87,7 +87,7 @@ final class AppleSystemStatusPollTests: XCTestCase {
             StubURLProtocol.register(url: try XCTUnwrap(provider.apiURL), response: (Data(payload.utf8), 200))
             await manager.poll(provider: provider)
             XCTAssertEqual(manager.snapshots.first?.overallStatus, .unknown)
-            XCTAssertEqual(manager.snapshots.first?.error, message)
+            XCTAssertEqual(manager.snapshots.first?.error?.message, message)
         }
     }
 

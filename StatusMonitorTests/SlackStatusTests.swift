@@ -130,7 +130,7 @@ final class SlackStatusTests: XCTestCase {
         StubURLProtocol.register(url: url, response: (Data(#"{"status":"ok"}"#.utf8), 200))
         await manager.poll(provider: provider)
         let failed = try XCTUnwrap(manager.snapshots.first)
-        XCTAssertEqual(failed.error, "Status format not recognized")
+        XCTAssertEqual(failed.error?.message, "Status format not recognized")
         XCTAssertEqual(failed.overallStatus, .majorOutage)
 
         StubURLProtocol.register(url: url, response: (Data(healthy.utf8), 200))

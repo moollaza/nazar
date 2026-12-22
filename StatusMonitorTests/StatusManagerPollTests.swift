@@ -193,7 +193,7 @@ final class StatusManagerPollTests: XCTestCase {
 
         XCTAssertEqual(manager.snapshots.count, 1)
         XCTAssertNotNil(manager.snapshots[0].error)
-        XCTAssertTrue(manager.snapshots[0].error!.contains("404"),
+        XCTAssertTrue(manager.snapshots[0].error!.message.contains("404"),
                       "404 message should include the status code for diagnosability")
     }
 
@@ -220,7 +220,7 @@ final class StatusManagerPollTests: XCTestCase {
         await manager.poll(provider: provider)
 
         XCTAssertEqual(manager.snapshots.count, 1)
-        XCTAssertTrue(manager.snapshots[0].error?.contains("Invalid URL") ?? false)
+        XCTAssertEqual(manager.snapshots[0].error, .invalidURL)
     }
 
     // MARK: - Last-good preservation
@@ -244,6 +244,28 @@ final class StatusManagerPollTests: XCTestCase {
         XCTAssertEqual(manager.snapshots[0].overallStatus, .operational,
                        "Error must preserve last-good overallStatus so the UI doesn't revert to green by accident")
         XCTAssertNotNil(manager.snapshots[0].error)
+    }
+
+    func testOneFailureIsUnreadableOnlyWhenNothingElseIsLeftToShow() async {
+        let instatusURL = URL(string: "https://instatus.example.com/summary.json")!
+        let statuspageURL = URL(string: "https://status.example.com/api/v2/summary.json")!
+        let instatusJSON = Data(#"{"page":{"name":"Recraft","url":"https://instatus.example.com","status":"UP"}}"#.utf8)
+        let instatus = Provider(name: "No components", baseURL: "https://instatus.example.com", type: .instatus)
+        let statuspage = Provider(name: "Has components", baseURL: "https://status.example.com")
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy())
+        manager.snapshots = []
+        manager.providers = [instatus, statuspage]
+
+        StubURLProtocol.register(url: instatusURL, response: (instatusJSON, 200))
+        StubURLProtocol.register(url: statuspageURL, response: (operationalJSON, 200))
+        for provider in manager.providers { await manager.poll(provider: provider) }
+        XCTAssertEqual(manager.snapshots.map(\.overallStatus), [.operational, .operational])
+        XCTAssertEqual(manager.snapshots.map(\.unreadableError), [nil, nil])
+
+        StubURLProtocol.register(url: instatusURL, response: (Data(), 500))
+        StubURLProtocol.register(url: statuspageURL, response: (Data(), 500))
+        for provider in manager.providers { await manager.poll(provider: provider) }
+        XCTAssertEqual(manager.snapshots.map(\.unreadableError), [.http(500), nil])
     }
 
     // MARK: - Better Stack polling
@@ -339,7 +361,7 @@ final class StatusManagerPollTests: XCTestCase {
         await manager.poll(provider: provider)
 
         XCTAssertEqual(manager.snapshots.count, 1)
-        XCTAssertEqual(manager.snapshots[0].error, "Status format not recognized")
+        XCTAssertEqual(manager.snapshots[0].error, .formatNotRecognized)
     }
 
     // MARK: - Component-scoped entries
@@ -407,7 +429,7 @@ final class StatusManagerPollTests: XCTestCase {
 
     func testScopedEntryWithNoMatchingComponentsReportsError() async {
         let snapshot = await pollSharedPage(componentIds: ["gone"])
-        XCTAssertEqual(snapshot?.error, StatusManager.followedComponentsMissing)
+        XCTAssertEqual(snapshot?.error, .followedComponentsMissing)
     }
 
     // MARK: - Transition notifications

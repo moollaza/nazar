@@ -1054,6 +1054,70 @@ struct PagerDutyImpact: Codable {
     }
 }
 
+/// Why the last check of a status page failed.
+enum PollError: Error, Equatable {
+    case invalidURL
+    case nonHTTP
+    case http(Int)
+    case tooLarge(Int)
+    case network(URLError.Code)
+    case formatNotRecognized
+    case feedNotParsed
+    case followedComponentsMissing
+    case temporarilyUnavailable
+    case unreadable
+
+    var message: String {
+        switch self {
+        case .invalidURL: return "Invalid URL — must be https:// with a valid host"
+        case .nonHTTP: return "Non-HTTP response"
+        case .http(let code): return Self.message(forHTTP: code)
+        case .tooLarge(let bytes): return "Response too large (\(bytes / 1_000_000) MB)"
+        case .network(let code): return Self.message(forNetwork: code)
+        case .formatNotRecognized: return "Status format not recognized"
+        case .feedNotParsed: return "Could not parse RSS feed"
+        case .followedComponentsMissing: return "Followed components not found on status page"
+        case .temporarilyUnavailable: return "Apple status is temporarily unavailable"
+        case .unreadable: return "Unable to read status page"
+        }
+    }
+
+    /// True when the failure points at the catalog entry (a moved or changed
+    /// page) rather than the connection or a temporary fault. An unknown host
+    /// also happens offline, so it counts only while another service works.
+    func suggestsWrongEntry(othersWorking: Bool) -> Bool {
+        switch self {
+        case .http(let code): return code == 404 || code == 410 || (300...399).contains(code)
+        case .network(.cannotFindHost), .network(.dnsLookupFailed): return othersWorking
+        case .formatNotRecognized, .feedNotParsed, .followedComponentsMissing: return true
+        case .invalidURL, .nonHTTP, .tooLarge, .network, .temporarilyUnavailable, .unreadable: return false
+        }
+    }
+
+    private static func message(forHTTP code: Int) -> String {
+        switch code {
+        case 401, 403: return "Access denied (\(code))"
+        case 404: return "Status page not found (404) — URL may have changed"
+        case 429: return "Rate limited (429)"
+        case 500...599: return "Status page unavailable (\(code))"
+        case 300...399: return "Unexpected redirect (\(code))"
+        default: return "HTTP \(code)"
+        }
+    }
+
+    private static func message(forNetwork code: URLError.Code) -> String {
+        switch code {
+        case .notConnectedToInternet: return "No internet connection"
+        case .timedOut: return "Request timed out"
+        case .cannotFindHost, .dnsLookupFailed: return "Cannot find host"
+        case .cannotConnectToHost: return "Cannot connect to host"
+        case .secureConnectionFailed, .serverCertificateUntrusted:
+            return "Secure connection failed"
+        default: return "Network error"
+        }
+    }
+}
+
 struct ProviderSnapshot: Identifiable {
     let id: UUID                        // matches Provider.id
     let name: String
@@ -1061,9 +1125,14 @@ struct ProviderSnapshot: Identifiable {
     var components: [ComponentSnapshot]
     var activeIncidents: [IncidentSnapshot]
     var lastUpdated: Date
-    var error: String?
+    var error: PollError?
 
     var hasActiveIncidents: Bool { !activeIncidents.isEmpty }
+
+    /// The last check's error, when no earlier components or incidents remain to show.
+    var unreadableError: PollError? {
+        components.isEmpty && activeIncidents.isEmpty ? error : nil
+    }
 }
 
 struct ComponentSnapshot: Identifiable {

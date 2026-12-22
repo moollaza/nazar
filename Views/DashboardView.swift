@@ -101,6 +101,9 @@ struct DashboardView: View {
                     snapshot: snapshot,
                     catalogId: provider?.catalogEntryId,
                     statusPageURL: provider?.externalURL,
+                    canReport: snapshot.error?.suggestsWrongEntry(
+                        othersWorking: manager.snapshots.contains { $0.id != snapshot.id && $0.error == nil }
+                    ) ?? false,
                     onBack: {
                         withAnimation(.easeInOut(duration: 0.2)) {
                             selectedProviderId = nil
@@ -238,8 +241,9 @@ struct DashboardView: View {
             Divider()
 
             Button("Add Custom Status Page…") { onOpenSettings?(.services) }
-            Button("Browse Catalog…") { onOpenSettings?(.catalog) }
+            Button("Browse Catalog") { onOpenSettings?(.catalog) }
             Button("Suggest a Service…") { NSWorkspace.shared.open(ServiceRequest.url()) }
+            Button("Report Wrong Service Info…") { NSWorkspace.shared.open(ServiceProblem.url()) }
 
             Divider()
 
@@ -506,6 +510,26 @@ enum ServiceRequest {
         }
         if let statusURL, !statusURL.isEmpty {
             items.append(URLQueryItem(name: "status-url", value: statusURL))
+        }
+        components.queryItems = items
+        return components.url!
+    }
+}
+
+/// The wrong-info issue form, with the service and app version filled in when known.
+enum ServiceProblem {
+    static func url(name: String? = nil, statusURL: URL? = nil) -> URL {
+        var components = URLComponents(string: "https://github.com/moollaza/nazar/issues/new")!
+        var items = [URLQueryItem(name: "template", value: "service_problem.yml")]
+        if let name {
+            items.append(URLQueryItem(name: "title", value: "[Catalog]: \(name)"))
+            items.append(URLQueryItem(name: "service-name", value: name))
+        }
+        if let statusURL {
+            items.append(URLQueryItem(name: "status-url", value: statusURL.absoluteString))
+        }
+        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+            items.append(URLQueryItem(name: "app-version", value: version))
         }
         components.queryItems = items
         return components.url!
@@ -895,6 +919,13 @@ struct ProviderRowView: View {
                     NSPasteboard.general.setString(url.absoluteString, forType: .string)
                 } label: {
                     Label("Copy Status Page URL", systemImage: "doc.on.doc")
+                }
+            }
+            if catalogId != nil {
+                Button {
+                    NSWorkspace.shared.open(ServiceProblem.url(name: snapshot.name, statusURL: statusPageURL))
+                } label: {
+                    Label("Report Wrong Service Info…", systemImage: "exclamationmark.bubble")
                 }
             }
             if isRecovered {

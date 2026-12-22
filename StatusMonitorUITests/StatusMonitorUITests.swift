@@ -287,6 +287,18 @@ final class JourneyUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5), "Back should return to the list")
     }
 
+    func testReportWrongInfoIsInGearAndRowMenus() {
+        let app = launchWithGitHubInPanel()
+        let report = app.menuItems["Report Wrong Service Info…"]
+
+        app.menuButtons["Settings and more"].click()
+        XCTAssertTrue(report.waitForExistence(timeout: 5), "The gear menu should offer the report form")
+        app.typeKey(.escape, modifierFlags: [])
+
+        githubRow(in: app).rightClick()
+        XCTAssertTrue(report.waitForExistence(timeout: 5), "A catalog service's menu should offer the report form")
+    }
+
     func testSimulatedOutageUpdatesRowAndResets() {
         let app = launchWithGitHubInPanel()
 

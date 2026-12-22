@@ -124,6 +124,7 @@ test('a filter picked before catalog.json arrives applies once it does', async (
   await chip.click();
   await expect(page.locator('#catalog-list[data-prerendered] a').first()).toBeVisible();
   await expect(page.locator('#catalog-empty')).toBeHidden();
+  await expect(page.locator('#catalog-pager')).toBeHidden();
 
   release();
   await expect(page.locator('#catalog-list[data-prerendered]')).toHaveCount(0);
@@ -156,7 +157,7 @@ test.describe('without JavaScript', () => {
   test('the first catalog page is in the HTML', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('#catalog-list a')).toHaveCount(30);
-    await expect(page.locator('#catalog-showing')).toContainText('Showing 30 of ');
+    await expect(page.locator('#catalog-showing')).toHaveText(/^\d[\d,]*\+ services$/);
     await expect(page.locator('#catalog-categories .category-chip')).not.toHaveCount(1);
     await expect(page.locator('#catalog-loading')).toBeHidden();
   });

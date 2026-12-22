@@ -59,14 +59,14 @@ const replaceOnce = (html, from, to) => {
   if (count !== 1) throw new Error(`expected one match in index.html, found ${count}: ${from}`);
   return html.replace(from, () => to);
 };
+// The page size depends on the screen width, so the pager and the "Showing N"
+// count wait for the page script.
 let index = indexHtml;
 for (const [from, to] of [
   ['aria-pressed="true">All</button>', `aria-pressed="true">All</button>${chips}`],
   ['<div id="catalog-loading" class="py-16', '<div id="catalog-loading" class="hidden py-16'],
   ['<ul id="catalog-list" class="hidden grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"></ul>', `<ul id="catalog-list" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" data-prerendered>${cards}</ul>`],
-  ['<span id="catalog-showing" aria-live="polite">Showing all services</span>', `<span id="catalog-showing" aria-live="polite">Showing ${DESKTOP_PAGE_SIZE} of ${roundedTotal(catalog.length)} services</span>`],
-  ['<nav id="catalog-pager" data-needs-js class="hidden items-center', '<nav id="catalog-pager" data-needs-js class="flex items-center'],
-  ['>Page 1 of 1</span>', `>Page 1 of ${Math.ceil(catalog.length / DESKTOP_PAGE_SIZE)}</span>`],
+  ['<span id="catalog-showing" aria-live="polite">Showing all services</span>', `<span id="catalog-showing" aria-live="polite">${roundedTotal(catalog.length)} services</span>`],
 ]) index = replaceOnce(index, from, to);
 writeFileSync(`${OUT}index.html`, index);
 

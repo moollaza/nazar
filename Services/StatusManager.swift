@@ -40,6 +40,7 @@ class StatusManager {
     private var wakeObserver: NSObjectProtocol?
 
     let session: URLSession
+    let catalogStore: CatalogStore
     let notifier: NotificationServicing
     let defaults: UserDefaults
     /// Injectable clock so tests can drive backoff deterministically.
@@ -62,11 +63,13 @@ class StatusManager {
 
     init(
         session: URLSession = StatusManager.defaultSession,
+        catalogStore: CatalogStore? = nil,
         notifier: NotificationServicing = NotificationService.shared,
         defaults: UserDefaults = .standard,
         now: @escaping () -> Date = Date.init
     ) {
         self.session = session
+        self.catalogStore = catalogStore ?? CatalogStore()
         self.notifier = notifier
         self.defaults = defaults
         self.now = now
@@ -74,6 +77,7 @@ class StatusManager {
         loadProviders()
         recovery.load(knownProviders: Set(providers.map(\.id)))
         observeSleepWake()
+        self.catalogStore.onChange = { [weak self] in self?.applyCatalog() }
     }
 
     // Avoid the back-deployed MainActor deinit path on newer Swift toolchains,
@@ -124,9 +128,10 @@ class StatusManager {
             return
         }
         do {
-            let saved = try JSONDecoder().decode([Provider].self, from: data).map { Self.withCatalogFeed($0) }
+            let saved = try JSONDecoder().decode([Provider].self, from: data)
             if !saved.isEmpty {
-                providers = saved
+                providers = saved.map { withCatalogFeed($0) }
+                if providers != saved { saveProviders() }
                 if !defaults.bool(forKey: "hasCompletedOnboarding") {
                     defaults.set(true, forKey: "hasCompletedOnboarding")
                 }
@@ -144,18 +149,53 @@ class StatusManager {
     }
 
     /// A catalog service polls what its catalog entry says now: URL, type
-    /// and component scope are read from the catalog on load, so a catalog
-    /// fix (a moved page, a new scope) reaches services added before it.
-    /// Scope is never persisted.
-    private static func withCatalogFeed(_ provider: Provider) -> Provider {
+    /// and component scope are read from the catalog on load and when the
+    /// catalog changes, so a catalog fix (a moved page, a new scope) reaches
+    /// services added before it. A service the catalog does not list keeps
+    /// its saved feed.
+    private func withCatalogFeed(_ provider: Provider) -> Provider {
         guard let id = provider.catalogEntryId,
-              let entry = Catalog.shared.entries.first(where: { $0.id == id }) else { return provider }
+              let entry = catalogStore.catalog.entries.first(where: { $0.id == id }) else { return provider }
         let current = Provider(from: entry)
         var provider = provider
         provider.baseURL = current.baseURL
         provider.type = current.type
         provider.componentIds = current.componentIds
         return provider
+    }
+
+    /// Moves catalog services to their entry's current feed after the
+    /// catalog changed, and polls each moved service now. The new feed starts
+    /// with no earlier status, so a difference between the two feeds is not
+    /// reported as an outage or a recovery.
+    private func applyCatalog() {
+        var changed = false
+        for index in providers.indices {
+            let old = providers[index]
+            let updated = withCatalogFeed(old)
+            guard updated != old else { continue }
+            providers[index] = updated
+            changed = true
+            guard !updated.pollsSameFeed(as: old) else { continue }
+            forgetPolls(of: updated.id)
+            if isPolling && updated.isEnabled {
+                Task { await poll(provider: updated, force: true) }
+            }
+        }
+        guard changed else { return }
+        saveProviders()
+        recalcWorstStatus()
+    }
+
+    /// Drops everything learned from polling a service's current feed.
+    private func forgetPolls(of id: UUID) {
+        snapshots.removeAll { $0.id == id }
+        previousStatuses.removeValue(forKey: id)
+        failureCounts.removeValue(forKey: id)
+        lastFailure.removeValue(forKey: id)
+        transitionTimes.removeValue(forKey: id)
+        historyStore.remove(id)
+        clearRecovery(for: id)
     }
 
     func saveProviders() {
@@ -175,8 +215,11 @@ class StatusManager {
 
     func clearRecovery(for id: UUID) { recovery.clear(for: id) }
 
+    /// Reads the catalog again because the caller may hold an entry from
+    /// before the last refresh.
     @discardableResult
-    func addProvider(_ provider: Provider) -> Bool {
+    func addProvider(_ newProvider: Provider) -> Bool {
+        let provider = withCatalogFeed(newProvider)
         guard provider.hasValidURL else {
             logger.error("Refused to add provider with invalid URL: \(provider.baseURL)")
             return false
@@ -218,13 +261,7 @@ class StatusManager {
         timers[provider.id]?.invalidate()
         timers.removeValue(forKey: provider.id)
         providers.removeAll { $0.id == provider.id }
-        snapshots.removeAll { $0.id == provider.id }
-        previousStatuses.removeValue(forKey: provider.id)
-        failureCounts.removeValue(forKey: provider.id)
-        lastFailure.removeValue(forKey: provider.id)
-        transitionTimes.removeValue(forKey: provider.id)
-        historyStore.remove(provider.id)
-        clearRecovery(for: provider.id)
+        forgetPolls(of: provider.id)
         saveProviders()
         recalcWorstStatus()
     }
@@ -278,6 +315,12 @@ class StatusManager {
 
     private let maxConcurrentPolls = 6
 
+    /// The user's Refresh: polls every service and checks the catalog.
+    func refreshNow() {
+        pollAll()
+        catalogStore.checkNow()
+    }
+
     /// Manually refresh every enabled provider. Coalesces concurrent invocations
     /// via `isRefreshing` so rapid Cmd+R / button clicks don't spawn overlapping
     /// task groups. `force: true` bypasses the per-provider backoff window so
@@ -312,6 +355,8 @@ class StatusManager {
     // Internal (not private) so tests can drive the full pipeline end-to-end
     // against an injected URLSession. Not public; still hidden outside the module.
     func poll(provider: Provider, force: Bool = false) async {
+        guard !hasMoved(provider) else { return }
+
         // Exponential backoff: skip if we failed recently, unless the caller
         // is forcing (user-initiated refresh bypasses backoff).
         // `max(0, ...)` guards against wall-clock rollback (NTP/timezone) that
@@ -336,6 +381,7 @@ class StatusManager {
 
         do {
             let data = try await fetch(url, for: provider)
+            guard !hasMoved(provider) else { return }
 
             switch provider.type {
             case .apple:
@@ -360,7 +406,7 @@ class StatusManager {
                 do {
                     try parseStatuspage(data: data, provider: provider)
                     historyStore.refreshIfNeeded(provider: provider, session: session, now: now()) { [weak self] p in
-                        self?.providers.first { $0.id == p.id }?.type == p.type
+                        self?.providers.first { $0.id == p.id }?.pollsSameFeed(as: p) == true
                     }
                 } catch let error as DecodingError {
                     logger.error("Statuspage schema mismatch for \(provider.name): \(String(describing: error))")
@@ -401,6 +447,7 @@ class StatusManager {
                 // three requests run first so a failure in any of them counts
                 // as a failed poll, before the backoff reset below.
                 let extra = try await fetchPagerDutyExtras(provider: provider)
+                guard !hasMoved(provider) else { return }
                 do {
                     let page = try PagerDutyPage(
                         impacted: data, enums: extra.enums, services: extra.services, posts: extra.posts
@@ -421,6 +468,8 @@ class StatusManager {
 
             // Success — reset backoff
             failureCounts[provider.id] = 0
+        } catch where hasMoved(provider) {
+            logger.debug("Dropped a failed poll of the old feed for \(provider.name)")
         } catch let error as FetchError {
             recordFailure(for: provider)
             updateSnapshot(for: provider, error: error.message)
@@ -433,6 +482,14 @@ class StatusManager {
             recordFailure(for: provider)
             updateSnapshot(for: provider, error: "Unable to read status page")
         }
+    }
+
+    /// True when a catalog change moved the service to another feed after
+    /// `provider` was captured. A poll of the old feed must not report: its
+    /// result could hide the new feed's or send a false alert.
+    private func hasMoved(_ provider: Provider) -> Bool {
+        guard let current = providers.first(where: { $0.id == provider.id }) else { return false }
+        return !current.pollsSameFeed(as: provider)
     }
 
     // MARK: - Incident history

@@ -5,41 +5,41 @@ final class CatalogTests: XCTestCase {
 
     // Note: These tests rely on the hosted test target (TEST_HOST / BUNDLE_LOADER)
     // so that Bundle.main resolves to the app bundle containing catalog.json.
-    // If Catalog.shared.entries is empty, the test target may not be configured
+    // If Catalog.bundled.entries is empty, the test target may not be configured
     // as a hosted unit test — see scripts/add-test-target.md.
 
     // MARK: - Loading
 
     func testCatalogLoads() {
-        XCTAssertFalse(Catalog.shared.entries.isEmpty, "Catalog should load entries from catalog.json")
+        XCTAssertFalse(Catalog.bundled.entries.isEmpty, "Catalog should load entries from catalog.json")
     }
 
     func testCatalogEntryCount() {
         // catalog.json currently has 72 entries; allow some flexibility
-        XCTAssertGreaterThanOrEqual(Catalog.shared.entries.count, 60,
+        XCTAssertGreaterThanOrEqual(Catalog.bundled.entries.count, 60,
                                      "Expected at least 60 catalog entries")
     }
 
     // MARK: - Categories
 
     func testCatalogCategoriesNotEmpty() {
-        XCTAssertFalse(Catalog.shared.categories.isEmpty)
+        XCTAssertFalse(Catalog.bundled.categories.isEmpty)
     }
 
     func testCatalogCategoriesSorted() {
-        let categories = Catalog.shared.categories
+        let categories = Catalog.bundled.categories
         XCTAssertEqual(categories, categories.sorted())
     }
 
     func testCatalogCategoriesAreUnique() {
-        let categories = Catalog.shared.categories
+        let categories = Catalog.bundled.categories
         XCTAssertEqual(categories.count, Set(categories).count, "Categories should be unique")
     }
 
     // MARK: - Filtering
 
     func testCatalogEntriesInCategory() {
-        let devTools = Catalog.shared.entries(in: "Developer Tools")
+        let devTools = Catalog.bundled.entries(in: "Developer Tools")
         XCTAssertFalse(devTools.isEmpty)
         for entry in devTools {
             XCTAssertEqual(entry.category, "Developer Tools")
@@ -47,31 +47,31 @@ final class CatalogTests: XCTestCase {
     }
 
     func testCatalogEntriesInUnknownCategory() {
-        let results = Catalog.shared.entries(in: "Nonexistent Category 12345")
+        let results = Catalog.bundled.entries(in: "Nonexistent Category 12345")
         XCTAssertTrue(results.isEmpty)
     }
 
     // MARK: - Search
 
     func testCatalogSearchFindsMatch() {
-        let results = Catalog.shared.search("git")
+        let results = Catalog.bundled.search("git")
         XCTAssertFalse(results.isEmpty, "Search for 'git' should find at least GitHub")
     }
 
     func testCatalogSearchEmptyQuery() {
-        let results = Catalog.shared.search("")
-        XCTAssertEqual(results.count, Catalog.shared.entries.count,
+        let results = Catalog.bundled.search("")
+        XCTAssertEqual(results.count, Catalog.bundled.entries.count,
                        "Empty search should return all entries")
     }
 
     func testCatalogSearchNoMatch() {
-        let results = Catalog.shared.search("zzzzzzzzzzz")
+        let results = Catalog.bundled.search("zzzzzzzzzzz")
         XCTAssertTrue(results.isEmpty)
     }
 
     func testCatalogSearchCaseInsensitive() {
-        let upper = Catalog.shared.search("GITHUB")
-        let lower = Catalog.shared.search("github")
+        let upper = Catalog.bundled.search("GITHUB")
+        let lower = Catalog.bundled.search("github")
         XCTAssertFalse(upper.isEmpty)
         XCTAssertEqual(upper.count, lower.count)
     }
@@ -79,7 +79,7 @@ final class CatalogTests: XCTestCase {
     // MARK: - Entry validation
 
     func testCatalogEntryHasValidFields() {
-        for entry in Catalog.shared.entries {
+        for entry in Catalog.bundled.entries {
             XCTAssertFalse(entry.id.isEmpty, "Entry \(entry.name) has empty id")
             XCTAssertFalse(entry.name.isEmpty, "Entry \(entry.id) has empty name")
             XCTAssertFalse(entry.baseURL.isEmpty, "Entry \(entry.id) has empty baseURL")
@@ -88,14 +88,14 @@ final class CatalogTests: XCTestCase {
     }
 
     func testCatalogEntryBaseURLIsHTTPS() {
-        for entry in Catalog.shared.entries {
+        for entry in Catalog.bundled.entries {
             XCTAssertTrue(entry.baseURL.hasPrefix("https://"),
                           "Entry \(entry.id) baseURL should start with https:// but is \(entry.baseURL)")
         }
     }
 
     func testComponentScopeOnlyOnStatuspageEntries() {
-        for entry in Catalog.shared.entries {
+        for entry in Catalog.bundled.entries {
             guard let ids = entry.componentIds else { continue }
             XCTAssertEqual(entry.type, .statuspage, "\(entry.id): only the statuspage parser reads component_ids")
             XCTAssertFalse(ids.isEmpty, "\(entry.id): an empty component_ids follows nothing; omit the key instead")
@@ -108,7 +108,7 @@ final class CatalogTests: XCTestCase {
             "apple-developer": "https://www.apple.com/support/systemstatus/data/developer/system_status_en_US.js"
         ]
         for (id, feed) in expected {
-            guard let entry = Catalog.shared.entries.first(where: { $0.id == id }) else {
+            guard let entry = Catalog.bundled.entries.first(where: { $0.id == id }) else {
                 XCTFail("Missing catalog entry \(id)")
                 continue
             }
@@ -118,7 +118,7 @@ final class CatalogTests: XCTestCase {
     }
 
     func testKnownEntryExists() {
-        let github = Catalog.shared.entries.first(where: { $0.id == "github" })
+        let github = Catalog.bundled.entries.first(where: { $0.id == "github" })
         XCTAssertNotNil(github)
         XCTAssertEqual(github?.name, "GitHub")
     }
@@ -126,7 +126,7 @@ final class CatalogTests: XCTestCase {
     // MARK: - Installed app suggestions
 
     private func suggestedIds(_ appNames: Set<String>, bundleIds: Set<String> = []) -> [String] {
-        Catalog.shared.suggestions(forAppNames: appNames, isInstalled: { bundleIds.contains($0) }).map(\.id).sorted()
+        Catalog.bundled.suggestions(forAppNames: appNames, isInstalled: { bundleIds.contains($0) }).map(\.id).sorted()
     }
 
     func testAppMatchesEntryWithSameName() {
@@ -154,7 +154,7 @@ final class CatalogTests: XCTestCase {
 
     func testAppBundleIdsAreNonEmptyAndUnique() {
         var owners: [String: String] = [:]
-        for entry in Catalog.shared.entries {
+        for entry in Catalog.bundled.entries {
             guard let ids = entry.appBundleIds else { continue }
             XCTAssertFalse(ids.isEmpty, "\(entry.id): an empty app_bundle_ids matches nothing; omit the key instead")
             for id in ids {

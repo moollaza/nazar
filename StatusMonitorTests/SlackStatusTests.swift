@@ -94,7 +94,7 @@ final class SlackStatusTests: XCTestCase {
     }
 
     func testCatalogEntryPollsTheCurrentEndpoint() throws {
-        let entry = try XCTUnwrap(Catalog.shared.entries.first { $0.id == "slack" })
+        let entry = try XCTUnwrap(Catalog.bundled.entries.first { $0.id == "slack" })
         XCTAssertEqual(entry.type, .slack)
         XCTAssertEqual(Provider(from: entry).apiURL, SlackStatus.currentURL)
     }

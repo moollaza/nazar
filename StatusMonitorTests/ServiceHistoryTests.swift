@@ -210,6 +210,20 @@ final class HistoryStoreTests: XCTestCase {
                        "a child of a followed group counts; other products and untagged incidents do not")
     }
 
+    func testMovedFeedDropsHistoryAndFetchesAgain() async {
+        let store = HistoryStore()
+        StubURLProtocol.register(url: url, response: (feed("a"), 200))
+        await store.refreshIfNeeded(provider: provider, session: session, now: start) { _ in true }?.value
+        XCTAssertNotNil(store.intervals[provider.id])
+
+        var moved = provider
+        moved.baseURL = "https://moved.example"
+        let refetch = store.refreshIfNeeded(provider: moved, session: session, now: start.addingTimeInterval(60)) { _ in true }
+        XCTAssertNil(store.intervals[provider.id])
+        XCTAssertNotNil(refetch, "a new feed does not wait for the hour")
+        await refetch?.value
+    }
+
     func testDropsAResultForARemovedProvider() async {
         let store = HistoryStore()
         StubURLProtocol.register(url: url, response: (feed("a"), 200))

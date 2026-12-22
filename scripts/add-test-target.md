@@ -31,5 +31,5 @@ The test files are in `StatusMonitorTests/`. To run them, add a unit test target
 
 ## Notes
 
-- The test target is a "hosted" unit test bundle, meaning tests run inside the app process. This allows `Bundle.main` to resolve to the app bundle (needed for `Catalog.shared` to load `catalog.json`).
+- The test target is a "hosted" unit test bundle, meaning tests run inside the app process. This allows `Bundle.main` to resolve to the app bundle (needed for `Catalog.bundled` to load `catalog.json`).
 - `@testable import StatusMonitor` gives tests access to `internal` symbols.

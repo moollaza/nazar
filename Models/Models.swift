@@ -20,6 +20,11 @@ struct CatalogEntry: Identifiable, Codable, Equatable {
     /// match the entry name ("Superhuman" is "Superhuman Mail").
     var appBundleIds: [String]? = nil
 
+    /// Has an id, a name and a URL this build can poll.
+    var isUsable: Bool {
+        !id.isEmpty && !name.isEmpty && Provider(from: self).hasValidURL
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, name, type, category, platform
         case baseURL = "base_url"
@@ -28,7 +33,7 @@ struct CatalogEntry: Identifiable, Codable, Equatable {
     }
 }
 
-// MARK: - Catalog (static bundled data)
+// MARK: - Catalog (immutable snapshot)
 
 struct Catalog {
     let entries: [CatalogEntry]
@@ -37,26 +42,70 @@ struct Catalog {
     /// Pre-computed category counts for picker display
     let categoryCounts: [(String, Int)]
 
-    static let shared: Catalog = {
-        // catalog.json ships in the app bundle and is generated + validated
-        // by `scripts/audit-catalog.py`. A missing or malformed file is a
-        // build regression, not a runtime condition — fail loud in DEBUG so
-        // the problem surfaces immediately, and gracefully fall back to an
-        // empty catalog in release so the app still launches.
-        guard let url = Bundle.main.url(forResource: "catalog", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let entries = try? JSONDecoder().decode([CatalogEntry].self, from: data) else {
-            catalogLogger.error("Failed to load catalog.json — shipping a broken bundle?")
-            assertionFailure("catalog.json missing or malformed — check scripts/audit-catalog.py")
-            return Catalog(entries: [], categories: [], categoryCounts: [])
-        }
+    init(entries: [CatalogEntry]) {
         let sorted = entries.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         let categories = Array(Set(sorted.map(\.category))).sorted()
         var countsByCategory: [String: Int] = [:]
         for entry in sorted { countsByCategory[entry.category, default: 0] += 1 }
-        let categoryCounts = categories.map { ($0, countsByCategory[$0] ?? 0) }.sorted { $0.1 > $1.1 }
-        catalogLogger.info("Loaded \(sorted.count) catalog entries")
-        return Catalog(entries: sorted, categories: categories, categoryCounts: categoryCounts)
+        self.entries = sorted
+        self.categories = categories
+        self.categoryCounts = categories.map { ($0, countsByCategory[$0] ?? 0) }.sorted { $0.1 > $1.1 }
+    }
+
+    enum DecodeError: Error {
+        case noValidEntries
+    }
+
+    /// Decodes a catalog file: the bundled copy, the cache and the hosted
+    /// copy all pass through here. The file is a JSON array. An element this
+    /// build cannot use (a `type` it does not know, a missing field, a base
+    /// URL that is not https) is skipped, so a newer catalog degrades to the
+    /// entries an older app understands. The first entry with an id wins, so a
+    /// duplicate cannot move a service. A file with no usable entry throws,
+    /// so an empty or garbage file never replaces a good catalog.
+    static func decode(_ data: Data) throws -> Catalog {
+        let elements = try JSONDecoder().decode([LossyEntry].self, from: data)
+        var ids: Set<String> = []
+        let entries = elements.compactMap(\.entry).filter { $0.isUsable && ids.insert($0.id).inserted }
+        guard !entries.isEmpty else { throw DecodeError.noValidEntries }
+        let skipped = elements.count - entries.count
+        if skipped > 0 {
+            catalogLogger.warning("Skipped \(skipped) unusable catalog entries")
+        }
+        return Catalog(entries: entries)
+    }
+
+    private struct LossyEntry: Decodable {
+        let entry: CatalogEntry?
+        init(from decoder: Decoder) throws {
+            entry = try? CatalogEntry(from: decoder)
+        }
+    }
+
+    nonisolated private static var bundledURL: URL? {
+        Bundle.main.url(forResource: "catalog", withExtension: "json")
+    }
+
+    /// When the bundled file was written on the machine that built the app. Its
+    /// content can be older: checking out a tag writes the file again.
+    nonisolated static var bundledDate: Date? {
+        bundledURL.flatMap(CatalogStore.modificationDate)
+    }
+
+    /// The catalog.json that ships in the app bundle, generated and validated
+    /// by `scripts/audit-catalog.py`. A missing or malformed file is a build
+    /// regression, not a runtime condition: fail loud in DEBUG, and fall back
+    /// to an empty catalog in release so the app still launches.
+    static let bundled: Catalog = {
+        guard let url = bundledURL,
+              let data = try? Data(contentsOf: url),
+              let catalog = try? Catalog.decode(data) else {
+            catalogLogger.error("Failed to load catalog.json — shipping a broken bundle?")
+            assertionFailure("catalog.json missing or malformed — check scripts/audit-catalog.py")
+            return Catalog(entries: [])
+        }
+        catalogLogger.info("Loaded \(catalog.entries.count) bundled catalog entries")
+        return catalog
     }()
 
     func entries(in category: String) -> [CatalogEntry] {
@@ -146,12 +195,13 @@ struct Provider: Identifiable, Codable, Equatable {
     var isEnabled: Bool
     var catalogEntryId: String?  // matches CatalogEntry.id if created from catalog
     var isMuted: Bool
-    /// Component ids to follow on a shared page. Not persisted:
-    /// `StatusManager` reads it from the catalog when it loads providers.
+    /// Component ids to follow on a shared page. `StatusManager` reads them
+    /// from the catalog on load and when the catalog changes. The saved copy
+    /// keeps the scope when the catalog no longer lists the service.
     var componentIds: [String]?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, baseURL, type, pollIntervalSeconds, isEnabled, catalogEntryId, isMuted
+        case id, name, baseURL, type, pollIntervalSeconds, isEnabled, catalogEntryId, isMuted, componentIds
     }
 
     init(name: String, baseURL: String, type: ProviderType = .statuspage, pollIntervalSeconds: Int = 60, isEnabled: Bool = true, catalogEntryId: String? = nil, isMuted: Bool = false, componentIds: [String]? = nil) {
@@ -180,12 +230,18 @@ struct Provider: Identifiable, Codable, Equatable {
         isEnabled = try container.decode(Bool.self, forKey: .isEnabled)
         catalogEntryId = try container.decodeIfPresent(String.self, forKey: .catalogEntryId)
         isMuted = try container.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
-        componentIds = nil
+        componentIds = try container.decodeIfPresent([String].self, forKey: .componentIds)
     }
 
     /// True when both poll the same page for the same components.
     func watchesSameFeed(as other: Provider) -> Bool {
         baseURL == other.baseURL && componentIds.map { Set($0) } == other.componentIds.map { Set($0) }
+    }
+
+    /// True when `other` reads the same feed the same way, so one's result
+    /// is valid for the other.
+    func pollsSameFeed(as other: Provider) -> Bool {
+        type == other.type && watchesSameFeed(as: other)
     }
 
     var hasValidURL: Bool {

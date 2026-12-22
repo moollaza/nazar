@@ -888,14 +888,30 @@ struct DatadogConfig: Codable {
     let components: [DatadogComponent]
     let incidents: [DatadogIncident]?
     let maintenances: [DatadogMaintenance]?
+
+    /// The components in page order, with each group replaced by its members.
+    var flattenedComponents: [(component: DatadogComponent, group: String?)] {
+        DatadogComponent.inPageOrder(components).flatMap { top in
+            top.components.map { members in
+                DatadogComponent.inPageOrder(members).map { ($0, top.name) }
+            } ?? [(top, nil)]
+        }
+    }
 }
 
 struct DatadogComponent: Codable {
     let id: String
     let name: String
+    /// Missing on a group, whose members carry the status.
     let status: String?
     let position: Int?
     let type: String?
+    /// A group's members.
+    let components: [DatadogComponent]?
+
+    static func inPageOrder(_ components: [DatadogComponent]) -> [DatadogComponent] {
+        components.sorted { ($0.position ?? Int.max) < ($1.position ?? Int.max) }
+    }
 }
 
 struct DatadogIncident: Codable {
@@ -911,19 +927,24 @@ struct DatadogIncident: Codable {
     let timeline: [DatadogTimelineEntry]?
 }
 
-/// Maintenances share the incident shape, plus the scheduled window.
+/// `maintenances` is history too, but unlike incidents its entries carry no
+/// `resolved` flag: `currentStatus` goes scheduled, in_progress, completed,
+/// or ends as canceled.
 struct DatadogMaintenance: Codable {
     let id: String
     let title: String?
-    let description: String?
+    let scheduledDescription: String?
     let currentStatus: String?
-    let resolved: Bool?
-    let scheduledStartDate: String?
-    let scheduledEndDate: String?
+    let startDate: String?
+    /// The planned end until the maintenance completes.
+    let completedDate: String?
     let publishedDate: String?
     let lastModifiedAt: String?
     let componentsAffected: [DatadogComponent]?
     let timeline: [DatadogTimelineEntry]?
+
+    var isInProgress: Bool { currentStatus?.lowercased() == "in_progress" }
+    var isCompleted: Bool { currentStatus?.lowercased() == "completed" }
 }
 
 /// One posted update on an incident or maintenance. Datadog returns these
@@ -1432,7 +1453,7 @@ struct IncidentSnapshot: Identifiable {
         self.id = id
         self.name = name
         self.impact = impact
-        self.status = status
+        self.status = status.readableStatus
         self.latestUpdate = latestUpdate
         self.updatedAt = updatedAt
         self.updates = updates
@@ -1460,6 +1481,18 @@ struct IncidentUpdateSnapshot: Identifiable {
     let status: String
     let body: String
     let createdAt: Date?
+
+    init(id: String, status: String, body: String, createdAt: Date?) {
+        self.id = id
+        self.status = status.readableStatus
+        self.body = body
+        self.createdAt = createdAt
+    }
+}
+
+private extension String {
+    /// Pages send statuses such as "in_progress".
+    var readableStatus: String { replacingOccurrences(of: "_", with: " ") }
 }
 
 extension NSColor {

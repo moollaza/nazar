@@ -132,7 +132,10 @@ final class ServiceHistoryTests: XCTestCase {
            {"id": "n", "resolved": true, "publishedDate": "2026-11-15T00:00:00.000Z", "resolvedDate": "2026-11-15T01:00:00.000Z"}
          ],
          "maintenances": [
-           {"id": "m", "scheduledStartDate": "2026-11-20T00:00:00.000Z", "scheduledEndDate": "2026-11-20T04:00:00.000Z"}
+           {"id": "m", "currentStatus": "completed", "startDate": "2026-11-20T00:00:00.000Z", "completedDate": "2026-11-20T04:00:00.000Z"},
+           {"id": "p", "currentStatus": "in_progress", "startDate": "2026-11-27T00:00:00.000Z", "completedDate": "2026-11-27T04:00:00.000Z"},
+           {"id": "s", "currentStatus": "scheduled", "startDate": "2026-12-20T00:00:00.000Z", "completedDate": "2026-12-20T04:00:00.000Z"},
+           {"id": "x", "currentStatus": "canceled", "startDate": "2026-11-18T00:00:00.000Z", "completedDate": "2026-11-18T04:00:00.000Z"}
          ]}
         """#
         let config = try JSONDecoder().decode(DatadogConfig.self, from: Data(json.utf8))
@@ -141,7 +144,8 @@ final class ServiceHistoryTests: XCTestCase {
             interval("2026-11-28T08:00:00Z", nil, .minor),
             interval("2026-11-15T00:00:00Z", "2026-11-15T01:00:00Z", .minor),
             interval("2026-11-20T00:00:00Z", "2026-11-20T04:00:00Z", .maintenance),
-        ], "unresolved stays open; no affected component defaults to minor")
+            interval("2026-11-27T00:00:00Z", nil, .maintenance),
+        ], "unresolved stays open; no affected component defaults to minor; planned and canceled maintenance never ran")
     }
 }
 

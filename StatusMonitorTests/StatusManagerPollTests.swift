@@ -407,6 +407,24 @@ final class StatusManagerPollTests: XCTestCase {
         return manager.snapshots.first
     }
 
+    func testMaintenanceStatusReadsWithoutUnderscores() async {
+        let json = """
+        {"page": {"name": "Page", "url": "https://status.example.com"}, "status": {"indicator": "none", "description": ""},
+         "components": [], "incidents": [],
+         "scheduled_maintenances": [{"id": "m1", "name": "Upgrade", "status": "in_progress", "impact": "maintenance", "updated_at": "2026-04-16T12:00:00Z",
+           "incident_updates": [{"id": "u1", "status": "in_progress", "body": "Under way."}]}]}
+        """
+        StubURLProtocol.register(url: URL(string: "https://status.example.com/api/v2/summary.json")!, response: (Data(json.utf8), 200))
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy(), defaults: freshDefaults())
+        let provider = Provider(name: "Page", baseURL: "https://status.example.com")
+        manager.providers = [provider]
+        manager.snapshots = []
+        await manager.poll(provider: provider)
+        let maintenance = manager.snapshots.first?.activeIncidents.first
+        XCTAssertEqual(maintenance?.status, "in progress")
+        XCTAssertEqual(maintenance?.updates.map(\.status), ["in progress"])
+    }
+
     func testScopedEntryShowsOnlyItsComponentsAndGroupChildren() async {
         let snapshot = await pollSharedPage(componentIds: ["g1", "c2"])
         XCTAssertEqual(snapshot?.components.map(\.name), ["API (Ours)", "Ours Website"])

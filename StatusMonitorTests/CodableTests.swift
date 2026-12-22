@@ -207,7 +207,7 @@ final class CodableTests: XCTestCase {
         XCTAssertEqual(resource.type, "status_page_resource")
         XCTAssertEqual(resource.attributes?.publicName, "Dashboard")
         XCTAssertEqual(resource.attributes?.status, "downtime")
-        XCTAssertEqual(resource.attributes?.statusPageSectionId, "s1")
+        XCTAssertEqual(resource.attributes?.statusPageSectionId?.value, "s1")
 
         let report = try XCTUnwrap(included.first { $0.id == "rep1" })
         XCTAssertEqual(report.type, "status_report")
@@ -220,6 +220,18 @@ final class CodableTests: XCTestCase {
         XCTAssertEqual(update.type, "status_update")
         XCTAssertEqual(update.attributes?.message, "We are investigating.")
         XCTAssertEqual(update.attributes?.publishedAt, "2026-01-01T00:00:00Z")
+    }
+
+    func testBetterStackSectionReferenceReadsNumberOrString() throws {
+        for reference in ["199097", "\"199097\""] {
+            let json = """
+            { "data": { "attributes": { "aggregate_state": "operational" } },
+              "included": [ { "id": "r1", "type": "status_page_resource",
+                              "attributes": { "public_name": "API", "status_page_section_id": \(reference) } } ] }
+            """
+            let resource = try XCTUnwrap(decodeBetterStack(json).included?.first)
+            XCTAssertEqual(resource.attributes?.statusPageSectionId?.value, "199097", "sent as \(reference)")
+        }
     }
 
     func testDecodeBetterStackWithoutIncluded() throws {

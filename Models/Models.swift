@@ -477,7 +477,7 @@ struct StatuspageIncidentUpdate: Codable, Identifiable {
 //     "included": [
 //       { "id": "…", "type": "status_page_resource",
 //         "attributes": { "public_name": "API", "status": "operational",
-//                         "status_page_section_id": "…" } },
+//                         "status_page_section_id": 163 } },
 //       { "id": "…", "type": "status_page_section", "attributes": { "name": "Core" } },
 //       { "id": "…", "type": "status_report",
 //         "attributes": { "title": "…", "report_type": "incident",
@@ -521,7 +521,7 @@ struct BetterStackAttributes: Codable {
     // status_page_resource
     let publicName: String?        // display name of the monitored resource
     let status: String?            // "operational", "degraded", "downtime", "maintenance", "not_monitored"
-    let statusPageSectionId: String?
+    let statusPageSectionId: BetterStackSectionID?
     // status_page_section
     let name: String?              // section display name
     // status_update
@@ -539,6 +539,26 @@ struct BetterStackAttributes: Codable {
         case publishedAt = "published_at"
         case reportType = "report_type"
         case reportAggregateState = "aggregate_state"
+    }
+}
+
+/// A resource names its section by number, while the section's own `id` is a
+/// string. Either form is read, so a type change can't fail the whole page.
+struct BetterStackSectionID: Codable {
+    let value: String
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let number = try? container.decode(Int.self) {
+            value = String(number)
+        } else {
+            value = try container.decode(String.self)
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(value)
     }
 }
 

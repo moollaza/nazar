@@ -914,7 +914,8 @@ class StatusManager {
         // Statuspage children (e.g. "API (Core services)").
         var sectionNames: [String: String] = [:]
         for item in included where item.type == "status_page_section" {
-            if let name = item.attributes?.name {
+            // A page can leave its section untitled.
+            if let name = item.attributes?.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty {
                 sectionNames[item.id] = name
             }
         }
@@ -927,7 +928,7 @@ class StatusManager {
             .compactMap { resource -> ComponentSnapshot? in
                 guard let publicName = resource.attributes?.publicName else { return nil }
                 var displayName = publicName
-                if let sectionId = resource.attributes?.statusPageSectionId,
+                if let sectionId = resource.attributes?.statusPageSectionId?.value,
                    let sectionName = sectionNames[sectionId] {
                     displayName = "\(publicName) (\(sectionName))"
                 }
@@ -957,6 +958,8 @@ class StatusManager {
                         createdAt: update.attributes?.publishedAt.flatMap(StatusDate.parse)
                     )
                 }
+                // Better Stack lists a report's updates in no date order.
+                .sorted { ($0.createdAt ?? .distantPast) > ($1.createdAt ?? .distantPast) }
             let impact: ComponentStatus
             if report.attributes?.reportType == "maintenance" {
                 impact = .underMaintenance

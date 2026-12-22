@@ -319,4 +319,32 @@ final class JourneyUITests: XCTestCase {
         let label = row.value as? String ?? ""
         XCTAssertTrue(label.hasPrefix("GitHub, Recovered"), "Row should read 'GitHub, Recovered…', got '\(label)'")
     }
+
+    func testIncidentRowTogglesOncePerClickAndCanBeIgnored() {
+        let app = launchWithGitHubInPanel()
+        let row = githubRow(in: app)
+        row.rightClick()
+        app.menuItems["Simulate Major Outage"].click()
+        row.click()
+
+        let ignore = app.buttons["incident-ignore"]
+        XCTAssertTrue(ignore.waitForExistence(timeout: 5), "The incident should offer Ignore")
+        let title = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Simulated Major Outage' AND identifier == ''")).firstMatch
+        let update = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'This incident is simulated'")).firstMatch
+        XCTAssertTrue(update.waitForExistence(timeout: 5), "The first incident should start expanded")
+
+        // The row handles clicks too, so a second toggle would undo the first.
+        title.click()
+        XCTAssertTrue(update.waitForNonExistence(timeout: 5), "Clicking the title should collapse the row")
+        XCTAssertFalse(update.waitForExistence(timeout: 2), "One click should toggle once")
+        ignore.coordinate(withNormalizedOffset: CGVector(dx: -1, dy: 0.5)).click()
+        XCTAssertTrue(update.waitForExistence(timeout: 5), "The space beside Ignore should toggle the row")
+
+        ignore.click()
+        let stop = app.buttons["incident-stop-ignoring"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 5), "Ignore should move the incident to Ignored")
+        XCTAssertFalse(ignore.exists)
+        stop.click()
+        XCTAssertTrue(ignore.waitForExistence(timeout: 5), "Stop Ignoring should bring it back")
+    }
 }

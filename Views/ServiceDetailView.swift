@@ -11,6 +11,8 @@ struct ServiceDetailView: View {
     var statusPageURL: URL?
     /// True when the last check failed in a way that points at the catalog entry.
     var canReport = false
+    var onIgnoreIncident: (String) -> Void = { _ in }
+    var onStopIgnoringIncident: (String) -> Void = { _ in }
     let onBack: () -> Void
 
     @State private var searchText = ""
@@ -40,6 +42,48 @@ struct ServiceDetailView: View {
     /// The kept status is out of date once the panel says the page can't be read.
     private var status: ComponentStatus {
         snapshot.unreadableError == nil ? snapshot.overallStatus : .unknown
+    }
+
+    private func incidentSection(_ title: String, _ incidents: [IncidentSnapshot], ignored: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 4)
+
+                if incidents.isEmpty {
+                    Text("No active incidents")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                }
+                ForEach(Array(incidents.enumerated()), id: \.element.id) { index, incident in
+                    IncidentRow(
+                        incident: incident,
+                        defaultExpanded: !ignored && index == 0,
+                        isIgnored: ignored,
+                        onToggleIgnore: incident.hasEnded ? nil : {
+                            if ignored {
+                                onStopIgnoringIncident(incident.id)
+                            } else {
+                                onIgnoreIncident(incident.id)
+                            }
+                        }
+                    )
+                    if index < incidents.count - 1 {
+                        Divider().padding(.leading, 16)
+                    }
+                }
+            }
+            .padding(.bottom, 4)
+
+            Divider()
+        }
     }
 
     var body: some View {
@@ -115,7 +159,8 @@ struct ServiceDetailView: View {
                 }
 
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    Text("Updated \(coarseTimeAgo(snapshot.lastUpdated, now: context.date))")
+                    Text("Updated \(coarseTimeAgo(snapshot.lastUpdated, now: context.date))"
+                         + (snapshot.ignoredIncidents.isEmpty ? "" : " · \(snapshot.ignoredIncidents.count) ignored"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -133,27 +178,12 @@ struct ServiceDetailView: View {
             // trapped the user until they force-quit the app.
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    // Active incidents
-                    if !snapshot.activeIncidents.isEmpty {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text("Active Incidents")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .textCase(.uppercase)
-                                .padding(.horizontal, 16)
-                                .padding(.top, 8)
-                                .padding(.bottom, 4)
-
-                            ForEach(Array(snapshot.activeIncidents.enumerated()), id: \.element.id) { index, incident in
-                                IncidentRow(incident: incident, defaultExpanded: index == 0)
-                                if index < snapshot.activeIncidents.count - 1 {
-                                    Divider().padding(.leading, 16)
-                                }
-                            }
-                        }
-                        .padding(.bottom, 4)
-
-                        Divider()
+                    // Active incidents, then the ones the user ignored
+                    if snapshot.hasActiveIncidents || !snapshot.ignoredIncidents.isEmpty {
+                        incidentSection("Active Incidents", snapshot.activeIncidents, ignored: false)
+                    }
+                    if !snapshot.ignoredIncidents.isEmpty {
+                        incidentSection("Ignored (\(snapshot.ignoredIncidents.count))", snapshot.ignoredIncidents, ignored: true)
                     }
 
                     // Search + filter bar
@@ -246,7 +276,7 @@ struct ServiceDetailView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 32)
-                    } else if snapshot.activeIncidents.isEmpty {
+                    } else if snapshot.activeIncidents.isEmpty && snapshot.ignoredIncidents.isEmpty {
                         VStack(spacing: 8) {
                             Text("No component data available")
                                 .font(.caption)
@@ -276,59 +306,121 @@ struct ServiceDetailView: View {
 // MARK: - Collapsible Incident Row
 
 /// Status-page-style collapsible row. Collapsed: icon + title + status +
-/// chevron. Expanded: the full update timeline (or latestUpdate fallback).
-/// First incident in the list is expanded by default so the most relevant
-/// problem is visible without a click.
+/// chevron, with the latest update time and the Ignore button underneath so
+/// the title keeps its full width. Expanded: the full update timeline (or
+/// latestUpdate fallback). First incident in the list is expanded by default
+/// so the most relevant problem is visible without a click.
 struct IncidentRow: View {
     let incident: IncidentSnapshot
     let defaultExpanded: Bool
+    var isIgnored = false
+    var onToggleIgnore: (() -> Void)?
     @State private var isExpanded: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
-    init(incident: IncidentSnapshot, defaultExpanded: Bool) {
+    init(incident: IncidentSnapshot, defaultExpanded: Bool, isIgnored: Bool = false, onToggleIgnore: (() -> Void)? = nil) {
         self.incident = incident
         self.defaultExpanded = defaultExpanded
+        self.isIgnored = isIgnored
+        self.onToggleIgnore = onToggleIgnore
         self._isExpanded = State(initialValue: defaultExpanded)
+    }
+
+    private static let metaRowHeight: CGFloat = 20
+
+    private var latestUpdateDate: Date? {
+        incident.updates.first?.createdAt ?? incident.updatedAt
+    }
+
+    private var ignoreTitle: String { isIgnored ? "Stop Ignoring" : "Ignore" }
+    private var ignoreIcon: String { isIgnored ? "eye" : "eye.slash" }
+    private var ignoreHelp: String { isIgnored ? "Count this incident again" : "Ignore until it's resolved or gets worse" }
+
+    private func toggleExpanded() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { isExpanded.toggle() }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Tappable header row
-            Button {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { isExpanded.toggle() }
-            } label: {
-                HStack(alignment: .top, spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.caption2)
-                        .foregroundStyle(Color(nsColor: incident.impact.color))
-                        .padding(.top, 2)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(incident.name)
+            VStack(alignment: .leading, spacing: 0) {
+                // Tappable header row
+                Button(action: toggleExpanded) {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.caption2)
+                            .foregroundStyle(isIgnored ? Color.secondary : Color(nsColor: incident.impact.color))
+                            .padding(.top, 2)
+                        // Non-breaking hyphens keep "me-central-1" on one line.
+                        Text(incident.name.replacingOccurrences(of: "-", with: "\u{2011}"))
                             .font(.caption)
                             .fontWeight(.medium)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(isIgnored ? .secondary : .primary)
                             .lineLimit(isExpanded ? nil : 2)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 6) {
+                            Text(incident.status.capitalized)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                        }
+                        .padding(.top, 1)
                     }
-                    HStack(spacing: 6) {
-                        Text(incident.status.capitalized)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                // Outside the button, so its focus ring clears the panel's edges.
+                .padding(.horizontal, 4)
+                .padding(.top, 4)
+
+                // Meta row: latest update time, and the Ignore control
+                HStack(alignment: .center, spacing: 6) {
+                    // Keeps the time aligned under the title text.
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.caption2)
+                        .hidden()
+                    if let date = latestUpdateDate {
+                        // Expanded, the timeline's first entry shows this
+                        // same time, so the meta row counts updates instead.
+                        if isExpanded && !incident.updates.isEmpty {
+                            Text(incident.updates.count == 1 ? "1 update" : "\(incident.updates.count) updates")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            IncidentTimestampText(date: date)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    if let onToggleIgnore {
+                        Button(action: onToggleIgnore) {
+                            HStack(spacing: 6) {
+                                Image(systemName: ignoreIcon)
+                                Text(ignoreTitle)
+                            }
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                            .frame(minHeight: Self.metaRowHeight)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(ignoreTitle), \(incident.name)")
+                        .help(ignoreHelp)
+                        .accessibilityIdentifier(isIgnored ? "incident-stop-ignoring" : "incident-ignore")
                     }
-                    .padding(.top, 1)
                 }
+                .frame(minHeight: Self.metaRowHeight)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(isHovered ? Color(nsColor: .quaternarySystemFill) : .clear)
-                .contentShape(Rectangle())
+                .padding(.bottom, 4)
             }
-            .buttonStyle(.plain)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: toggleExpanded)
+            .background(isHovered ? Color(nsColor: .quaternarySystemFill) : .clear)
             .onHover { isHovered = $0 }
 
             // Expanded body: timeline if present, else latestUpdate
@@ -346,6 +438,7 @@ struct IncidentRow: View {
                                         Text(update.status.capitalized)
                                             .font(.caption2)
                                             .fontWeight(.medium)
+                                            .foregroundStyle(isIgnored ? .secondary : .primary)
                                         if let date = update.createdAt {
                                             IncidentTimestampText(date: date)
                                         }
@@ -357,25 +450,27 @@ struct IncidentRow: View {
                                 }
                             }
                         }
-                    } else {
-                        VStack(alignment: .leading, spacing: 2) {
-                            if let date = incident.updatedAt {
-                                IncidentTimestampText(date: date)
-                            }
-                            if let update = incident.latestUpdate {
-                                Text(update)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
+                    } else if let update = incident.latestUpdate {
+                        Text(update)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(.leading, 28) // align under title text (past the icon)
+                // Aligns text with the title; a timeline's bullets hang to the left.
+                .padding(.leading, incident.updates.isEmpty ? 34 : 28)
                 .padding(.trailing, 16)
                 .padding(.bottom, 10)
                 .transition(.opacity)
             }
+        }
+        .contextMenu {
+            if let onToggleIgnore {
+                Button(action: onToggleIgnore) { Label(ignoreTitle, systemImage: ignoreIcon) }
+            }
+        }
+        .accessibilityActions {
+            if let onToggleIgnore { Button(ignoreTitle, action: onToggleIgnore) }
         }
     }
 }

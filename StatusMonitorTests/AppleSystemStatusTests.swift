@@ -201,7 +201,7 @@ final class AppleSystemStatusTests: XCTestCase {
     func testSeverityIsComputedBeforeIncidentLimitAndSortingIsDeterministic() throws {
         var events = (0..<5).map { event("Issue", id: "\($0)", start: 1_700_000_000_000 + Double($0) * 1_000) }
         events.append(event("Outage", id: "sixth"))
-        let snapshot = try parse(feed([service(events: events)]))
+        let snapshot = try parse(feed([service(events: events)])).applying([])
         XCTAssertEqual(snapshot.overallStatus, .majorOutage)
         XCTAssertEqual(snapshot.activeIncidents.count, 5)
         XCTAssertEqual(snapshot.activeIncidents.first?.impact, .majorOutage)

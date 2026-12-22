@@ -50,7 +50,8 @@ enum AppleSystemStatus {
                 impact: incident.impact,
                 status: incident.impact == .underMaintenance ? "ongoing" : incident.event.eventStatus,
                 latestUpdate: incident.event.message,
-                updatedAt: incident.event.postedDate ?? incident.event.startDate
+                updatedAt: incident.event.postedDate ?? incident.event.startDate,
+                componentIds: Array(incident.listedBy)
             )
         }.sorted {
             if $0.impact.severity != $1.impact.severity { return $0.impact.severity > $1.impact.severity }
@@ -62,9 +63,10 @@ enum AppleSystemStatus {
             name: provider.name,
             overallStatus: components.map(\.status).max() ?? .unknown,
             components: components,
-            activeIncidents: Array(incidents.prefix(5)),
+            activeIncidents: incidents,
             lastUpdated: now,
-            error: nil
+            error: nil,
+            rollup: .incidents
         )
     }
 

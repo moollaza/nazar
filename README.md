@@ -50,13 +50,11 @@ xcodebuild -project StatusMonitor.xcodeproj -scheme StatusMonitor -configuration
 
 One-time setup:
 
-**1.** (Optional but recommended) Install `create-dmg` for a polished install-DMG layout with the app icon + "drag to Applications" arrow:
+**1.** Install `create-dmg`, which lays out the DMG window (`scripts/dmg/`):
 
 ```bash
 brew install create-dmg
 ```
-
-The release script works without it — falls back to a plain DMG + symlink. Drag-to-install still works, just no background image.
 
 **2.** Store your Apple notarization credentials in the macOS Keychain:
 

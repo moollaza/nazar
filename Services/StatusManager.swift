@@ -375,7 +375,7 @@ class StatusManager {
 
         guard let url = provider.apiURL else {
             recordFailure(for: provider)
-            updateSnapshot(for: provider, error: "Invalid URL — must be https:// with a valid host")
+            updateSnapshot(for: provider, error: .invalidURL)
             return
         }
 
@@ -389,10 +389,10 @@ class StatusManager {
                     let snapshot = try AppleSystemStatus.snapshot(from: data, provider: provider, now: now())
                     applySnapshot(snapshot, for: provider)
                 } catch AppleSystemStatus.FeedError.disasterRecovery {
-                    updateSnapshot(for: provider, error: "Apple status is temporarily unavailable")
+                    updateSnapshot(for: provider, error: .temporarilyUnavailable)
                 } catch {
                     logger.error("Apple schema mismatch for \(provider.name): \(String(describing: error))")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 }
             case .slack:
                 do {
@@ -400,7 +400,7 @@ class StatusManager {
                     applySnapshot(snapshot, for: provider)
                 } catch {
                     logger.error("Slack schema mismatch for \(provider.name): \(String(describing: error))")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 }
             case .statuspage:
                 do {
@@ -410,37 +410,37 @@ class StatusManager {
                     }
                 } catch let error as DecodingError {
                     logger.error("Statuspage schema mismatch for \(provider.name): \(String(describing: error))")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 }
             case .betterstack:
                 do {
                     try parseBetterStack(data: data, provider: provider)
                 } catch let error as DecodingError {
                     logger.error("Better Stack schema mismatch for \(provider.name): \(String(describing: error))")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 } catch {
                     logger.error("Better Stack parse failed for \(provider.name): \(error.localizedDescription)")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 }
             case .instatus:
                 do {
                     try parseInstatus(data: data, provider: provider)
                 } catch let error as DecodingError {
                     logger.error("Instatus schema mismatch for \(provider.name): \(String(describing: error))")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 } catch {
                     logger.error("Instatus parse failed for \(provider.name): \(error.localizedDescription)")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 }
             case .datadog:
                 do {
                     try parseDatadog(data: data, provider: provider)
                 } catch let error as DecodingError {
                     logger.error("Datadog schema mismatch for \(provider.name): \(String(describing: error))")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 } catch {
                     logger.error("Datadog parse failed for \(provider.name): \(error.localizedDescription)")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 }
             case .pagerduty:
                 // The primary response is only the impacted services. The other
@@ -455,14 +455,14 @@ class StatusManager {
                     parsePagerDuty(page, provider: provider)
                 } catch let error as DecodingError {
                     logger.error("PagerDuty schema mismatch for \(provider.name): \(String(describing: error))")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 }
             case .rss:
                 do {
                     try parseRSS(data: data, provider: provider)
                 } catch {
                     logger.error("RSS parse failed for \(provider.name): \(error.localizedDescription)")
-                    updateSnapshot(for: provider, error: "Could not parse RSS feed")
+                    updateSnapshot(for: provider, error: .feedNotParsed)
                 }
             }
 
@@ -470,17 +470,17 @@ class StatusManager {
             failureCounts[provider.id] = 0
         } catch where hasMoved(provider) {
             logger.debug("Dropped a failed poll of the old feed for \(provider.name)")
-        } catch let error as FetchError {
+        } catch let error as PollError {
             recordFailure(for: provider)
-            updateSnapshot(for: provider, error: error.message)
+            updateSnapshot(for: provider, error: error)
         } catch let urlError as URLError {
             logger.error("Network error [\(urlError.code.rawValue)] for \(provider.name): \(urlError.localizedDescription)")
             recordFailure(for: provider)
-            updateSnapshot(for: provider, error: networkErrorMessage(for: urlError))
+            updateSnapshot(for: provider, error: .network(urlError.code))
         } catch {
             logger.error("Poll failed for \(provider.name): \(error.localizedDescription)")
             recordFailure(for: provider)
-            updateSnapshot(for: provider, error: "Unable to read status page")
+            updateSnapshot(for: provider, error: .unreadable)
         }
     }
 
@@ -500,34 +500,20 @@ class StatusManager {
         historyStore.history(for: id, now: now())
     }
 
-    private enum FetchError: Error {
-        case nonHTTP
-        case http(Int)
-        case tooLarge(Int)
-
-        var message: String {
-            switch self {
-            case .nonHTTP: return "Non-HTTP response"
-            case .http(let code): return StatusManager.httpErrorMessage(for: code)
-            case .tooLarge(let bytes): return "Response too large (\(bytes / 1_000_000) MB)"
-            }
-        }
-    }
-
     /// GETs one status endpoint and returns its body only for a 2xx response
     /// within `maxResponseBytes`.
     private func fetch(_ url: URL, for provider: Provider) async throws -> Data {
         let (data, response) = try await session.data(from: url)
         guard let http = response as? HTTPURLResponse else {
-            throw FetchError.nonHTTP
+            throw PollError.nonHTTP
         }
         guard (200...299).contains(http.statusCode) else {
             logger.error("Poll HTTP \(http.statusCode) for \(provider.name) at \(url.path)")
-            throw FetchError.http(http.statusCode)
+            throw PollError.http(http.statusCode)
         }
         guard data.count <= maxResponseBytes else {
             logger.error("Poll response too large for \(provider.name): \(data.count) bytes")
-            throw FetchError.tooLarge(data.count)
+            throw PollError.tooLarge(data.count)
         }
         return data
     }
@@ -536,29 +522,6 @@ class StatusManager {
         let base = min(Double(provider.pollIntervalSeconds) * pow(2, Double(min(failures, 5))), 3600)
         // Jitter in ±50% so many providers failing together don't retry in lockstep.
         return base * Double.random(in: 0.5...1.5)
-    }
-
-    nonisolated private static func httpErrorMessage(for code: Int) -> String {
-        switch code {
-        case 401, 403: return "Access denied (\(code))"
-        case 404: return "Status page not found (404) — URL may have changed"
-        case 429: return "Rate limited (429)"
-        case 500...599: return "Status page unavailable (\(code))"
-        case 300...399: return "Unexpected redirect (\(code))"
-        default: return "HTTP \(code)"
-        }
-    }
-
-    private func networkErrorMessage(for error: URLError) -> String {
-        switch error.code {
-        case .notConnectedToInternet: return "No internet connection"
-        case .timedOut: return "Request timed out"
-        case .cannotFindHost, .dnsLookupFailed: return "Cannot find host"
-        case .cannotConnectToHost: return "Cannot connect to host"
-        case .secureConnectionFailed, .serverCertificateUntrusted:
-            return "Secure connection failed"
-        default: return "Network error"
-        }
     }
 
     private func recordFailure(for provider: Provider) {
@@ -571,15 +534,13 @@ class StatusManager {
 
     // MARK: - Statuspage JSON Parsing
 
-    static let followedComponentsMissing = "Followed components not found on status page"
-
     private func parseStatuspage(data: Data, provider: Provider) throws {
         let page = try JSONDecoder().decode(StatuspageSummary.self, from: data)
         let summary: StatuspageSummary
         if let ids = provider.componentIds {
             guard let scoped = page.scoped(to: ids) else {
                 logger.error("No followed components on the status page for \(provider.name)")
-                updateSnapshot(for: provider, error: Self.followedComponentsMissing)
+                updateSnapshot(for: provider, error: .followedComponentsMissing)
                 return
             }
             summary = scoped
@@ -1148,7 +1109,7 @@ class StatusManager {
     /// Marks a provider's snapshot as errored while preserving the last-good
     /// status/components/incidents. This way a transient parse or network
     /// failure mid-incident doesn't wipe user-visible state back to green.
-    private func updateSnapshot(for provider: Provider, error: String) {
+    private func updateSnapshot(for provider: Provider, error: PollError) {
         guard providers.contains(where: { $0.id == provider.id }) else { return }
 
         let snapshot: ProviderSnapshot

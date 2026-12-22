@@ -181,7 +181,7 @@ final class PagerDutyTests: XCTestCase {
 
         await manager.poll(provider: provider)
 
-        XCTAssertTrue(manager.snapshots[0].error?.contains("404") ?? false)
+        XCTAssertTrue(manager.snapshots[0].error?.message.contains("404") ?? false)
     }
 
     /// An Atlassian page answers 404 on the PagerDuty path, and a Statuspage
@@ -195,6 +195,6 @@ final class PagerDutyTests: XCTestCase {
 
         await manager.poll(provider: provider)
 
-        XCTAssertEqual(manager.snapshots[0].error, "Status format not recognized")
+        XCTAssertEqual(manager.snapshots[0].error?.message, "Status format not recognized")
     }
 }

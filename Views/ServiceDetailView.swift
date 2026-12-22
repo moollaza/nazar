@@ -9,6 +9,8 @@ struct ServiceDetailView: View {
     let snapshot: ProviderSnapshot
     var catalogId: String?
     var statusPageURL: URL?
+    /// True when the last check failed in a way that points at the catalog entry.
+    var canReport = false
     let onBack: () -> Void
 
     @State private var searchText = ""
@@ -33,6 +35,11 @@ struct ServiceDetailView: View {
         }
 
         return result
+    }
+
+    /// The kept status is out of date once the panel says the page can't be read.
+    private var status: ComponentStatus {
+        snapshot.unreadableError == nil ? snapshot.overallStatus : .unknown
     }
 
     var body: some View {
@@ -99,9 +106,9 @@ struct ServiceDetailView: View {
 
                     HStack(spacing: 4) {
                         Circle()
-                            .fill(Color(nsColor: snapshot.overallStatus.color))
+                            .fill(Color(nsColor: status.color))
                             .frame(width: 8, height: 8)
-                        Text(snapshot.overallStatus.label)
+                        Text(status.label)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -220,6 +227,25 @@ struct ServiceDetailView: View {
                                 .padding(.vertical, 5)
                             }
                         }
+                    } else if let error = snapshot.unreadableError {
+                        VStack(spacing: 4) {
+                            Text("Can't read this status page")
+                                .font(.system(size: 13, weight: .medium))
+                            Text(error.message)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                            if canReport, catalogId != nil {
+                                Button("Report Broken Page…") {
+                                    NSWorkspace.shared.open(ServiceProblem.url(name: snapshot.name, statusURL: statusPageURL))
+                                }
+                                .controlSize(.small)
+                                .padding(.top, 8)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 32)
                     } else if snapshot.activeIncidents.isEmpty {
                         VStack(spacing: 8) {
                             Text("No component data available")

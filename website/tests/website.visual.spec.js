@@ -110,6 +110,46 @@ test('real catalog loads and renders', async ({ page }, testInfo) => {
   await expect(page.locator('#catalog-list a', { hasText: 'GitHub' }).first()).toBeVisible();
 });
 
+test('a filter picked before catalog.json arrives applies once it does', async ({ page }) => {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route('**/catalog.json', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+
+  const chip = page.locator('#catalog-categories .category-chip').nth(3);
+  const category = await chip.getAttribute('data-category');
+  await chip.click();
+  await expect(page.locator('#catalog-list[data-prerendered] a').first()).toBeVisible();
+  await expect(page.locator('#catalog-empty')).toBeHidden();
+
+  release();
+  await expect(page.locator('#catalog-list[data-prerendered]')).toHaveCount(0);
+  await expect(page.locator('#catalog-categories [aria-pressed="true"]')).toHaveAttribute('data-category', category);
+  const shown = await page.locator('#catalog-list a > span:last-child').allTextContents();
+  expect(new Set(shown)).toEqual(new Set([category]));
+});
+
+test('a failed catalog load keeps the prerendered services and can be retried', async ({ page }) => {
+  await page.route('**/catalog.json', (route) => route.abort());
+  await page.goto('/');
+
+  await expect(page.locator('#catalog-error')).toBeVisible();
+  await expect(page.locator('#catalog-list a').first()).toBeVisible();
+  await expect(page.locator('#catalog-footer a[href="/services/"]')).toBeVisible();
+  await expect(page.locator('#catalog-search')).toBeHidden();
+  await expect(page.locator('#catalog-pager')).toBeHidden();
+
+  await page.unroute('**/catalog.json');
+  await page.locator('#catalog-retry').click();
+  await expect(page.locator('#catalog-list[data-prerendered]')).toHaveCount(0);
+  await expect(page.locator('#catalog-error')).toBeHidden();
+  await expect(page.locator('#catalog-search')).toBeVisible();
+  await expect(page.locator('#catalog-pager')).toBeVisible();
+});
+
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 

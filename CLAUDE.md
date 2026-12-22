@@ -59,7 +59,7 @@ The Settings window suggests services from installed apps. An app matches an ent
 
 To add services: use the `statuspage-discovery` skill or `scripts/discover-services.py`.
 After any catalog edit, run `python3 scripts/check-service-count.py` and `python3 scripts/check-catalog-names.py`. Names must be the product name, not the status page title: no "Status Page", " - " suffixes, or "Inc." (CI runs both). The website, README, and OG image state the size as "N+" figures, and CI fails if a figure is above the real count, more than 200 below it, or if the `#catalog-cat-count` fallback doesn't match. To bring them in line, run `python3 scripts/check-service-count.py --fix` then `npm run build:og`, and commit the regenerated `website/og-image.*`.
-`/services/` lists every entry; to link a new entry's name to its homepage, add a checked URL to `website/scripts/service-homepages.json` (the site the entry's status page links to from its logo, or the company domain the status page runs on). Entries without one show as plain names.
+`/services/` lists every entry; to link a new entry's name to its homepage, add a checked URL to `website/scripts/service-homepages.json` (the site the entry's status page links to from its logo, or the company domain the status page runs on). Entries without one show as plain names. When you remove or rename a catalog id, change it there too, or the site build fails.
 To verify catalog: `python3 scripts/audit-catalog.py` (also runs weekly via `.github/workflows/catalog-audit.yml`, which opens a `catalog-audit` issue when entries break)
 
 ## Workflow

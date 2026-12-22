@@ -61,6 +61,10 @@ jobs:
       - name: Verify website catalog is current
         run: cmp Resources/catalog.json website/catalog.json
 
+      # Fails when service-homepages.json lists an id the catalog no longer has.
+      - name: Verify the site builds
+        run: npm run build:site
+
       - name: Verify OG image is current
         run: |
           npm run build:og

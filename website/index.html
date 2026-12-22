@@ -766,6 +766,10 @@
         }
 
         function render() {
+          // The prerendered page stays up until catalog.json arrives; filters
+          // picked before then apply on the first render.
+          if (!catalog.length) return;
+
           const results = filter();
           const perPage = pageSize();
           const pageCount = Math.max(1, Math.ceil(results.length / perPage));
@@ -834,7 +838,7 @@
             btn.type = 'button';
             btn.dataset.category = cat;
             btn.className = CHIP_CLASS;
-            btn.setAttribute('aria-pressed', 'false');
+            btn.setAttribute('aria-pressed', String(cat === activeCategory));
 
             btn.append(document.createTextNode(cat + ' '));
             const badge = document.createElement('span');
@@ -955,21 +959,19 @@
           }
         })();
 
-        const chrome = [
-          document.getElementById('catalog-toolbar'),
-          document.getElementById('catalog-categories'),
-          document.getElementById('catalog-footer'),
-        ];
+        const controls = document.querySelectorAll('#services [data-needs-js]');
         const errorEl = document.getElementById('catalog-error');
 
-        function setChromeHidden(hidden) {
-          chrome.forEach((el) => el && el.classList.toggle('hidden', hidden));
+        // Without catalog.json the filters can't work, so a failed load leaves
+        // the same page as JavaScript off, plus the error and a retry button.
+        function setFailed(failed) {
+          errorEl.classList.toggle('hidden', !failed);
+          controls.forEach((el) => { el.hidden = failed; });
         }
 
         function loadCatalog() {
-          errorEl.classList.add('hidden');
+          setFailed(false);
           if (!els.list.children.length) els.loading.classList.remove('hidden');
-          setChromeHidden(false);
           fetch('catalog.json')
             .then((r) => {
               if (!r.ok) throw new Error(r.status);
@@ -983,10 +985,7 @@
             })
             .catch(() => {
               els.loading.classList.add('hidden');
-              els.list.classList.add('hidden');
-              els.empty.classList.add('hidden');
-              setChromeHidden(true);
-              errorEl.classList.remove('hidden');
+              setFailed(true);
             });
         }
 

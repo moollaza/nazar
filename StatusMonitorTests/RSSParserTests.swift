@@ -243,6 +243,23 @@ final class RSSParserTests: XCTestCase {
         XCTAssertEqual(status, .unknown)
     }
 
+    func testHeuristicNegatedServiceImpactIsNotAnOutage() {
+        let status = StatusManager.rssStatusHeuristic(
+            title: "[DUB] Storage Cluster Maintenance",
+            description: "Status: Scheduled\nThere will be no service impact, except a slight increase in the I/O operations."
+        )
+        XCTAssertEqual(status, .unknown,
+                       "'no service impact' must not match the 'service impact' outage phrase")
+    }
+
+    func testHeuristicNegatedImpactKeepsRealIncidents() {
+        let status = StatusManager.rssStatusHeuristic(
+            title: "[CRK] Intermittent Packet Loss",
+            description: "Status: Investigating\nWe are currently experiencing intermittent packet loss. No impact on stored data."
+        )
+        XCTAssertEqual(status, .degradedPerformance)
+    }
+
     func testHeuristicCaseInsensitive() {
         let status = StatusManager.rssStatusHeuristic(title: "MAJOR OUTAGE", description: "")
         XCTAssertEqual(status, .majorOutage)

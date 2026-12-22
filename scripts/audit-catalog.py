@@ -81,10 +81,16 @@ APPLE_FEEDS = {
 }
 
 
+# Keep in step with SlackStatus.currentURL.
+SLACK_CURRENT = "https://slack-status.com/api/v2.0.0/current"
+
+
 def endpoint(entry):
     base = entry["base_url"].rstrip("/")
     if entry["type"] == "apple":
         return APPLE_FEEDS.get(base, base)
+    if entry["type"] == "slack":
+        return SLACK_CURRENT
     return {
         "statuspage": base + "/api/v2/summary.json",
         "betterstack": base + "/index.json",
@@ -174,6 +180,11 @@ def check(entry, ctx, timeout=20):
             if not isinstance(j.get("impacted_services"), list) or "status_page_id" not in j:
                 return False, "Missing impacted_services in PagerDuty JSON", KIND_MALFORMED
             return True, f"impacted={len(j['impacted_services'])}", None
+
+        if entry["type"] == "slack":
+            if not isinstance(j.get("status"), str) or not isinstance(j.get("active_incidents"), list):
+                return False, "Missing status or active_incidents in Slack JSON", KIND_MALFORMED
+            return True, f"status={j['status']} active={len(j['active_incidents'])}", None
 
         if entry["type"] == "betterstack":
             if "data" not in j or "attributes" not in j.get("data", {}):

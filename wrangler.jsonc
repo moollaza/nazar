@@ -1,5 +1,5 @@
 {
-  "name": "nazar",
+  "name": "nazar-site",
   "compatibility_date": "2026-12-17",
   "build": {
     "command": "npm run build:site"

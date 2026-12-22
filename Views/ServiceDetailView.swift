@@ -321,9 +321,7 @@ struct IncidentRow: View {
                                             .font(.caption2)
                                             .fontWeight(.medium)
                                         if let date = update.createdAt {
-                                            Text(date, style: .relative)
-                                                .font(.caption2)
-                                                .foregroundStyle(.secondary)
+                                            IncidentTimestampText(date: date)
                                         }
                                     }
                                     Text(update.body)
@@ -333,11 +331,18 @@ struct IncidentRow: View {
                                 }
                             }
                         }
-                    } else if let update = incident.latestUpdate {
-                        Text(update)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        VStack(alignment: .leading, spacing: 2) {
+                            if let date = incident.updatedAt {
+                                IncidentTimestampText(date: date)
+                            }
+                            if let update = incident.latestUpdate {
+                                Text(update)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
                     }
                 }
                 .padding(.leading, 28) // align under title text (past the icon)
@@ -347,4 +352,40 @@ struct IncidentRow: View {
             }
         }
     }
+}
+
+private struct IncidentTimestampText: View {
+    let date: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            Text(incidentTimestamp(date, now: context.date))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Clock time plus elapsed time, so a long-running incident shows when each
+/// update was posted: "9:20 AM (10 min ago)" today, "Dec 17 at 9:20 AM (2d ago)"
+/// earlier this year, and with the year before that. A planned start is still
+/// ahead, so it has no elapsed time.
+func incidentTimestamp(_ date: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
+    let template: String
+    if calendar.isDate(date, inSameDayAs: now) {
+        template = "jmm"
+    } else if calendar.isDate(date, equalTo: now, toGranularity: .year) {
+        template = "MMMdjmm"
+    } else {
+        template = "yMMMdjmm"
+    }
+    let formatter = DateFormatter()
+    formatter.calendar = calendar
+    formatter.timeZone = calendar.timeZone
+    formatter.locale = locale
+    formatter.setLocalizedDateFormatFromTemplate(template)
+    let clock = formatter.string(from: date)
+    // Under a minute ahead is clock skew, not a plan.
+    guard date.timeIntervalSince(now) < 60 else { return clock }
+    return "\(clock) (\(coarseTimeAgo(date, now: now)))"
 }

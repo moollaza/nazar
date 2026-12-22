@@ -175,6 +175,26 @@ final class DatadogTests: XCTestCase {
         XCTAssertEqual(ordered.map(\.id), ["a", "b"])
     }
 
+    @MainActor
+    func testPlannedMaintenanceIsDatedByItsPostNotItsStart() async {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        let manager = StatusManager(session: URLSession(configuration: config), notifier: StatusManagerPollTests.NotificationSpy())
+        let provider = Provider(name: "Jasper", baseURL: "https://status.jasper.ai", type: .datadog)
+        manager.providers = [provider]
+        manager.snapshots = []
+        let json = """
+        {"name": "Jasper Status", "components": [{"id": "c1", "name": "Application", "position": 0, "status": "operational", "type": "Component"}],
+         "maintenances": [{"id": "m1", "title": "Database upgrade", "description": "Planned upgrade.", "currentStatus": "scheduled",
+           "resolved": false, "scheduledStartDate": "2099-01-10T14:00:00Z", "publishedDate": "2026-12-01T14:00:00Z",
+           "lastModifiedAt": "2026-12-02T14:00:00Z", "timeline": []}]}
+        """
+        StubURLProtocol.register(url: URL(string: "https://status.jasper.ai/config.json")!, response: (Data(json.utf8), 200))
+        defer { StubURLProtocol.clearStubs() }
+        await manager.poll(provider: provider)
+        XCTAssertEqual(manager.snapshots.first?.activeIncidents.first?.updatedAt, StatusDate.parse("2026-12-02T14:00:00Z"))
+    }
+
     // MARK: - Provider wiring
 
     func testDatadogProviderUsesConfigEndpoint() {

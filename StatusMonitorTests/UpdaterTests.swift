@@ -22,9 +22,17 @@ final class UpdaterTests: XCTestCase {
 
     // MARK: - Gentle reminders (KTD5)
 
-    func testLetsSparkleShowItsOwnWindowOnlyWhenItAlreadyHasFocus() {
-        XCTAssertTrue(Updater.shouldHandleShowingScheduledUpdate(immediateFocus: true))
-        XCTAssertFalse(Updater.shouldHandleShowingScheduledUpdate(immediateFocus: false))
+    func testLetsSparkleShowItsOwnWindowWhenItAlreadyHasFocus() {
+        XCTAssertTrue(Updater(notifier: NotifierSpy(canShow: true)).shouldHandleShowingScheduledUpdate(immediateFocus: true))
+        XCTAssertTrue(Updater(notifier: NotifierSpy(canShow: false)).shouldHandleShowingScheduledUpdate(immediateFocus: true))
+    }
+
+    func testRemindsThroughANotificationWhenOneWillAppear() {
+        XCTAssertFalse(Updater(notifier: NotifierSpy(canShow: true)).shouldHandleShowingScheduledUpdate(immediateFocus: false))
+    }
+
+    func testLetsSparkleShowItsWindowWhenNotificationsWouldNotAppear() {
+        XCTAssertTrue(Updater(notifier: NotifierSpy(canShow: false)).shouldHandleShowingScheduledUpdate(immediateFocus: false))
     }
 
     // MARK: - Menu title
@@ -59,4 +67,12 @@ final class UpdaterTests: XCTestCase {
 
         XCTAssertEqual(updateItem.isEnabled, delegate.updater.canCheckForUpdates)
     }
+}
+
+@MainActor
+private final class NotifierSpy: UpdateNotifying {
+    let canShowUpdateNotification: Bool
+    init(canShow: Bool) { canShowUpdateNotification = canShow }
+    func notifyUpdateAvailable(version: String) {}
+    func withdrawUpdateNotification(version: String) {}
 }

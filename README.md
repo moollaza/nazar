@@ -2,7 +2,7 @@
 
 Nazar watches the services you depend on, right from your macOS menu bar.
 
-[**usenazar.com**](https://usenazar.com/) · [Download](https://github.com/moollaza/nazar/releases) · [Request a service](https://github.com/moollaza/nazar/issues/new?template=service_request.yml)
+[**usenazar.com**](https://usenazar.com/) · [Download](https://usenazar.com/download) · [Request a service](https://github.com/moollaza/nazar/issues/new?template=service_request.yml)
 
 <img src="docs/assets/screenshot.png" alt="The Nazar menu bar panel listing watched services and their status" width="420">
 
@@ -19,12 +19,12 @@ Nazar watches the services you depend on, right from your macOS menu bar.
 
 ## Install
 
-Download the latest `.dmg` from [GitHub Releases](https://github.com/moollaza/nazar/releases).
+[Download the latest `Nazar.dmg`](https://usenazar.com/download), open it, and drag Nazar to Applications. Earlier versions are on [GitHub Releases](https://github.com/moollaza/nazar/releases).
 
 Requires macOS 14 (Sonoma) or later.
 
 > [!NOTE]
-> Nazar keeps itself up to date, but 1.3.0 and earlier shipped without the updater. If you're on one of those, download the latest `.dmg` once and replace the app. Updates are automatic after that.
+> Nazar keeps itself up to date, but 1.3.0 and earlier shipped without the updater. If you're on one of those, [download the latest `.dmg`](https://usenazar.com/download) once and replace the app. Updates are automatic after that.
 
 ## Development Setup
 
@@ -83,23 +83,16 @@ rm -P /tmp/sparkle.key
 
 Put the printed public key in `Config/Sparkle.xcconfig` as `SPARKLE_PUBLIC_EDKEY`, and keep an offline backup of the exported private key. Losing it isn't fatal — a Developer ID-signed app can ship a new public key in an update signed with the same certificate — but recovery depends on that certificate surviving, so back it up anyway.
 
-Build a signed, notarized, stapled DMG:
+Merging the release-please PR creates the tag and a **draft** GitHub release. From the tag, build and publish it:
 
 ```bash
+git fetch --tags && git checkout vX.Y.Z
 scripts/release.sh
 ```
 
-Output: `build/release/Nazar-<version>.dmg` and `build/release/appcast.xml`.
+The script builds a signed, notarized, stapled `build/release/Nazar.dmg` and a signed `build/release/appcast.xml`, uploads both to the draft, and publishes it. It then downloads both from usenazar.com and fails unless they match the files it built. The release is never public without its DMG and appcast. The script refuses a release that is already published.
 
-Upload **both** to the release. The DMG without the appcast is invisible to the updater; the appcast without the DMG points at a 404:
-
-```bash
-gh release upload vX.Y.Z \
-    build/release/Nazar-X.Y.Z.dmg \
-    build/release/appcast.xml --repo moollaza/nazar
-```
-
-Installed copies fetch `https://usenazar.com/appcast.xml`, which redirects to the newest release's `appcast.xml` asset (`website/_redirects`).
+`https://usenazar.com/download` and `https://usenazar.com/appcast.xml` redirect to the newest release's `Nazar.dmg` and `appcast.xml` assets (`website/_redirects`). Installed copies poll the appcast; the website's Download buttons use `/download`.
 
 For a local smoke test without hitting Apple's notary service:
 

@@ -176,6 +176,26 @@ final class UpdateNotificationTests: XCTestCase {
         XCTAssertNotEqual(a.identifier, b.identifier)
     }
 
+    // MARK: - Whether an update notification reaches the screen
+
+    func testAuthorizedBannersAndAlertsAppear() {
+        XCTAssertTrue(NotificationService.notificationsAppearOnScreen(authorizationStatus: .authorized, alertStyle: .banner))
+        XCTAssertTrue(NotificationService.notificationsAppearOnScreen(authorizationStatus: .authorized, alertStyle: .alert))
+    }
+
+    func testAlertStyleNoneDoesNotAppear() {
+        XCTAssertFalse(NotificationService.notificationsAppearOnScreen(authorizationStatus: .authorized, alertStyle: .none))
+    }
+
+    func testDeniedUndecidedAndProvisionalDoNotAppear() {
+        for status: UNAuthorizationStatus in [.denied, .notDetermined, .provisional] {
+            XCTAssertFalse(
+                NotificationService.notificationsAppearOnScreen(authorizationStatus: status, alertStyle: .banner),
+                "status \(status.rawValue)"
+            )
+        }
+    }
+
     // MARK: - Tap routing
 
     func testUpdateCategoryRoutesToTheUpdater() {

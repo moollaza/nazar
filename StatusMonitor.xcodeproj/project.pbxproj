@@ -26,6 +26,7 @@
 		8673B2812F884C760063B14E /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B2712F884C760063B14E /* Models.swift */; };
 		8673B2822F884C760063B14E /* StatusManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B2752F884C760063B14E /* StatusManager.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* RecoveryTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5E /* RecoveryTracker.swift */; };
+		C47A10000000000000000002 /* CatalogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A10000000000000000001 /* CatalogStore.swift */; };
 		C0FFEE0000000000000HIST06 /* HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST08 /* HistoryStore.swift */; };
 		C0FFEE0000000000000HIST07 /* HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST08 /* HistoryStore.swift */; };
 		C0FFEE0000000000000HIST09 /* HistoryStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST11 /* HistoryStripView.swift */; };
@@ -34,6 +35,7 @@
 		C0FFEE0000000000000HIST02 /* ServiceHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST03 /* ServiceHistory.swift */; };
 		C0FFEE0000000000000HIST04 /* ServiceHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST05 /* ServiceHistoryTests.swift */; };
 		A1B2C3D4E5F60718293A4B5D /* RecoveryTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5E /* RecoveryTracker.swift */; };
+		C47A10000000000000000003 /* CatalogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A10000000000000000001 /* CatalogStore.swift */; };
 		957E228354DC8AD60E450400 /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E5A2340904F9E21F99F7E08 /* Updater.swift */; };
 		A1C474777F21B11EA94CA72C /* UpdaterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D06D8B42A6C227E732A87E10 /* UpdaterTests.swift */; };
 		AA00000100000001000CATJN /* catalog.json in Resources */ = {isa = PBXBuildFile; fileRef = AA00000100000002000CATJN /* catalog.json */; };
@@ -56,6 +58,7 @@
 		BB00000100000013000PRSTF /* StatusManagerPersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000014000PRSTF /* StatusManagerPersistenceTests.swift */; };
 		BB00000100000015000BOFTF /* StatusManagerBackoffTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000016000BOFTF /* StatusManagerBackoffTests.swift */; };
 		BB00000100000017000CLDTF /* CloudProviderRSSTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000018000CLDTF /* CloudProviderRSSTests.swift */; };
+		C47A10000000000000000005 /* CatalogStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A10000000000000000004 /* CatalogStoreTests.swift */; };
 		CC00000100000001000UIBFL /* StatusMonitorUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC00000100000002000UIFRF /* StatusMonitorUITests.swift */; };
 		D74FCD1DBC01302538781D72 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 48F86A1AABE4665EBE3BF3F3 /* Cocoa.framework */; };
 		D78EF74CCFCEFA2C7AC5905A /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 086230CFC9E6F4073632C795 /* Sparkle */; };
@@ -99,6 +102,7 @@
 		8673B2732F884C760063B14E /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		8673B2742F884C760063B14E /* RSSParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RSSParser.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5E /* RecoveryTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryTracker.swift; sourceTree = "<group>"; };
+		C47A10000000000000000001 /* CatalogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogStore.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000HIST08 /* HistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStore.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000HIST11 /* HistoryStripView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStripView.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000HIST03 /* ServiceHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceHistory.swift; sourceTree = "<group>"; };
@@ -130,6 +134,7 @@
 		BB00000100000014000PRSTF /* StatusManagerPersistenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusManagerPersistenceTests.swift; sourceTree = "<group>"; };
 		BB00000100000016000BOFTF /* StatusManagerBackoffTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusManagerBackoffTests.swift; sourceTree = "<group>"; };
 		BB00000100000018000CLDTF /* CloudProviderRSSTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudProviderRSSTests.swift; sourceTree = "<group>"; };
+		C47A10000000000000000004 /* CatalogStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogStoreTests.swift; sourceTree = "<group>"; };
 		CC00000100000002000UIFRF /* StatusMonitorUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMonitorUITests.swift; sourceTree = "<group>"; };
 		CC00000100000003000UIXCT /* StatusMonitorUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StatusMonitorUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D06D8B42A6C227E732A87E10 /* UpdaterTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = UpdaterTests.swift; path = UpdaterTests.swift; sourceTree = "<group>"; };
@@ -243,6 +248,7 @@
 				8673B2742F884C760063B14E /* RSSParser.swift */,
 				8673B2752F884C760063B14E /* StatusManager.swift */,
 				A1B2C3D4E5F60718293A4B5E /* RecoveryTracker.swift */,
+				C47A10000000000000000001 /* CatalogStore.swift */,
 				C0FFEE0000000000000HIST08 /* HistoryStore.swift */,
 				8E5A2340904F9E21F99F7E08 /* Updater.swift */,
 			);
@@ -293,6 +299,7 @@
 				BB00000100000014000PRSTF /* StatusManagerPersistenceTests.swift */,
 				BB00000100000016000BOFTF /* StatusManagerBackoffTests.swift */,
 				BB00000100000018000CLDTF /* CloudProviderRSSTests.swift */,
+				C47A10000000000000000004 /* CatalogStoreTests.swift */,
 				D06D8B42A6C227E732A87E10 /* UpdaterTests.swift */,
 				DC7DEBB5DFA9A34AE957180E /* UpdaterConfigurationTests.swift */,
 			);
@@ -489,6 +496,7 @@
 				40A053B9F2E1F285BC6F6870 /* Models.swift in Sources */,
 				E0265BD6DCEEEDCCE32C2F7C /* StatusManager.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* RecoveryTracker.swift in Sources */,
+				C47A10000000000000000002 /* CatalogStore.swift in Sources */,
 				C0FFEE0000000000000HIST01 /* ServiceHistory.swift in Sources */,
 				C0FFEE0000000000000HIST06 /* HistoryStore.swift in Sources */,
 				C0FFEE0000000000000HIST09 /* HistoryStripView.swift in Sources */,
@@ -513,6 +521,7 @@
 				8673B2812F884C760063B14E /* Models.swift in Sources */,
 				8673B2822F884C760063B14E /* StatusManager.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5D /* RecoveryTracker.swift in Sources */,
+				C47A10000000000000000003 /* CatalogStore.swift in Sources */,
 				C0FFEE0000000000000HIST02 /* ServiceHistory.swift in Sources */,
 				C0FFEE0000000000000HIST07 /* HistoryStore.swift in Sources */,
 				C0FFEE0000000000000HIST10 /* HistoryStripView.swift in Sources */,
@@ -546,6 +555,7 @@
 				BB00000100000013000PRSTF /* StatusManagerPersistenceTests.swift in Sources */,
 				BB00000100000015000BOFTF /* StatusManagerBackoffTests.swift in Sources */,
 				BB00000100000017000CLDTF /* CloudProviderRSSTests.swift in Sources */,
+				C47A10000000000000000005 /* CatalogStoreTests.swift in Sources */,
 				A1C474777F21B11EA94CA72C /* UpdaterTests.swift in Sources */,
 				723BF5F55FE91249EB43AB4F /* UpdaterConfigurationTests.swift in Sources */,
 			);

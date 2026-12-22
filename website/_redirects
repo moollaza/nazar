@@ -12,3 +12,7 @@
 /index.html    /         308
 /privacy.html  /privacy  308
 /privacy/      /privacy  308
+
+# The app fetches the catalog from a versioned path (Services/CatalogStore.swift).
+# v1 serves catalog.json; a breaking format change gets a new path.
+/catalog/v1.json  /catalog.json  200

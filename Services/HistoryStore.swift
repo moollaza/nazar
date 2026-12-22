@@ -14,9 +14,9 @@ final class HistoryStore {
 
     private(set) var intervals: [UUID: [IncidentInterval]] = [:]
     private var attemptedAt: [UUID: Date] = [:]
-    /// The provider type each entry was built for, so a type change
+    /// The provider each entry was built for, so a move to another feed
     /// drops history that no longer applies.
-    private var builtFor: [UUID: ProviderType] = [:]
+    private var builtFor: [UUID: Provider] = [:]
 
     func history(for id: UUID, now: Date) -> ServiceHistory? {
         intervals[id].map { ServiceHistory(intervals: $0, now: now) }
@@ -37,7 +37,7 @@ final class HistoryStore {
     /// since the last attempt. The fetch runs on its own so a status poll
     /// never waits for it. A failed fetch keeps the last good intervals.
     /// `isCurrent` re-checks after the fetch that the provider still exists
-    /// with the same type, so a late result can't land on a stale entry.
+    /// on the same feed, so a late result can't land on a stale entry.
     @discardableResult
     func refreshIfNeeded(
         provider: Provider,
@@ -56,12 +56,12 @@ final class HistoryStore {
         }
     }
 
-    /// Drops a provider's history when its type changed since it was built.
+    /// Drops a provider's history when its feed changed since it was built.
     func sync(_ provider: Provider) {
-        if let previous = builtFor[provider.id], previous != provider.type {
+        if let previous = builtFor[provider.id], !previous.pollsSameFeed(as: provider) {
             remove(provider.id)
         }
-        builtFor[provider.id] = provider.type
+        builtFor[provider.id] = provider
     }
 
     /// With `componentIds`, keeps only incidents tagged with a followed

@@ -25,7 +25,7 @@ final class StatusManagerPersistenceTests: XCTestCase {
     }
 
     private func makeManager() -> StatusManager {
-        StatusManager(session: .shared, notifier: Self.noopNotifier, defaults: suite)
+        StatusManager(session: .shared, catalogStore: CatalogStore(bundled: .bundled, cacheURL: nil), notifier: Self.noopNotifier, defaults: suite)
     }
 
     // MARK: - Round-trip
@@ -126,7 +126,7 @@ final class StatusManagerPersistenceTests: XCTestCase {
     }
 
     func testLoadReadsFeedAndScopeFromCatalog() throws {
-        let entry = try XCTUnwrap(Catalog.shared.entries.first { $0.componentIds != nil },
+        let entry = try XCTUnwrap(Catalog.bundled.entries.first { $0.componentIds != nil },
                                   "needs one catalog entry with component_ids")
         // Saved before the catalog moved this entry to its current page.
         let stale = Provider(name: entry.name, baseURL: "https://status.old-host.example", type: .rss, catalogEntryId: entry.id)

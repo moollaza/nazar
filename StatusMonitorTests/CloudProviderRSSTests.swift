@@ -146,7 +146,7 @@ final class CloudProviderRSSTests: XCTestCase {
     // MARK: - Catalog entries wired correctly
 
     func testCatalogHasAWSEntry() {
-        let aws = Catalog.shared.entries.first(where: { $0.id == "aws" })
+        let aws = Catalog.bundled.entries.first(where: { $0.id == "aws" })
         XCTAssertNotNil(aws)
         XCTAssertEqual(aws?.type, .rss)
         XCTAssertTrue(aws?.baseURL.contains("status.aws.amazon.com") ?? false)
@@ -154,7 +154,7 @@ final class CloudProviderRSSTests: XCTestCase {
     }
 
     func testCatalogHasAzureEntry() {
-        let azure = Catalog.shared.entries.first(where: { $0.id == "azure" })
+        let azure = Catalog.bundled.entries.first(where: { $0.id == "azure" })
         XCTAssertNotNil(azure)
         XCTAssertEqual(azure?.type, .rss)
         XCTAssertTrue(azure?.baseURL.contains("azure.status.microsoft") ?? false)
@@ -162,7 +162,7 @@ final class CloudProviderRSSTests: XCTestCase {
     }
 
     func testCatalogHasGCPEntry() {
-        let gcp = Catalog.shared.entries.first(where: { $0.id == "gcp" })
+        let gcp = Catalog.bundled.entries.first(where: { $0.id == "gcp" })
         XCTAssertNotNil(gcp)
         XCTAssertEqual(gcp?.type, .rss)
         XCTAssertTrue(gcp?.baseURL.contains("status.cloud.google.com") ?? false)

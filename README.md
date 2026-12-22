@@ -112,7 +112,7 @@ release-please creates the tag and GitHub release with the `RELEASE_PLEASE_TOKEN
 - App Sandbox with `com.apple.security.network.client`
 - `LSUIElement` menu bar accessory (no Dock icon)
 - Static website in `website/`, deployed as a Cloudflare Worker with static assets by Workers Builds (`wrangler.jsonc`)
-- `website/catalog.json` is committed and served as is; `npm run build:site` copies `website/` to `dist/` and adds the compiled CSS, the prerendered catalog page and `/services/`; website visual CI verifies it matches `Resources/catalog.json`
+- `website/catalog.json` is committed and served as is; `npm run build:site` copies `website/` to `dist/` and adds the compiled CSS, the prerendered catalog page and `/services/`; website visual CI verifies it matches `Resources/catalog.json`. The app also fetches it as https://usenazar.com/catalog/v1.json (a rewrite in `website/_redirects`) and falls back to the bundled copy
 
 ## Contributing
 

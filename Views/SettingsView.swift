@@ -316,6 +316,7 @@ struct AddCustomServiceView: View {
 
 struct CatalogSettingsView: View {
     @Environment(StatusManager.self) var manager
+    @Environment(CatalogStore.self) var catalogStore
     @State private var searchText = ""
     @State private var selectedCategory: String? = nil
     @State private var visibleCount = 100
@@ -325,7 +326,7 @@ struct CatalogSettingsView: View {
     private static let pageSize = 100
     private static let suggestedTag = "__suggested__"
 
-    private var catalog: Catalog { Catalog.shared }
+    private var catalog: Catalog { catalogStore.catalog }
 
     private var monitoredIds: Set<String> {
         Set(manager.providers.compactMap(\.catalogEntryId))

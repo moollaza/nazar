@@ -18,6 +18,7 @@ struct DashboardView: View {
     @AppStorage(HistorySettings.stripKey) private var showHistoryStrip = HistorySettings.stripDefault
     @AppStorage(HistorySettings.incidentFreeKey) private var showIncidentFree = HistorySettings.incidentFreeDefault
     @Environment(StatusManager.self) var manager
+    @Environment(CatalogStore.self) var catalogStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var onOpenSettings: ((SettingsTab) -> Void)?
     @State private var selectedProviderId: UUID?
@@ -54,7 +55,7 @@ struct DashboardView: View {
         guard !query.isEmpty else { return [] }
         let monitored = Set(manager.providers.compactMap(\.catalogEntryId))
         return Array(
-            Catalog.shared.search(query)
+            catalogStore.catalog.search(query)
                 .lazy
                 .filter { entry in
                     let candidate = Provider(from: entry)
@@ -229,7 +230,7 @@ struct DashboardView: View {
         Menu {
             Button("Refresh Now") {
                 logger.info("Manual refresh triggered")
-                manager.pollAll()
+                manager.refreshNow()
             }
             .keyboardShortcut("r")
             .disabled(manager.isRefreshing)
@@ -517,6 +518,7 @@ enum ServiceRequest {
 /// (pre-checked) plus a few popular ones, added in one step.
 struct OnboardingPicker: View {
     @Environment(StatusManager.self) var manager
+    @Environment(CatalogStore.self) var catalogStore
     var onBrowse: () -> Void
     var onSuggest: () -> Void
     @State private var appMatches: [CatalogEntry] = []
@@ -527,14 +529,14 @@ struct OnboardingPicker: View {
 
     private var popular: [CatalogEntry] {
         let matched = Set(appMatches.map(\.id))
-        let byId = Dictionary(Catalog.shared.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let byId = Dictionary(catalogStore.catalog.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let entries = Self.popularIds.filter { !matched.contains($0) }.compactMap { byId[$0] }
         return Array(entries.prefix(appMatches.isEmpty ? 6 : 2))
     }
 
     /// Catalog size rounded down to the hundred, e.g. "1,800+".
     private var catalogSize: String {
-        "\((Catalog.shared.entries.count / 100 * 100).formatted())+"
+        "\((catalogStore.catalog.entries.count / 100 * 100).formatted())+"
     }
 
     var body: some View {
@@ -583,7 +585,7 @@ struct OnboardingPicker: View {
         }
         .task {
             guard !scanned else { return }
-            appMatches = Catalog.shared.suggestFromInstalledApps()
+            appMatches = catalogStore.catalog.suggestFromInstalledApps()
             selected = Set(appMatches.map(\.id))
             scanned = true
         }

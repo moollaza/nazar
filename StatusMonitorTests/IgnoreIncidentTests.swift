@@ -1,4 +1,6 @@
 import XCTest
+import SwiftUI
+import AppKit
 @testable import StatusMonitor
 
 /// Ignoring one incident inside a service: it stops counting toward the
@@ -734,6 +736,267 @@ final class IgnoreIncidentTests: XCTestCase {
 private extension ProviderSnapshot {
     /// Ignores incidents as they are now.
     func ignoring(_ ids: Set<String>) -> ProviderSnapshot {
+        applying(activeIncidents.filter { ids.contains($0.id) }.map { IncidentIgnore($0, in: self) })
+    }
+}
+
+/// Throwaway: states the design review asked for.
+@MainActor
+final class GateShotsTests: XCTestCase {
+    private final class HiDPIWindow: NSWindow {
+        override var backingScaleFactor: CGFloat { 2 }
+    }
+
+    private func setScale(_ layer: CALayer?) {
+        guard let layer else { return }
+        let old = layer.contents
+        layer.contentsScale = 2
+        layer.setNeedsDisplay()
+        layer.displayIfNeeded()
+        if layer.contents == nil { layer.contents = old }
+        layer.sublayers?.forEach(setScale)
+    }
+
+    private func render<V: View>(_ view: V, _ name: String, to dir: URL) throws {
+        UserDefaults.standard.set("WhenScrolling", forKey: "AppleShowScrollBars")
+        for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
+            let size = NSSize(width: 420, height: 520)
+            let window = HiDPIWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless,
+                                     backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: appearance)
+            window.backgroundColor = .windowBackgroundColor
+            let host = NSHostingView(rootView: view)
+            host.frame = NSRect(origin: .zero, size: size)
+            window.contentView = host
+            window.orderFrontRegardless()
+            RunLoop.main.run(until: Date().addingTimeInterval(1))
+            host.layoutSubtreeIfNeeded()
+            setScale(host.layer)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let rep = try XCTUnwrap(NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 840, pixelsHigh: 1040, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            rep.size = size
+            host.cacheDisplay(in: host.bounds, to: rep)
+            let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+            try png.write(to: dir.appendingPathComponent("\(name)-\(mode).png"))
+            window.close()
+        }
+    }
+
+
+    private let now = Date()
+    private func inc(_ id: String, _ name: String, _ impact: ComponentStatus, _ status: String, _ body: String, minutes: Double, comps: [String] = []) -> IncidentSnapshot {
+        IncidentSnapshot(id: id, name: name, impact: impact, status: status, latestUpdate: body, updatedAt: now.addingTimeInterval(-minutes * 60), componentIds: comps)
+    }
+    private func detail(_ s: ProviderSnapshot, _ slug: String) -> some View {
+        ServiceDetailView(snapshot: s, catalogId: slug, statusPageURL: URL(string: "https://status.example.com"),
+                          onIgnoreIncident: { _ in }, onStopIgnoringIncident: { _ in }, onBack: {})
+            .frame(width: 420, height: 520).background(Color(nsColor: .windowBackgroundColor))
+    }
+    private func snap(_ name: String, _ status: ComponentStatus, _ comps: [ComponentSnapshot], _ active: [IncidentSnapshot], error: PollError? = nil) -> ProviderSnapshot {
+        ProviderSnapshot(id: UUID(), name: name, overallStatus: status, components: comps, activeIncidents: active, lastUpdated: now.addingTimeInterval(-120), error: error)
+    }
+
+    func testGates() throws {
+        guard let path = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { throw XCTSkip("SHOTS_DIR not set") }
+        let dir = URL(fileURLWithPath: path)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let old = inc("old", "Amman data centre offline", .partialOutage, "identified", "Traffic is being rerouted.", minutes: 57600, comps: ["a"])
+        let comps = [ComponentSnapshot(id: "a", name: "Amman, Jordan (AMM)", status: .partialOutage),
+                     ComponentSnapshot(id: "b", name: "Dashboard", status: .operational), ComponentSnapshot(id: "c", name: "Workers", status: .operational)]
+        let login = inc("n", "Dashboard login errors", .majorOutage, "investigating", "We are investigating failed logins.", minutes: 15, comps: ["b"])
+
+        var failed = snap("Cloudflare", .partialOutage, comps, [old]).temp(["old"])
+        failed.error = .network(.timedOut)
+        try render(detail(failed, "cloudflare"), "g1-fetch-error", to: dir)
+        var bad = comps; bad[1] = ComponentSnapshot(id: "b", name: "Dashboard", status: .majorOutage)
+        try render(detail(snap("Cloudflare", .majorOutage, bad, [login, old]).temp(["old"]), "cloudflare"), "g2-major-outage", to: dir)
+        let maint = inc("m", "Scheduled database maintenance in Frankfurt", .underMaintenance, "in_progress", "Maintenance is under way.", minutes: 40, comps: ["c"])
+        var mc = comps; mc[2] = ComponentSnapshot(id: "c", name: "Workers", status: .underMaintenance)
+        try render(detail(snap("Cloudflare", .partialOutage, mc, [maint, old]).temp(["old"]), "cloudflare"), "g3-maintenance", to: dir)
+        let five = [login, maint, old,
+                    inc("p", "Elevated API error rates for customers in Western Europe and the Middle East", .degradedPerformance, "monitoring", "A fix is in place.", minutes: 200),
+                    inc("q", "Delayed analytics", .degradedPerformance, "identified", "Analytics are up to two hours behind.", minutes: 900)]
+        try render(detail(snap("Cloudflare", .majorOutage, bad, five).temp(["old", "q"]), "cloudflare"), "g4-full-list", to: dir)
+        try render(detail(snap("Cloudflare", .partialOutage, comps, [old]).temp(["old"]), "cloudflare"), "g5-all-ignored-components", to: dir)
+
+        let ended = IncidentSnapshot(id: "e", name: "Service is operating normally: Increased Error Rates (us-east-1)", impact: .operational, status: "Operational", latestUpdate: "The issue is resolved and the service is operating normally.", updatedAt: now.addingTimeInterval(-7200), hasEnded: true)
+        let gulf = inc("g", "Service disruption: Increased Error Rates (me-central-1)", .partialOutage, "Partial Outage", "Customers should use other Regions.", minutes: 95 * 1440)
+        try render(detail(snap("Amazon Web Services", .operational, [], [ended, gulf]), "aws"), "g7-ended", to: dir)
+
+        UserDefaults.standard.set(true, forKey: HistorySettings.stripKey)
+        UserDefaults.standard.set(true, forKey: HistorySettings.incidentFreeKey)
+        let suite = "gate-\(UUID().uuidString)"
+        let manager = StatusManager(defaults: UserDefaults(suiteName: suite)!)
+        let rows: [(String, String, ComponentStatus, Bool, Bool, PollError?)] = [
+            ("Amazon Web Services", "aws", .operational, true, true, nil),
+            ("Google Cloud Platform", "gcp", .partialOutage, true, true, nil),
+            ("Microsoft Azure Active Directory", "azure", .majorOutage, true, true, nil),
+            ("Cloudflare", "cloudflare", .operational, false, true, .network(.timedOut)),
+            ("GitHub", "github", .operational, false, true, nil),
+            ("Stripe", "stripe", .operational, false, false, nil)]
+        var providers: [Provider] = [], snapshots: [ProviderSnapshot] = []
+        for (name, slug, status, muted, ignored, error) in rows {
+            var p = Provider(name: name, baseURL: "https://status.\(slug).com", catalogEntryId: slug)
+            p.isMuted = muted
+            providers.append(p)
+            var s = ProviderSnapshot(id: p.id, name: name, overallStatus: status, components: [], activeIncidents: [], lastUpdated: now, error: error)
+            s.ignoredIncidents = ignored ? [old] : []
+            snapshots.append(s)
+        }
+        manager.providers = providers
+        manager.snapshots = snapshots
+        for p in providers {
+            manager.historyStore.record([3.0, 9, 16].map { IncidentInterval(start: now.addingTimeInterval(-$0 * 86400), end: now.addingTimeInterval(-$0 * 86400 + 7200), severity: $0 == 9 ? .major : .minor) }, for: p)
+        }
+        manager.recalcWorstStatus()
+        try render(DashboardView().environment(manager).environment(manager.catalogStore), "g6-dashboard-crowded", to: dir)
+        UserDefaults.standard.removePersistentDomain(forName: suite)
+    }
+}
+
+@MainActor
+final class AfterShotsTests: XCTestCase {
+    private final class HiDPIWindow: NSWindow {
+        override var backingScaleFactor: CGFloat { 2 }
+    }
+
+    private func setScale(_ layer: CALayer?) {
+        guard let layer else { return }
+        let old = layer.contents
+        layer.contentsScale = 2
+        layer.setNeedsDisplay()
+        layer.displayIfNeeded()
+        if layer.contents == nil { layer.contents = old }
+        layer.sublayers?.forEach(setScale)
+    }
+
+    private func render<V: View>(_ view: V, _ name: String, to dir: URL) throws {
+        UserDefaults.standard.set("WhenScrolling", forKey: "AppleShowScrollBars")
+        for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
+            let size = NSSize(width: 420, height: 520)
+            let window = HiDPIWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless,
+                                     backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: appearance)
+            window.backgroundColor = .windowBackgroundColor
+            let host = NSHostingView(rootView: view)
+            host.frame = NSRect(origin: .zero, size: size)
+            window.contentView = host
+            window.orderFrontRegardless()
+            RunLoop.main.run(until: Date().addingTimeInterval(1))
+            host.layoutSubtreeIfNeeded()
+            setScale(host.layer)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let rep = try XCTUnwrap(NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 840, pixelsHigh: 1040, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            rep.size = size
+            host.cacheDisplay(in: host.bounds, to: rep)
+            let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+            try png.write(to: dir.appendingPathComponent("\(name)-\(mode).png"))
+            window.close()
+        }
+    }
+
+
+    func testPair() throws {
+        guard let path = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { throw XCTSkip("SHOTS_DIR not set") }
+        let dir = URL(fileURLWithPath: path)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let now = Date()
+
+        let central = IncidentSnapshot(id: "c", name: "Service disruption: Increased Error Rates (me-central-1)", impact: .partialOutage, status: "Partial Outage",
+            latestUpdate: "We are unable to restore access to some resources in the Middle East (UAE) Region. Customers should use other Regions.", updatedAt: now.addingTimeInterval(-95 * 86400))
+        let south = IncidentSnapshot(id: "s", name: "Service disruption: Increased Error Rates (me-south-1)", impact: .partialOutage, status: "Partial Outage",
+            latestUpdate: "The Middle East (Bahrain) Region is unavailable.", updatedAt: now.addingTimeInterval(-95.01 * 86400))
+        let snapshot = ProviderSnapshot(id: UUID(), name: "Amazon Web Services", overallStatus: .partialOutage, components: [],
+            activeIncidents: [central, south], lastUpdated: now, error: nil)
+
+        let view = ServiceDetailView(snapshot: snapshot.temp(["c"]), catalogId: "aws", statusPageURL: URL(string: "https://health.aws.amazon.com/health/status"), onBack: {})
+            .frame(width: 420, height: 520).background(Color(nsColor: .windowBackgroundColor))
+        try render(view, "after", to: dir)
+    }
+}
+
+/// Throwaway: the website hero's GitHub detail image, from PR code.
+@MainActor
+final class HeroShotsTests: XCTestCase {
+    private final class HiDPIWindow: NSWindow {
+        override var backingScaleFactor: CGFloat { 2 }
+    }
+
+    private func setScale(_ layer: CALayer?) {
+        guard let layer else { return }
+        let old = layer.contents
+        layer.contentsScale = 2
+        layer.setNeedsDisplay()
+        layer.displayIfNeeded()
+        if layer.contents == nil { layer.contents = old }
+        layer.sublayers?.forEach(setScale)
+    }
+
+    private func render<V: View>(_ view: V, _ name: String, to dir: URL) throws {
+        UserDefaults.standard.set("WhenScrolling", forKey: "AppleShowScrollBars")
+        for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
+            let size = NSSize(width: 420, height: 520)
+            let window = HiDPIWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless,
+                                     backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: appearance)
+            window.backgroundColor = .windowBackgroundColor
+            let host = NSHostingView(rootView: view)
+            host.frame = NSRect(origin: .zero, size: size)
+            window.contentView = host
+            window.orderFrontRegardless()
+            RunLoop.main.run(until: Date().addingTimeInterval(1))
+            host.layoutSubtreeIfNeeded()
+            setScale(host.layer)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let rep = try XCTUnwrap(NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 840, pixelsHigh: 1040, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            rep.size = size
+            host.cacheDisplay(in: host.bounds, to: rep)
+            let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+            try png.write(to: dir.appendingPathComponent("\(name)-\(mode).png"))
+            window.close()
+        }
+    }
+
+    func testRender() throws {
+        guard let path = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { throw XCTSkip("SHOTS_DIR not set") }
+        let dir = URL(fileURLWithPath: path)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        // The site's menu bar clock reads 10:24 AM, so shift the zone to match.
+        let now = Date()
+        var offset = 10 * 60 + 24 - Int(now.timeIntervalSince1970 / 60) % 1440
+        if offset < -720 { offset += 1440 }
+        NSTimeZone.default = try XCTUnwrap(TimeZone(secondsFromGMT: offset * 60))
+        XCTAssertTrue(incidentTimestamp(now.addingTimeInterval(-600), now: now).hasPrefix("10:14"))
+        let updates = [
+            IncidentUpdateSnapshot(id: "2", status: "identified", body: "We identified a faulty deployment in the Actions queueing service and are rolling it back.", createdAt: now.addingTimeInterval(-600)),
+            IncidentUpdateSnapshot(id: "1", status: "investigating", body: "We are investigating increased error rates and delays for Actions workflow runs.", createdAt: now.addingTimeInterval(-2400)),
+        ]
+        let snapshot = ProviderSnapshot(
+            id: UUID(), name: "GitHub", overallStatus: .partialOutage,
+            components: [ComponentSnapshot(id: "a", name: "Actions", status: .partialOutage),
+                         ComponentSnapshot(id: "b", name: "API Requests", status: .operational)],
+            activeIncidents: [IncidentSnapshot(id: "i", name: "Increased error rates on Actions", impact: .partialOutage,
+                                               status: "identified", latestUpdate: nil, updatedAt: now.addingTimeInterval(-600), updates: updates)],
+            lastUpdated: now, error: nil)
+        let view = ServiceDetailView(snapshot: snapshot, catalogId: "github",
+                                     statusPageURL: URL(string: "https://www.githubstatus.com"), onBack: {})
+            .frame(width: 420, height: 520)
+            .background(Color(nsColor: .windowBackgroundColor))
+        try render(view, "detail", to: dir)
+    }
+}
+
+private extension ProviderSnapshot {
+    func temp(_ ids: [String]) -> ProviderSnapshot {
         applying(activeIncidents.filter { ids.contains($0.id) }.map { IncidentIgnore($0, in: self) })
     }
 }

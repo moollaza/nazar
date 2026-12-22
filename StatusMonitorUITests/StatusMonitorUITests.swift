@@ -347,4 +347,34 @@ final class JourneyUITests: XCTestCase {
         stop.click()
         XCTAssertTrue(ignore.waitForExistence(timeout: 5), "Stop Ignoring should bring it back")
     }
+
+    private func shoot(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+    private func shots(_ mode: String, _ args: [String]) {
+        let app = launch(["-UITestOpenSettingsAt", "Catalog"] + args)
+        setGitHubMonitored(true, in: app)
+        app.windows["Nazar Settings"].typeKey("w", modifierFlags: .command)
+        openPanelFromMenuBar(app)
+        let row = githubRow(in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.rightClick()
+        app.menuItems["Simulate Major Outage"].click()
+        row.click()
+        XCTAssertTrue(app.buttons["incident-ignore"].waitForExistence(timeout: 5))
+        sleep(1)
+        shoot("access-detail-\(mode)")
+        app.buttons["incident-ignore"].click()
+        sleep(1)
+        shoot("access-ignored-\(mode)")
+        app.buttons["detail-back"].click()
+        sleep(1)
+        shoot("access-list-\(mode)")
+        app.terminate()
+    }
+    func testAccessLight() { shots("light", []) }
+    func testAccessDark() { shots("dark", ["-UITestDark"]) }
 }

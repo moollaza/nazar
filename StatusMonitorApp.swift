@@ -121,6 +121,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let uiTestMode = args.contains("-UITestMode")
 
         UserDefaults.standard.register(defaults: ["notificationsEnabled": true])
+        if args.contains("-UITestDark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         // Menu-bar apps use .accessory in production (no Dock icon, no foreground
         // state). That isolation prevents XCUITest from enumerating windows, so
         // we promote to .regular during UI tests — the status item still shows,

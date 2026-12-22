@@ -1,0 +1,64 @@
+name: Design shots
+on:
+  push:
+    branches: [claude/design-81-renders]
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - name: Unit tests and renders
+        run: |
+          set -o pipefail
+          TEST_RUNNER_SHOTS_DIR="$RUNNER_TEMP/shots/render" xcodebuild -project StatusMonitor.xcodeproj -scheme StatusMonitor -destination 'platform=macOS' -only-testing:StatusMonitorTests -derivedDataPath build/ci CODE_SIGNING_ALLOWED=NO test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-unit
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
+  ui:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - name: UI tests
+        if: always()
+        run: |
+          set -o pipefail
+          xcodebuild -project StatusMonitor.xcodeproj -scheme StatusMonitor -destination 'platform=macOS' -only-testing:StatusMonitorUITests -skip-testing:StatusMonitorUITests/JourneyUITests/testAccessLight -skip-testing:StatusMonitorUITests/JourneyUITests/testAccessDark -derivedDataPath build/ci -resultBundlePath build/ui1.xcresult CODE_SIGNING_ALLOWED=NO test
+      - name: Export UI shots
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/ui1.xcresult --output-path "$RUNNER_TEMP/shots/ui1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-ui
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
+  access:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - name: UI shots, contrast and transparency settings
+        if: always()
+        run: |
+          set -o pipefail
+          defaults write com.apple.universalaccess increaseContrast -bool true || sudo defaults write "$HOME/Library/Preferences/com.apple.universalaccess" increaseContrast -bool true || true
+          defaults write com.apple.universalaccess reduceTransparency -bool true || true
+          defaults read com.apple.universalaccess || true
+          swift -e 'import AppKit; print("CONTRAST", NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast, "TRANSPARENCY", NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)'
+          xcodebuild -project StatusMonitor.xcodeproj -scheme StatusMonitor -destination 'platform=macOS' -only-testing:StatusMonitorUITests/JourneyUITests/testAccessLight -only-testing:StatusMonitorUITests/JourneyUITests/testAccessDark -derivedDataPath build/ci -resultBundlePath build/ui2.xcresult CODE_SIGNING_ALLOWED=NO test
+      - name: Export UI shots
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/ui2.xcresult --output-path "$RUNNER_TEMP/shots/ui2"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-access
+          path: ${{ runner.temp }}/shots
+          retention-days: 7

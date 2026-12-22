@@ -53,6 +53,15 @@ test.describe('Nazar website', () => {
     await capture(page, testInfo, 'homepage');
   });
 
+  test('every Download button links /download', async ({ page }) => {
+    await page.goto('/');
+    const hrefs = await page
+      .getByRole('link', { name: /download/i })
+      .evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+    // scripts/check-download-redirect.py checks where /download goes.
+    expect(new Set(hrefs)).toEqual(new Set(['/download']));
+  });
+
   test('FAQ structured data matches the visible copy', async ({ page }) => {
     await page.goto('/');
     const blocks = await page.locator('script[type="application/ld+json"]').allTextContents();

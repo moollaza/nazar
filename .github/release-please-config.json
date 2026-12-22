@@ -3,6 +3,8 @@
   "release-type": "simple",
   "include-component-in-tag": false,
   "separate-pull-requests": false,
+  "draft": true,
+  "force-tag-creation": true,
   "packages": {
     ".": {
       "changelog-sections": [

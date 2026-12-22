@@ -31,6 +31,13 @@ final class UpdaterConfigurationTests: XCTestCase {
         XCTAssertTrue(enabled)
     }
 
+    func testAutomaticChecksAreOnWithoutAsking() throws {
+        // Unset, Sparkle asks on the second launch instead, and anyone who
+        // declines never hears about an update again.
+        let enabled: Bool = try infoValue("SUEnableAutomaticChecks", as: Bool.self)
+        XCTAssertTrue(enabled)
+    }
+
     /// Sparkle's xcconfig became the target-level base configuration, which is
     /// where the version single-source could have been lost (see #43).
     func testBundleVersionsStillComeFromVersionXcconfig() throws {

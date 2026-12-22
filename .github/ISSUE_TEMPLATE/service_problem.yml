@@ -1,0 +1,42 @@
+name: Service Problem
+description: Report a wrong link, status, or name for a listed service
+title: "[Catalog]: "
+labels: ["catalog"]
+body:
+  - type: input
+    id: service-name
+    attributes:
+      label: Service name
+      placeholder: "e.g. GitHub"
+    validations:
+      required: true
+  - type: dropdown
+    id: problem
+    attributes:
+      label: What's wrong?
+      options:
+        - The status page link is wrong or broken
+        - The status doesn't match the status page
+        - The name, icon or category is wrong
+        - The service no longer exists
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: status-url
+    attributes:
+      label: Status page URL shown in Nazar
+  - type: input
+    id: correct-url
+    attributes:
+      label: Correct status page URL
+      description: If you know it
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What you saw, and what the status page says
+  - type: input
+    id: app-version
+    attributes:
+      label: App version

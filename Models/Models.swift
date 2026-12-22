@@ -804,6 +804,7 @@ struct InstatusIncident: Codable {
     let impact: String?
     let url: String?
     let updatedAt: String?
+    let lastUpdate: InstatusUpdate?
 }
 
 struct InstatusMaintenance: Codable {
@@ -813,6 +814,14 @@ struct InstatusMaintenance: Codable {
     let status: String?
     let duration: Int?
     let url: String?
+    let updatedAt: String?
+    let lastUpdate: InstatusUpdate?
+}
+
+/// The newest message posted on an incident or maintenance.
+struct InstatusUpdate: Codable {
+    let message: String?
+    let createdAt: String?
 }
 
 // MARK: - Datadog Status Page Response

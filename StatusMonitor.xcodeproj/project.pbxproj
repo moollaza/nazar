@@ -38,6 +38,7 @@
 		C47A10000000000000000003 /* CatalogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A10000000000000000001 /* CatalogStore.swift */; };
 		957E228354DC8AD60E450400 /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E5A2340904F9E21F99F7E08 /* Updater.swift */; };
 		A1C474777F21B11EA94CA72C /* UpdaterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D06D8B42A6C227E732A87E10 /* UpdaterTests.swift */; };
+		9AA8B0D54C6F7ABB2EA9E761 /* OutsideClickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F0875A72A7A7AB79B2E9DAE /* OutsideClickTests.swift */; };
 		AA00000100000001000CATJN /* catalog.json in Resources */ = {isa = PBXBuildFile; fileRef = AA00000100000002000CATJN /* catalog.json */; };
 		AA00000100000006000SIVEW /* ServiceIconView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000100000007000SIVEW /* ServiceIconView.swift */; };
 		AA00000100000008000FBVEW /* FeedbackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000100000009000FBVEW /* FeedbackView.swift */; };
@@ -50,6 +51,7 @@
 		BB00000100000005000INSTA /* InstatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000006000INSTA /* InstatusTests.swift */; };
 		BB00000100000005000DDOG1 /* DatadogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000006000DDOG1 /* DatadogTests.swift */; };
 		BB00000100000005000PGDT1 /* PagerDutyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000006000PGDT1 /* PagerDutyTests.swift */; };
+		BB0000010000000500INCTS1 /* IncidentTimestampTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000010000000600INCTS1 /* IncidentTimestampTests.swift */; };
 		BB00000100000007000PRVTF /* ProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000008000PRVTF /* ProviderTests.swift */; };
 		BB00000100000009000RSSTF /* RSSParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000010000000A000RSSTF /* RSSParserTests.swift */; };
 		BB0000010000000B000SMGTF /* StatusManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000010000000C000SMGTF /* StatusManagerTests.swift */; };
@@ -125,6 +127,7 @@
 		BB00000100000006000INSTA /* InstatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstatusTests.swift; sourceTree = "<group>"; };
 		BB00000100000006000DDOG1 /* DatadogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatadogTests.swift; sourceTree = "<group>"; };
 		BB00000100000006000PGDT1 /* PagerDutyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PagerDutyTests.swift; sourceTree = "<group>"; };
+		BB0000010000000600INCTS1 /* IncidentTimestampTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncidentTimestampTests.swift; sourceTree = "<group>"; };
 		BB00000100000008000PRVTF /* ProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderTests.swift; sourceTree = "<group>"; };
 		BB0000010000000A000RSSTF /* RSSParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RSSParserTests.swift; sourceTree = "<group>"; };
 		BB0000010000000C000SMGTF /* StatusManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusManagerTests.swift; sourceTree = "<group>"; };
@@ -138,6 +141,7 @@
 		CC00000100000002000UIFRF /* StatusMonitorUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMonitorUITests.swift; sourceTree = "<group>"; };
 		CC00000100000003000UIXCT /* StatusMonitorUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StatusMonitorUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D06D8B42A6C227E732A87E10 /* UpdaterTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = UpdaterTests.swift; path = UpdaterTests.swift; sourceTree = "<group>"; };
+		4F0875A72A7A7AB79B2E9DAE /* OutsideClickTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = OutsideClickTests.swift; path = OutsideClickTests.swift; sourceTree = "<group>"; };
 		DC7DEBB5DFA9A34AE957180E /* UpdaterConfigurationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = UpdaterConfigurationTests.swift; path = UpdaterConfigurationTests.swift; sourceTree = "<group>"; };
 		DD00000100000001000VRSCF /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Version.xcconfig; path = Config/Version.xcconfig; sourceTree = "<group>"; };
 		E86E713219B6AF8887942121 /* MAS.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = MAS.xcconfig; path = Config/MAS.xcconfig; sourceTree = "<group>"; };
@@ -291,6 +295,7 @@
 				BB00000100000006000INSTA /* InstatusTests.swift */,
 				BB00000100000006000DDOG1 /* DatadogTests.swift */,
 				BB00000100000006000PGDT1 /* PagerDutyTests.swift */,
+				BB0000010000000600INCTS1 /* IncidentTimestampTests.swift */,
 				BB00000100000008000PRVTF /* ProviderTests.swift */,
 				BB0000010000000A000RSSTF /* RSSParserTests.swift */,
 				BB0000010000000C000SMGTF /* StatusManagerTests.swift */,
@@ -301,6 +306,7 @@
 				BB00000100000018000CLDTF /* CloudProviderRSSTests.swift */,
 				C47A10000000000000000004 /* CatalogStoreTests.swift */,
 				D06D8B42A6C227E732A87E10 /* UpdaterTests.swift */,
+				4F0875A72A7A7AB79B2E9DAE /* OutsideClickTests.swift */,
 				DC7DEBB5DFA9A34AE957180E /* UpdaterConfigurationTests.swift */,
 			);
 			path = StatusMonitorTests;
@@ -547,6 +553,7 @@
 				BB00000100000005000INSTA /* InstatusTests.swift in Sources */,
 				BB00000100000005000DDOG1 /* DatadogTests.swift in Sources */,
 				BB00000100000005000PGDT1 /* PagerDutyTests.swift in Sources */,
+				BB0000010000000500INCTS1 /* IncidentTimestampTests.swift in Sources */,
 				BB00000100000007000PRVTF /* ProviderTests.swift in Sources */,
 				BB00000100000009000RSSTF /* RSSParserTests.swift in Sources */,
 				BB0000010000000B000SMGTF /* StatusManagerTests.swift in Sources */,
@@ -557,6 +564,7 @@
 				BB00000100000017000CLDTF /* CloudProviderRSSTests.swift in Sources */,
 				C47A10000000000000000005 /* CatalogStoreTests.swift in Sources */,
 				A1C474777F21B11EA94CA72C /* UpdaterTests.swift in Sources */,
+				9AA8B0D54C6F7ABB2EA9E761 /* OutsideClickTests.swift in Sources */,
 				723BF5F55FE91249EB43AB4F /* UpdaterConfigurationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -11,6 +11,7 @@ on:
     paths:
       - "wrangler.jsonc"
       - ".github/workflows/visual.yml"
+      - ".github/ISSUE_TEMPLATE/**"
       - "Resources/catalog.json"
       - "website/**"
       - "package.json"
@@ -21,6 +22,7 @@ on:
     paths:
       - "wrangler.jsonc"
       - ".github/workflows/visual.yml"
+      - ".github/ISSUE_TEMPLATE/**"
       - "Resources/catalog.json"
       - "website/**"
       - "package.json"

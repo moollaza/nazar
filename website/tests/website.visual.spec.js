@@ -143,20 +143,44 @@ test('a filter picked before catalog.json arrives applies once it does', async (
 });
 
 test('a failed catalog load keeps the prerendered services and can be retried', async ({ page }) => {
-  await page.route('**/catalog.json', (route) => route.abort());
+  let respond = (route) => route.abort();
+  await page.route('**/catalog.json', (route) => respond(route));
   await page.goto('/');
 
-  await expect(page.locator('#catalog-error')).toBeVisible();
-  await expect(page.locator('#catalog-list a').first()).toBeVisible();
-  await expect(page.locator('#catalog-footer a[href="/services/"]')).toBeVisible();
-  await expect(page.locator('#catalog-search')).toBeHidden();
-  await expect(page.locator('#catalog-pager')).toBeHidden();
+  const notice = page.locator('#catalog-error');
+  const retry = page.locator('#catalog-retry');
+  const expectFailed = async () => {
+    await expect(notice).toBeVisible();
+    await expect(page.locator('#catalog-list a').first()).toBeVisible();
+    await expect(page.locator('#catalog-footer a[href="/services/"]')).toBeVisible();
+    await expect(page.locator('#catalog-search')).toBeHidden();
+    await expect(page.locator('#catalog-pager')).toBeHidden();
+  };
+  await expectFailed();
 
-  await page.unroute('**/catalog.json');
-  await page.locator('#catalog-retry').click();
+  // Crossing the mobile breakpoint re-renders, which must not empty the list.
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width: width < 640 ? 1000 : 400, height });
+  await expectFailed();
+  await page.setViewportSize({ width, height });
+
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  respond = async (route) => { await held; await route.abort(); };
+  await retry.press('Enter');
+  await expect(retry).toHaveText('Trying again…');
+  await expect(retry).toHaveAttribute('aria-disabled', 'true');
+  await expectFailed();
+  release();
+  await expect(retry).toHaveText('Try again');
+  await expect(retry).toBeFocused();
+  await expectFailed();
+
+  respond = (route) => route.continue();
+  await retry.press('Enter');
   await expect(page.locator('#catalog-list[data-prerendered]')).toHaveCount(0);
-  await expect(page.locator('#catalog-error')).toBeHidden();
-  await expect(page.locator('#catalog-search')).toBeVisible();
+  await expect(notice).toBeHidden();
+  await expect(page.locator('#catalog-search')).toBeFocused();
   await expect(page.locator('#catalog-pager')).toBeVisible();
 });
 

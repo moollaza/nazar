@@ -458,8 +458,8 @@ extension StatuspageComponentMember {
 extension StatuspageComponent: StatuspageComponentMember {}
 extension StatuspageComponentRef: StatuspageComponentMember {}
 
-struct StatuspageIncidentUpdate: Codable, Identifiable {
-    let id: String
+struct StatuspageIncidentUpdate: Codable {
+    let id: String?          // optional: some incident.io pages send updates without one
     let status: String
     let body: String?        // optional — incident.io variants sometimes omit body
     let createdAt: String?   // optional — some responses omit created_at on silently-created updates

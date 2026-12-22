@@ -9,6 +9,7 @@ on:
   push:
     branches: [main]
     paths:
+      - "wrangler.jsonc"
       - ".github/workflows/visual.yml"
       - ".github/ISSUE_TEMPLATE/**"
       - "Resources/catalog.json"
@@ -19,6 +20,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - "wrangler.jsonc"
       - ".github/workflows/visual.yml"
       - ".github/ISSUE_TEMPLATE/**"
       - "Resources/catalog.json"
@@ -60,6 +62,10 @@ jobs:
       # steps below are gated.
       - name: Verify website catalog is current
         run: cmp Resources/catalog.json website/catalog.json
+
+      # Fails when service-homepages.json lists an id the catalog no longer has.
+      - name: Verify the site builds
+        run: npm run build:site
 
       - name: Verify OG image is current
         run: |

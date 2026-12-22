@@ -13,9 +13,10 @@
     <link rel="canonical" href="https://usenazar.com/" />
 
     <link rel="preload" href="catalog.json" as="fetch" type="application/json" crossorigin="anonymous" />
-    <script src="metrics.js"></script>
+    <script src="metrics.js" defer></script>
 
     <script>
+      document.documentElement.classList.add('js');
       (function () {
         try {
           const saved = localStorage.getItem('theme') || 'auto';
@@ -154,47 +155,8 @@
       ]
     }
     </script>
+    <link rel="stylesheet" href="/site.css" />
 
-    <script
-      src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.2"
-      integrity="sha384-qKt1F1k7v69ebd7q6Na1d2FGVMI+43GgA5hpfz7i+zDfrz8rIjXYu7majL1fXSeS"
-      crossorigin="anonymous"
-    ></script>
-    <style type="text/tailwindcss">
-      @theme {
-        --color-surface: light-dark(#ffffff, #0a0a0f);
-        --color-surface-raised: light-dark(#fafafa, #15151f);
-        --color-surface-overlay: light-dark(#f4f4f6, #1e1e2c);
-        --color-border-subtle: light-dark(#e5e5ea, #26263a);
-        --color-accent: light-dark(#4f46e5, #818cf8);
-        --color-accent-hover: light-dark(#4338ca, #a5b4fc);
-        --color-on-accent: #ffffff;
-        --color-text-primary: light-dark(#111113, #f0f0f5);
-        --color-text-secondary: light-dark(#4a4a52, #b0b0c8);
-        --color-text-tertiary: light-dark(#6b6b77, #8a8aa4);
-        --color-green: #22c55e;
-        --color-yellow: #eab308;
-        --color-orange: #f97316;
-        --color-red: #ef4444;
-      }
-
-      @layer base {
-        :root { color-scheme: light dark; }
-        h1, h2, h3, summary { text-wrap: balance; }
-        p, li, dd { text-wrap: pretty; }
-        :focus-visible {
-          outline: 2px solid var(--color-accent);
-          outline-offset: 2px;
-          border-radius: 6px;
-        }
-        details > summary { list-style: none; }
-        details > summary::-webkit-details-marker { display: none; }
-
-      }
-    </style>
-
-    <!-- Hero demo styles live outside the Tailwind block: the browser CDN drops
-         bare attribute selectors like [data-state="2"] when they sit in @layer base. -->
     <style>
   /* Hero demo: transitions only. The three states are applied as inline styles
      by the script below — the Tailwind CDN's injected sheet was overriding
@@ -476,7 +438,7 @@
           </div>
 
           <div id="catalog-toolbar" class="mt-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-center">
-            <label class="relative w-full sm:max-w-sm">
+            <label data-needs-js class="relative w-full sm:max-w-sm">
               <span class="sr-only">Search services</span>
               <svg class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-tertiary" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
               <input id="catalog-search" type="search" autocomplete="off" placeholder="Search all services…" class="w-full rounded-lg border border-border-subtle bg-surface-raised py-2.5 pl-10 pr-4 text-sm text-text-primary placeholder:text-text-tertiary focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30" />
@@ -487,27 +449,30 @@
             </a>
           </div>
 
-          <div id="catalog-categories" class="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Service categories">
+          <div id="catalog-categories" data-needs-js class="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Service categories">
             <button type="button" data-category="all" class="category-chip rounded-full border border-border-subtle bg-surface-raised px-3.5 py-1.5 text-xs font-medium text-text-secondary transition hover:border-text-tertiary hover:text-text-primary aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent" aria-pressed="true">All</button>
+          </div>
+
+          <div id="catalog-error" class="mt-6 hidden flex-col items-center justify-center gap-3 text-sm text-text-secondary sm:flex-row" role="status" aria-live="polite">
+            <p class="flex items-center gap-2 max-sm:text-center">
+              <svg class="shrink-0 text-text-tertiary max-sm:hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/></svg>
+              The full service list didn't load, so search isn't available.
+            </p>
+            <button type="button" id="catalog-retry" class="inline-flex min-w-[9.5rem] items-center justify-center gap-2 rounded-lg border border-border-subtle bg-surface-raised px-4 py-2 font-medium text-text-secondary transition not-aria-disabled:hover:border-accent not-aria-disabled:hover:text-text-primary aria-disabled:cursor-default aria-disabled:text-text-tertiary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              <span id="catalog-retry-label">Try again</span>
+            </button>
           </div>
 
           <div id="catalog-results" class="mt-8">
             <div id="catalog-loading" class="py-16 text-center text-sm text-text-tertiary">Loading catalog…</div>
             <ul id="catalog-list" class="hidden grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"></ul>
             <p id="catalog-empty" class="hidden py-16 text-center text-sm text-text-tertiary">No services match. <a id="catalog-empty-submit" class="text-accent underline-offset-2 hover:underline" href="https://github.com/moollaza/nazar/issues/new?template=service_request.yml" target="_blank" rel="noopener noreferrer" data-fathom-event="services.request.click">Request it on GitHub →</a></p>
-            <div id="catalog-error" class="hidden py-16 text-center" role="status" aria-live="polite">
-              <svg class="mx-auto text-text-tertiary" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/></svg>
-              <p class="mt-4 text-sm text-text-secondary">We couldn't load the service list.</p>
-              <button type="button" id="catalog-retry" class="mt-4 inline-flex items-center gap-2 rounded-lg border border-border-subtle bg-surface-raised px-4 py-2 text-sm font-medium text-text-secondary transition hover:border-accent hover:text-text-primary">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-                Try again
-              </button>
-            </div>
           </div>
 
           <div id="catalog-footer" class="mt-8 flex flex-col items-center gap-3 text-sm text-text-tertiary sm:flex-row sm:justify-between">
-            <p aria-live="polite"><span id="catalog-showing">Showing all services</span></p>
-            <nav id="catalog-pager" class="hidden items-center gap-2" aria-label="Catalog pages">
+            <p class="flex flex-col items-center gap-1.5 text-center min-[390px]:block sm:text-left"><span data-needs-js><span id="catalog-showing" aria-live="polite">Showing all services</span><span class="mx-2 hidden min-[390px]:inline" aria-hidden="true">&middot;</span></span><a href="/services/" class="font-medium text-accent underline decoration-accent/40 underline-offset-2 transition hover:decoration-accent" data-fathom-event="services.full_list.click">See all services</a></p>
+            <nav id="catalog-pager" data-needs-js class="hidden items-center gap-2" aria-label="Catalog pages">
               <button type="button" id="catalog-prev" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-surface-raised text-text-secondary transition hover:border-accent hover:text-text-primary disabled:pointer-events-none disabled:opacity-40" aria-label="Previous page">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
               </button>
@@ -668,6 +633,7 @@
           'services.problem.click': 'service_problem_opened',
           'faq.problem.click': 'service_problem_opened',
           'services.status_page.click': 'service_status_page_opened',
+          'services.full_list.click': 'service_list_opened',
           'faq.item.open': 'faq_answer_opened',
           'theme.toggle.click': 'theme_changed',
           'services.category.select': 'catalog_category_selected',
@@ -825,6 +791,10 @@
         }
 
         function render() {
+          // The prerendered page stays up until catalog.json arrives; filters
+          // picked before then apply on the first render.
+          if (!catalog.length) return;
+
           const results = filter();
           const perPage = pageSize();
           const pageCount = Math.max(1, Math.ceil(results.length / perPage));
@@ -833,6 +803,7 @@
           const shown = results.slice(start, start + perPage);
 
           els.list.replaceChildren();
+          delete els.list.dataset.prerendered;
 
           if (results.length === 0) {
             els.list.classList.add('hidden');
@@ -885,13 +856,14 @@
 
           els.total.textContent = roundedTotal();
           els.catCount.textContent = sorted.length;
+          els.categories.querySelectorAll('.category-chip:not([data-category="all"])').forEach((b) => b.remove());
 
           for (const [cat, count] of sorted) {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.dataset.category = cat;
             btn.className = CHIP_CLASS;
-            btn.setAttribute('aria-pressed', 'false');
+            btn.setAttribute('aria-pressed', String(cat === activeCategory));
 
             btn.append(document.createTextNode(cat + ' '));
             const badge = document.createElement('span');
@@ -1012,21 +984,42 @@
           }
         })();
 
-        const chrome = [
-          document.getElementById('catalog-toolbar'),
-          document.getElementById('catalog-categories'),
-          document.getElementById('catalog-footer'),
-        ];
+        const controls = document.querySelectorAll('#services [data-needs-js]');
         const errorEl = document.getElementById('catalog-error');
+        const retry = document.getElementById('catalog-retry');
+        const retryLabel = document.getElementById('catalog-retry-label');
+        let loading = false;
 
-        function setChromeHidden(hidden) {
-          chrome.forEach((el) => el && el.classList.toggle('hidden', hidden));
+        // Without catalog.json the filters can't work, so a failed load leaves
+        // the same page as JavaScript off, plus a notice and a retry button.
+        function setFailed(failed) {
+          errorEl.classList.toggle('hidden', !failed);
+          errorEl.classList.toggle('flex', failed);
+          controls.forEach((el) => { el.hidden = failed; });
+        }
+
+        // aria-disabled, not disabled, so the button keeps keyboard focus.
+        function setLoading(on) {
+          loading = on;
+          retry.setAttribute('aria-disabled', String(on));
+          retryLabel.textContent = on ? 'Trying again…' : 'Try again';
+        }
+
+        // The first render replaces the prerendered chips and cards, so keyboard
+        // focus moves to the matching new element, or to search if a filter
+        // picked early leaves it out.
+        function replacementFor(el) {
+          if (el === retry) return els.search;
+          if (el.isConnected) return null;
+          const isSame = el.dataset.category
+            ? (other) => other.dataset.category === el.dataset.category
+            : (other) => other.href === el.href;
+          return [...els.categories.children, ...els.list.querySelectorAll('a')].find(isSame) ?? els.search;
         }
 
         function loadCatalog() {
-          errorEl.classList.add('hidden');
-          els.loading.classList.remove('hidden');
-          setChromeHidden(false);
+          if (loading) return;
+          setLoading(true);
           fetch('catalog.json')
             .then((r) => {
               if (!r.ok) throw new Error(r.status);
@@ -1034,20 +1027,24 @@
             })
             .then((data) => {
               catalog = data.slice().sort((a, b) => a.name.localeCompare(b.name));
-              els.loading.classList.add('hidden');
+              const focused = document.activeElement;
               buildCategoryChips();
               render();
+              setFailed(false);
+              replacementFor(focused)?.focus({ preventScroll: true });
             })
             .catch(() => {
+              const hidesFocus = document.activeElement.closest('#services [data-needs-js]');
+              setFailed(true);
+              if (hidesFocus) retry.focus({ preventScroll: true });
+            })
+            .finally(() => {
               els.loading.classList.add('hidden');
-              els.list.classList.add('hidden');
-              els.empty.classList.add('hidden');
-              setChromeHidden(true);
-              errorEl.classList.remove('hidden');
+              setLoading(false);
             });
         }
 
-        document.getElementById('catalog-retry').addEventListener('click', loadCatalog);
+        retry.addEventListener('click', loadCatalog);
         loadCatalog();
       })();
     </script>

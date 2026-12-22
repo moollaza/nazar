@@ -35,7 +35,7 @@ def main() -> int:
         print(f"✗ website/_redirects: /download should 302 to {expected}, found {found}")
         return 1
 
-    pages = [page.name for page in sorted(WEBSITE.glob("*.html")) if RELEASE_PAGES in page.read_text()]
+    pages = [page.name for page in sorted(WEBSITE.rglob("*.html")) if RELEASE_PAGES in page.read_text()]
     if pages:
         print(f"✗ {', '.join(pages)}: link /download, not a GitHub release page")
         return 1

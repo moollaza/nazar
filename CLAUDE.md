@@ -8,7 +8,7 @@ macOS menu bar app that watches the services users depend on and alerts on outag
 - **Architecture**: Menu bar accessory (`LSUIElement=true`), no Dock icon, floating NSPanel (not NSPopover)
 - **Persistence**: `UserDefaults` for provider list and preferences
 - **Network**: `URLSession` for polling; sandboxed (`com.apple.security.network.client`)
-- **Website**: Static HTML + Tailwind CSS CDN (no build step), served by a Cloudflare Worker with static assets at https://usenazar.com/
+- **Website**: Static HTML + Tailwind CSS v4, built by `npm run build:site` into `dist/` (never commit it) and served by a Cloudflare Worker with static assets at https://usenazar.com/. The build compiles `site.css`, writes the first catalog page into `index.html` for crawlers that skip JavaScript, and generates `/services/`.
 - **License**: Apache-2.0
 
 ## Repo Layout
@@ -20,7 +20,7 @@ Views/                    SwiftUI views (Dashboard, Settings, Detail, Feedback, 
 Services/                 StatusManager, NotificationService, RSSParser
 Resources/                catalog.json (verified service catalog)
 scripts/                  Discovery, verification, and categorization tooling
-website/                  Marketing site (deployed as the `nazar` Worker; see wrangler.jsonc)
+website/                  Marketing site (deployed as the `nazar-site` Worker; see wrangler.jsonc)
 docs/
   brainstorms/            Requirements docs
   plans/                  Implementation plans
@@ -61,6 +61,7 @@ The Settings window suggests services from installed apps. An app matches an ent
 
 To add services: use the `statuspage-discovery` skill or `scripts/discover-services.py`.
 After any catalog edit, run `python3 scripts/check-service-count.py` and `python3 scripts/check-catalog-names.py`. Names must be the product name, not the status page title: no "Status Page", " - " suffixes, or "Inc." (CI runs both). The website, README, and OG image state the size as "N+" figures, and CI fails if a figure is above the real count, more than 200 below it, or if the `#catalog-cat-count` fallback doesn't match. To bring them in line, run `python3 scripts/check-service-count.py --fix` then `npm run build:og`, and commit the regenerated `website/og-image.*`.
+`/services/` lists every entry; to link a new entry's name to its homepage, add a checked URL to `website/scripts/service-homepages.json` (the site the entry's status page links to from its logo, or the company domain the status page runs on). Entries without one show as plain names. When you remove or rename a catalog id, change it there too, or the site build fails.
 To verify catalog: `python3 scripts/audit-catalog.py` (also runs weekly via `.github/workflows/catalog-audit.yml`, which opens a `catalog-audit` issue when entries break)
 
 ## Workflow
@@ -115,7 +116,7 @@ Every change a user can see gets a design review before it is shown for approval
 
 ## Deployment
 
-- **Website**: Workers Builds deploys the `nazar` Worker (`wrangler.jsonc`) on push to `main` and uploads a preview version for each PR branch -> https://usenazar.com/. `_headers` and `_redirects` in `website/` work as they did on Pages. The old `nazar-ewj.pages.dev` host 301s to usenazar.com through an account Bulk Redirect.
+- **Website**: Workers Builds deploys the `nazar-site` Worker (`wrangler.jsonc`) on push to `main` and uploads a preview version for each PR branch -> https://usenazar.com/. `_headers` and `_redirects` in `website/` work as they did on Pages. The old `nazar-ewj.pages.dev` host 301s to usenazar.com through an account Bulk Redirect.
 - **App**: release-please opens a Release PR; merging it creates the tag + a *draft* GitHub release. The maintainer then runs `scripts/release.sh` locally from the tag; it builds `Nazar.dmg` and `appcast.xml`, uploads both, and publishes the draft. Signing credentials and the Sparkle EdDSA private key stay in the local Keychain, never CI. Details: README "Releasing".
 - **Updates**: the DMG build polls `https://usenazar.com/appcast.xml`, which `website/_redirects` 302s to the newest release's `appcast.xml` asset. Sparkle checks daily without asking first (`SUEnableAutomaticChecks`).
 - **Download**: every website Download button links `https://usenazar.com/download`, which 302s to the newest release's `Nazar.dmg` (`scripts/check-download-redirect.py` keeps the two names in sync).

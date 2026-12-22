@@ -64,3 +64,6 @@ CLAUDE.local.md
 # Python
 __pycache__/
 *.pyc
+
+# Website build output
+dist/

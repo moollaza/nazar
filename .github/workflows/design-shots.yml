@@ -1,0 +1,52 @@
+name: Design shots
+on:
+  push:
+    branches: [claude/project-thread-6jii8o]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - run: |
+          set -o pipefail
+          run() { xcodebuild -project StatusMonitor.xcodeproj -scheme StatusMonitor -destination 'platform=macOS' -only-testing:StatusMonitorTests/HighlightShotsTests -derivedDataPath build/ci CODE_SIGNING_ALLOWED=NO "$1"; }
+          export TEST_RUNNER_SHOTS_DIR="$RUNNER_TEMP/shots"
+          run test
+          defaults write -g AppleAccentColor -int 1
+          defaults write -g AppleHighlightColor -string "1.000000 0.874510 0.701961 Orange"
+          TEST_RUNNER_SHOTS_SUFFIX=-orange run test-without-building
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
+  running:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [normal, contrast]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - run: |
+          set -o pipefail
+          defaults write -g AppleKeyboardUIMode -int 3
+          if [ "${{ matrix.mode }}" = contrast ]; then
+            defaults write com.apple.universalaccess increaseContrast -bool true || true
+            defaults write com.apple.universalaccess reduceTransparency -bool true || true
+          fi
+          swift -e 'import AppKit; print("CONTRAST", NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)'
+          xcodebuild -project StatusMonitor.xcodeproj -scheme StatusMonitor -destination 'platform=macOS' -only-testing:StatusMonitorUITests/JourneyUITests/testAccessLight -only-testing:StatusMonitorUITests/JourneyUITests/testAccessDark -derivedDataPath build/ci -resultBundlePath build/ui.xcresult CODE_SIGNING_ALLOWED=NO test
+      - if: always()
+        run: xcrun xcresulttool export attachments --path build/ui.xcresult --output-path "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: running-${{ matrix.mode }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 7

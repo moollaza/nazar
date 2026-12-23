@@ -3,10 +3,11 @@ import SwiftUI
 /// Throwaway: switches for the highlight renders.
 enum HighlightProto {
     nonisolated(unsafe) static var ids: Set<String> = []
-    nonisolated(unsafe) static var flash = 0.0
-    nonisolated(unsafe) static var label = false
-    nonisolated(unsafe) static var dot = false
-    nonisolated(unsafe) static var dashboardDot = false
+    nonisolated(unsafe) static var all = ProcessInfo.processInfo.arguments.contains("-HLAll")
+    nonisolated(unsafe) static var flash = all ? 0.12 : 0.0
+    nonisolated(unsafe) static var neutral = false
+    nonisolated(unsafe) static var hover = false
+    nonisolated(unsafe) static var expand = false
 }
 
 enum StatusFilter: String, CaseIterable {
@@ -324,10 +325,11 @@ struct IncidentRow: View {
         self.defaultExpanded = defaultExpanded
         self.isIgnored = isIgnored
         self.onToggleIgnore = onToggleIgnore
-        self._isExpanded = State(initialValue: defaultExpanded)
+        self._isExpanded = State(initialValue: defaultExpanded || (HighlightProto.expand && isIgnored && HighlightProto.ids.contains(incident.id)))
     }
 
-    private var isNew: Bool { isIgnored && HighlightProto.ids.contains(incident.id) }
+    private var isNew: Bool { isIgnored && (HighlightProto.all || HighlightProto.ids.contains(incident.id)) }
+    private var quiet: Color { isNew && !isExpanded ? Color(nsColor: .rowSecondary) : .secondary }
 
     private static let metaRowHeight: CGFloat = 20
 
@@ -337,7 +339,7 @@ struct IncidentRow: View {
 
     private var ignoreTitle: String { isIgnored ? "Stop Ignoring" : "Ignore" }
     private var ignoreIcon: String { isIgnored ? "eye" : "eye.slash" }
-    private var ignoreHelp: String { isIgnored ? "Count this incident again" : "Ignore until it's resolved or gets worse" }
+    private var ignoreHelp: String { isIgnored ? "Count this incident again" : "Ignore until it's resolved or its status gets worse" }
 
     private func toggleExpanded() {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { isExpanded.toggle() }
@@ -351,23 +353,23 @@ struct IncidentRow: View {
                     HStack(alignment: .top, spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.caption2)
-                            .foregroundStyle(isIgnored ? Color.secondary : Color(nsColor: incident.impact.color))
+                            .foregroundStyle(isIgnored ? quiet : Color(nsColor: incident.impact.color))
                             .padding(.top, 2)
                         // Non-breaking hyphens keep "me-central-1" on one line.
                         Text(incident.name.replacingOccurrences(of: "-", with: "\u{2011}"))
                             .font(.caption)
                             .fontWeight(.medium)
-                            .foregroundStyle(isIgnored ? .secondary : .primary)
+                            .foregroundStyle(isIgnored ? quiet : .primary)
                             .lineLimit(isExpanded ? nil : 2)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         HStack(spacing: 6) {
                             Text(incident.status.capitalized)
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(quiet)
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(quiet)
                                 .rotationEffect(.degrees(isExpanded ? 0 : -90))
                         }
                         .padding(.top, 1)
@@ -387,10 +389,7 @@ struct IncidentRow: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.caption2)
                         .hidden()
-                    if isNew && HighlightProto.dot {
-                        Circle().fill(Color.accentColor).frame(width: 6, height: 6)
-                    }
-                    if isNew && HighlightProto.label && !isExpanded {
+                    if isNew && !isExpanded {
                         Text("New update")
                             .font(.caption2)
                             .fontWeight(.medium)
@@ -403,9 +402,9 @@ struct IncidentRow: View {
                         if isExpanded && !incident.updates.isEmpty {
                             Text(incident.updates.count == 1 ? "1 update" : "\(incident.updates.count) updates")
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(quiet)
                         } else {
-                            IncidentTimestampText(date: date)
+                            IncidentTimestampText(date: date, color: quiet)
                         }
                     }
                     Spacer(minLength: 8)
@@ -416,7 +415,7 @@ struct IncidentRow: View {
                                 Text(ignoreTitle)
                             }
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(quiet)
                             .frame(minHeight: Self.metaRowHeight)
                             .contentShape(Rectangle())
                         }
@@ -432,8 +431,8 @@ struct IncidentRow: View {
             }
             .contentShape(Rectangle())
             .onTapGesture(perform: toggleExpanded)
-            .background(isHovered ? Color(nsColor: .quaternarySystemFill) : .clear)
-            .background(Color.accentColor.opacity(isNew ? HighlightProto.flash : 0))
+            .background(isHovered || (HighlightProto.hover && isNew) ? Color(nsColor: .quaternarySystemFill) : .clear)
+            .background((HighlightProto.neutral ? Color.primary : Color.accentColor).opacity(isNew ? HighlightProto.flash : 0))
             .onHover { isHovered = $0 }
 
             // Expanded body: timeline if present, else latestUpdate
@@ -490,12 +489,13 @@ struct IncidentRow: View {
 
 private struct IncidentTimestampText: View {
     let date: Date
+    var color: Color = .secondary
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             Text(incidentTimestamp(date, now: context.date))
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(color)
         }
     }
 }

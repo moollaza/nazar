@@ -119,6 +119,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // hooks let tests land directly on an inspectable window.
         let args = ProcessInfo.processInfo.arguments
         let uiTestMode = args.contains("-UITestMode")
+        if args.contains("-UITestDark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
 
         UserDefaults.standard.register(defaults: ["notificationsEnabled": true])
         // Menu-bar apps use .accessory in production (no Dock icon, no foreground

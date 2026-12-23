@@ -1021,62 +1021,31 @@ final class HighlightShotsTests: XCTestCase {
         guard let path = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { throw XCTSkip("SHOTS_DIR not set") }
         let dir = URL(fileURLWithPath: path)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        func set(_ ids: Set<String>, flash: Double = 0, label: Bool = false, dot: Bool = false, dash: Bool = false) {
-            HighlightProto.ids = ids; HighlightProto.flash = flash; HighlightProto.label = label
-            HighlightProto.dot = dot; HighlightProto.dashboardDot = dash
+        let suffix = ProcessInfo.processInfo.environment["SHOTS_SUFFIX"] ?? ""
+        func set(_ ids: Set<String>, flash: Double = 0, hover: Bool = false, neutral: Bool = false, expand: Bool = false) {
+            HighlightProto.ids = ids; HighlightProto.flash = flash; HighlightProto.hover = hover
+            HighlightProto.neutral = neutral; HighlightProto.expand = expand
         }
         defer { set([]) }
-        set([])
-        try render(detail(snap("DNSimple", .underMaintenance, [ComponentSnapshot(id: "0", name: "Production Web", status: .unknown), ComponentSnapshot(id: "1", name: "Sandbox Web", status: .unknown), ComponentSnapshot(id: "2", name: "Registrar", status: .operational), ComponentSnapshot(id: "3", name: "Name Servers", status: .operational), ComponentSnapshot(id: "4", name: "URL Redirector", status: .operational), ComponentSnapshot(id: "5", name: "Zone deployment", status: .operational), ComponentSnapshot(id: "6", name: "Secondary DNS", status: .operational), ComponentSnapshot(id: "7", name: "SSL Certificates", status: .operational), ComponentSnapshot(id: "8", name: "Webhooks", status: .operational), ComponentSnapshot(id: "9", name: "Notifications", status: .operational), ComponentSnapshot(id: "10", name: "Email Forwards", status: .operational)], (0..<5).map { inc("m\($0)", "Scheduled maintenance \($0 + 1)", .underMaintenance, "completed", "The maintenance is complete.", minutes: Double($0 + 1) * 20160) }), "x"), "e-dnsimple-before", to: dir)
-        try render(detail(snap("DNSimple", .operational, [ComponentSnapshot(id: "0", name: "Website (Production Web)", status: .operational), ComponentSnapshot(id: "1", name: "API (Production Web)", status: .operational), ComponentSnapshot(id: "2", name: "Sandbox Website (Sandbox Web)", status: .operational), ComponentSnapshot(id: "3", name: "Sandbox API (Sandbox Web)", status: .operational), ComponentSnapshot(id: "4", name: "Registrar", status: .operational), ComponentSnapshot(id: "5", name: "Name Servers", status: .operational), ComponentSnapshot(id: "6", name: "URL Redirector", status: .operational), ComponentSnapshot(id: "7", name: "Zone deployment", status: .operational), ComponentSnapshot(id: "8", name: "Secondary DNS", status: .operational), ComponentSnapshot(id: "9", name: "SSL Certificates", status: .operational), ComponentSnapshot(id: "10", name: "Webhooks", status: .operational), ComponentSnapshot(id: "11", name: "Notifications", status: .operational), ComponentSnapshot(id: "12", name: "Email Forwards", status: .operational)], []), "x"), "e-dnsimple-after", to: dir)
-
-        try render(detail(snap("Olo", .underMaintenance, [ComponentSnapshot(id: "0", name: "Ordering API", status: .operational), ComponentSnapshot(id: "1", name: "Dispatch API", status: .operational), ComponentSnapshot(id: "2", name: "Point of Sale API", status: .operational), ComponentSnapshot(id: "3", name: "Serve", status: .operational), ComponentSnapshot(id: "4", name: "Mobile App Ordering", status: .operational), ComponentSnapshot(id: "5", name: "Olo App", status: .operational), ComponentSnapshot(id: "6", name: "Switchboard", status: .operational), ComponentSnapshot(id: "7", name: "Dashboard", status: .operational), ComponentSnapshot(id: "8", name: "Expo", status: .operational), ComponentSnapshot(id: "9", name: "Scheduler", status: .operational), ComponentSnapshot(id: "10", name: "Reporting", status: .operational), ComponentSnapshot(id: "11", name: "Content Delivery Network", status: .operational), ComponentSnapshot(id: "12", name: "Webhooks", status: .operational), ComponentSnapshot(id: "13", name: "Eighty Sixing", status: .operational), ComponentSnapshot(id: "14", name: "Checkout iFrame", status: .operational), ComponentSnapshot(id: "15", name: "Coupon API", status: .operational), ComponentSnapshot(id: "16", name: "Menu Services", status: .operational), ComponentSnapshot(id: "17", name: "Menu Exports", status: .operational), ComponentSnapshot(id: "18", name: "SMS Delivery", status: .operational), ComponentSnapshot(id: "19", name: "Email Delivery", status: .operational), ComponentSnapshot(id: "20", name: "Olo Accounts", status: .operational), ComponentSnapshot(id: "21", name: "Olo Invoicing", status: .operational), ComponentSnapshot(id: "22", name: "Olo Loyalty", status: .unknown), ComponentSnapshot(id: "23", name: "Olo Pay", status: .unknown), ComponentSnapshot(id: "24", name: "Olo Engage", status: .unknown), ComponentSnapshot(id: "25", name: "Omnivore", status: .unknown), ComponentSnapshot(id: "26", name: "Partners", status: .unknown), ComponentSnapshot(id: "27", name: "Developer Platform", status: .unknown)], (0..<5).map { inc("m\($0)", "Scheduled maintenance \($0 + 1)", .underMaintenance, "completed", "The maintenance is complete.", minutes: Double($0 + 1) * 20160) }), "x"), "e-olo-before", to: dir)
-        try render(detail(snap("Olo", .operational, [ComponentSnapshot(id: "0", name: "Ordering API", status: .operational), ComponentSnapshot(id: "1", name: "Dispatch API", status: .operational), ComponentSnapshot(id: "2", name: "Point of Sale API", status: .operational), ComponentSnapshot(id: "3", name: "Serve", status: .operational), ComponentSnapshot(id: "4", name: "Mobile App Ordering", status: .operational), ComponentSnapshot(id: "5", name: "Olo App", status: .operational), ComponentSnapshot(id: "6", name: "Switchboard", status: .operational), ComponentSnapshot(id: "7", name: "Dashboard", status: .operational), ComponentSnapshot(id: "8", name: "Expo", status: .operational), ComponentSnapshot(id: "9", name: "Scheduler", status: .operational), ComponentSnapshot(id: "10", name: "Reporting", status: .operational), ComponentSnapshot(id: "11", name: "Content Delivery Network", status: .operational), ComponentSnapshot(id: "12", name: "Webhooks", status: .operational), ComponentSnapshot(id: "13", name: "Eighty Sixing", status: .operational), ComponentSnapshot(id: "14", name: "Checkout iFrame", status: .operational), ComponentSnapshot(id: "15", name: "Coupon API", status: .operational), ComponentSnapshot(id: "16", name: "Menu Services", status: .operational), ComponentSnapshot(id: "17", name: "Menu Exports", status: .operational), ComponentSnapshot(id: "18", name: "SMS Delivery", status: .operational), ComponentSnapshot(id: "19", name: "Email Delivery", status: .operational), ComponentSnapshot(id: "20", name: "Olo Accounts", status: .operational), ComponentSnapshot(id: "21", name: "Olo Invoicing", status: .operational), ComponentSnapshot(id: "22", name: "Online Ordering Integrations (Olo Loyalty)", status: .operational), ComponentSnapshot(id: "23", name: "CFE (Olo Loyalty)", status: .operational), ComponentSnapshot(id: "24", name: "Loyalty SSO (Olo Loyalty)", status: .operational), ComponentSnapshot(id: "25", name: "Infobip (Olo Loyalty)", status: .operational), ComponentSnapshot(id: "26", name: "POS (Olo Loyalty)", status: .operational), ComponentSnapshot(id: "27", name: "Payment Processing (Olo Pay)", status: .operational), ComponentSnapshot(id: "28", name: "POS Payments (Olo Pay)", status: .operational), ComponentSnapshot(id: "29", name: "Campaigns (Olo Engage)", status: .operational), ComponentSnapshot(id: "30", name: "Automations (Olo Engage)", status: .operational), ComponentSnapshot(id: "31", name: "Email (Olo Engage)", status: .operational), ComponentSnapshot(id: "32", name: "SMS (Olo Engage)", status: .operational), ComponentSnapshot(id: "33", name: "Guest Data Platform (Olo Engage)", status: .operational), ComponentSnapshot(id: "34", name: "Host App (Olo Engage)", status: .operational), ComponentSnapshot(id: "35", name: "Reservations (Olo Engage)", status: .operational), ComponentSnapshot(id: "36", name: "API (Omnivore)", status: .operational), ComponentSnapshot(id: "37", name: "Webhooks (Omnivore)", status: .operational), ComponentSnapshot(id: "38", name: "Control Panel (Omnivore)", status: .operational), ComponentSnapshot(id: "39", name: "Point of Sale Partners (Partners)", status: .operational), ComponentSnapshot(id: "40", name: "Rails Partners (Partners)", status: .operational), ComponentSnapshot(id: "41", name: "Payment Processing Partners (Partners)", status: .operational), ComponentSnapshot(id: "42", name: "Loyalty Partners (Partners)", status: .operational), ComponentSnapshot(id: "43", name: "User Authentication Partners (Partners)", status: .operational), ComponentSnapshot(id: "44", name: "Marketplace Partners (Partners)", status: .operational), ComponentSnapshot(id: "45", name: "Dispatch Partners (Partners)", status: .operational), ComponentSnapshot(id: "46", name: "Developer Portal (Developer Platform)", status: .operational), ComponentSnapshot(id: "47", name: "Sandbox (Developer Platform)", status: .operational)], []), "x"), "e-olo-after", to: dir)
-        let central = inc("c", "Service disruption: Increased Error Rates (me-central-1)", .partialOutage, "Partial Outage", "Customers should use other Regions.", minutes: 25)
+        let updates = [
+            IncidentUpdateSnapshot(id: "2", status: "Partial Outage", body: "Customers should use other Regions while we work on recovery.", createdAt: now.addingTimeInterval(-25 * 60)),
+            IncidentUpdateSnapshot(id: "1", status: "Partial Outage", body: "We are investigating increased error rates.", createdAt: now.addingTimeInterval(-180 * 60))]
+        let central = IncidentSnapshot(id: "c", name: "Service disruption: Increased Error Rates (me-central-1)", impact: .partialOutage, status: "Partial Outage",
+                                       latestUpdate: updates[0].body, updatedAt: updates[0].createdAt, updates: updates)
         let south = inc("s", "Service disruption: Increased Error Rates (me-south-1)", .partialOutage, "Partial Outage", "The Middle East (Bahrain) Region is unavailable.", minutes: 95 * 1440)
-        let aws = snap("Amazon Web Services", .partialOutage, [], [central, south])
-        let one = detail(aws.ignoring(["c"]), "aws"), all = detail(aws.ignoring(["c", "s"]), "aws")
-        try render(one, "0-before", to: dir)
-        set(["c"], flash: 0.2)
-        try render(one, "a-flash-start", to: dir)
-        set(["c"], flash: 0.2, label: true)
-        try render(one, "b-label-start", to: dir)
-        set(["c"], label: true)
-        try render(one, "b-label-after", to: dir)
-        try render(all, "b-label-two-ignored", to: dir)
-        set(["c"], dot: true)
-        try render(one, "c-dot", to: dir)
-
-        let old = inc("old", "Amman data centre offline", .partialOutage, "identified", "Traffic is being rerouted.", minutes: 57600, comps: ["a"])
-        let comps = [ComponentSnapshot(id: "a", name: "Amman, Jordan (AMM)", status: .partialOutage),
-                     ComponentSnapshot(id: "b", name: "Dashboard", status: .majorOutage), ComponentSnapshot(id: "c", name: "Workers", status: .underMaintenance)]
-        let five = [inc("n", "Dashboard login errors", .majorOutage, "investigating", "We are investigating failed logins.", minutes: 15, comps: ["b"]),
-                    inc("m", "Scheduled database maintenance in Frankfurt", .underMaintenance, "in_progress", "Maintenance is under way.", minutes: 40, comps: ["c"]),
-                    old, inc("p", "Elevated API error rates for customers in Western Europe and the Middle East", .degradedPerformance, "monitoring", "A fix is in place.", minutes: 200)]
-        set(["p", "m"], flash: 0.2, label: true)
-        try render(detail(snap("Cloudflare", .majorOutage, comps, five).ignoring(["old", "p", "m"]), "cloudflare"), "b-label-full-list", to: dir)
-
-        let suite = "hl-\(UUID().uuidString)"
-        let manager = StatusManager(defaults: UserDefaults(suiteName: suite)!)
-        var providers: [Provider] = [], snapshots: [ProviderSnapshot] = []
-        for (name, slug, status, muted, ignored) in [
-            ("Amazon Web Services", "aws", ComponentStatus.operational, false, [central]),
-            ("Google Cloud Platform", "gcp", .partialOutage, true, [central]),
-            ("Microsoft Azure Active Directory", "azure", .majorOutage, true, [central]),
-            ("Cloudflare", "cloudflare", .operational, false, [old]),
-            ("GitHub", "github", .operational, false, [])] {
-            var p = Provider(name: name, baseURL: "https://status.\(slug).com", catalogEntryId: slug)
-            p.isMuted = muted
-            providers.append(p)
-            var s = ProviderSnapshot(id: p.id, name: name, overallStatus: status, components: [], activeIncidents: [], lastUpdated: now, error: nil)
-            s.ignoredIncidents = ignored
-            snapshots.append(s)
-        }
-        manager.providers = providers
-        manager.snapshots = snapshots
-        manager.recalcWorstStatus()
-        set(["c"], dash: true)
-        try render(DashboardView().environment(manager).environment(manager.catalogStore), "d-dashboard-dot", to: dir)
-        UserDefaults.standard.removePersistentDomain(forName: suite)
+        // Late in the year before last: the longest time text.
+        let year = Calendar.current.component(.year, from: now) - 1
+        let longDate = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: year, month: 12, day: 20, hour: 12, minute: 48)))
+        let long = IncidentSnapshot(id: "l", name: "Service disruption: Increased Error Rates (me-south-1)", impact: .partialOutage, status: "Partial Outage", latestUpdate: "x", updatedAt: longDate)
+        let one = detail(snap("Amazon Web Services", .partialOutage, [], [central, south]).ignoring(["c"]), "aws")
+        let longest = detail(snap("Amazon Web Services", .partialOutage, [], [central, long]).ignoring(["c", "l"]), "aws")
+        set([]); try render(one, "0-seen\(suffix)", to: dir)
+        set(["c"], flash: 0.12); try render(one, "1-start\(suffix)", to: dir)
+        set(["c"], flash: 0.06); try render(one, "2-midfade\(suffix)", to: dir)
+        set(["c"]); try render(one, "3-after\(suffix)", to: dir)
+        set(["c"], flash: 0.12, hover: true); try render(one, "4-hover\(suffix)", to: dir)
+        set(["c"], flash: 0.12, expand: true); try render(one, "5-opened\(suffix)", to: dir)
+        set(["l"], flash: 0.12); try render(longest, "6-longest-date\(suffix)", to: dir)
+        set(["c"], flash: 0.08, neutral: true); try render(one, "7-neutral\(suffix)", to: dir)
     }
 }

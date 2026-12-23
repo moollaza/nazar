@@ -270,6 +270,23 @@ final class StatusManagerPollTests: XCTestCase {
 
     // MARK: - Better Stack polling
 
+    func testBetterStackPollFillsTheHistory() async {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd"
+        let entries = (0..<30).map { ago -> String in
+            let day = format.string(from: Calendar.current.date(byAdding: .day, value: -ago, to: Date())!)
+            return #"{"day": "\#(day)", "status": "\#(ago == 3 ? "downtime" : "operational")", "downtime_duration": \#(ago == 3 ? 600 : 0)}"#
+        }
+        let json = #"{"data": {"attributes": {"aggregate_state": "operational"}}, "included": [{"id": "r1", "type": "status_page_resource", "attributes": {"public_name": "API", "status": "operational", "status_history": [\#(entries.joined(separator: ","))]}}]}"#
+        StubURLProtocol.register(url: URL(string: "https://status.example.com/index.json")!, response: (Data(json.utf8), 200))
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy(), defaults: freshDefaults())
+        let provider = Provider(name: "BetterStack", baseURL: "https://status.example.com", type: .betterstack)
+        manager.providers = [provider]
+        await manager.poll(provider: provider)
+        XCTAssertEqual(manager.history(for: provider.id)?.days.enumerated().filter { $0.element != .clear }.map(\.offset), [24])
+    }
+
     func testPollBetterStackOperationalAppliesSnapshot() async {
         let url = URL(string: "https://status.example.com/index.json")!
         StubURLProtocol.register(url: url, response: (betterStackOperationalJSON, 200))

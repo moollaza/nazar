@@ -848,7 +848,7 @@ final class IgnoreIncidentTests: XCTestCase {
         let resolved = awsItem("Service is operating normally: Increased Error Rates", 200)
         let december = awsItem("Service disruption: Power Loss", 300)
 
-        func shown(_ items: [RSSItem]) -> ProviderSnapshot { page([:], StatusManager.rssIncidents(from: items), rollup: .newestIncident) }
+        func shown(_ items: [RSSItem]) -> ProviderSnapshot { page([:], StatusManager.rssIncidents(from: items, now: Date(timeIntervalSince1970: 400)), rollup: .newestIncident) }
         let ignore = IncidentIgnore(try XCTUnwrap(shown([june]).activeIncidents.first), in: shown([june]))
         XCTAssertEqual(shown([june]).applying([ignore]).overallStatus, .operational)
 
@@ -934,7 +934,9 @@ final class IgnoreIncidentTests: XCTestCase {
     }
 
     func testIgnoringBothAWSRegionalEventsClearsAWS() async {
-        let manager = StatusManager(session: makeSession(), notifier: Spy(), defaults: freshDefaults())
+        // The day after the feed's last update.
+        let clock = ISO8601DateFormatter().date(from: "2026-09-16T00:00:00Z")!
+        let manager = StatusManager(session: makeSession(), notifier: Spy(), defaults: freshDefaults(), now: { clock })
         let provider = Provider(name: "Amazon Web Services", baseURL: awsURL.absoluteString, type: .rss)
         manager.providers = [provider]
         StubURLProtocol.register(url: awsURL, response: (awsFeed, 200))

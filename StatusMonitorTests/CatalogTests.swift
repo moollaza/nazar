@@ -94,10 +94,11 @@ final class CatalogTests: XCTestCase {
         }
     }
 
-    func testComponentScopeOnlyOnStatuspageEntries() {
+    func testComponentScopeOnlyOnEntriesThatReadIt() {
         for entry in Catalog.bundled.entries {
             guard let ids = entry.componentIds else { continue }
-            XCTAssertEqual(entry.type, .statuspage, "\(entry.id): only the statuspage parser reads component_ids")
+            let feed = Provider(from: entry).historyFeed
+            XCTAssertTrue(entry.type == .statuspage || feed == .googleCloud(productIds: ids), "\(entry.id): nothing reads its component_ids")
             XCTAssertFalse(ids.isEmpty, "\(entry.id): an empty component_ids follows nothing; omit the key instead")
         }
     }

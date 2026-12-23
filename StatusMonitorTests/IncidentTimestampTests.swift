@@ -13,6 +13,12 @@ final class IncidentTimestampTests: XCTestCase {
         calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
     }
 
+    func testDayAddsTheYearOnlyWhenItIsAnother() {
+        let now = date(2026, 12, 23, 9, 0)
+        XCTAssertEqual(incidentDay(date(2026, 9, 15, 10, 27), now: now, calendar: calendar, locale: locale), "Sep 15")
+        XCTAssertEqual(incidentDay(date(2025, 9, 15, 10, 27), now: now, calendar: calendar, locale: locale), "Sep 15, 2025")
+    }
+
     func testTodayShowsClockTimeAndElapsed() {
         let now = date(2026, 10, 22, 9, 30)
         let text = incidentTimestamp(date(2026, 10, 22, 9, 20), now: now, calendar: calendar, locale: locale)

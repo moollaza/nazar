@@ -18,6 +18,7 @@ struct ServiceDetailView: View {
     @State private var searchText = ""
     @State private var statusFilter: StatusFilter = .all
     @State private var hasSetDefaultFilter = false
+    @State private var showsIgnored = false
 
     private var defaultFilter: StatusFilter {
         snapshot.components.contains(where: { $0.status != .operational }) ? .issuesOnly : .all
@@ -39,10 +40,53 @@ struct ServiceDetailView: View {
         return result
     }
 
-    private func incidentSection(_ title: String, _ incidents: [IncidentSnapshot], ignored: Bool) -> some View {
+    /// Such as " · 1 ignored, 2 auto-ignored".
+    private var ignoredSummary: String {
+        let user = snapshot.userIgnoredCount, auto = snapshot.autoIgnoredIds.count
+        let parts = [user > 0 ? "\(user) ignored" : nil, auto > 0 ? "\(auto) auto-ignored" : nil].compactMap { $0 }
+        return parts.isEmpty ? "" : " · " + parts.joined(separator: ", ")
+    }
+
+    private var ignoredSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            IgnoredHeader(count: snapshot.ignoredIncidents.count, isOpen: $showsIgnored)
+            if showsIgnored {
+                VStack(alignment: .leading, spacing: 0) {
+                    incidentRows(snapshot.ignoredIncidents, ignored: true)
+                }
+                .padding(.bottom, 4)
+                .transition(.opacity)
+            }
+
+            Divider()
+        }
+    }
+
+    private func incidentRows(_ incidents: [IncidentSnapshot], ignored: Bool) -> some View {
+        ForEach(Array(incidents.enumerated()), id: \.element.id) { index, incident in
+            IncidentRow(
+                incident: incident,
+                defaultExpanded: !ignored && index == 0,
+                isIgnored: ignored,
+                isAutoIgnored: snapshot.autoIgnoredIds.contains(incident.id),
+                onToggleIgnore: incident.hasEnded ? nil : {
+                    if ignored {
+                        onStopIgnoringIncident(incident.id)
+                    } else {
+                        onIgnoreIncident(incident.id)
+                    }
+                }
+            )
+            if index < incidents.count - 1 {
+                Divider().padding(.leading, 16)
+            }
+        }
+    }
+
+    private var activeSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(title)
+                Text("Active Incidents")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .textCase(.uppercase)
@@ -50,30 +94,14 @@ struct ServiceDetailView: View {
                     .padding(.top, 8)
                     .padding(.bottom, 4)
 
-                if incidents.isEmpty {
+                if snapshot.activeIncidents.isEmpty {
                     Text("No active incidents")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 6)
                 }
-                ForEach(Array(incidents.enumerated()), id: \.element.id) { index, incident in
-                    IncidentRow(
-                        incident: incident,
-                        defaultExpanded: !ignored && index == 0,
-                        isIgnored: ignored,
-                        onToggleIgnore: incident.hasEnded ? nil : {
-                            if ignored {
-                                onStopIgnoringIncident(incident.id)
-                            } else {
-                                onIgnoreIncident(incident.id)
-                            }
-                        }
-                    )
-                    if index < incidents.count - 1 {
-                        Divider().padding(.leading, 16)
-                    }
-                }
+                incidentRows(snapshot.activeIncidents, ignored: false)
             }
             .padding(.bottom, 4)
 
@@ -151,7 +179,7 @@ struct ServiceDetailView: View {
 
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     Text("Updated \(coarseTimeAgo(snapshot.lastUpdated, now: context.date))"
-                         + (snapshot.ignoredIncidents.isEmpty ? "" : " · \(snapshot.ignoredIncidents.count) ignored"))
+                         + ignoredSummary)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -169,12 +197,12 @@ struct ServiceDetailView: View {
             // trapped the user until they force-quit the app.
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    // Active incidents, then the ones the user ignored
+                    // Active incidents, then the ignored ones, closed until asked for
                     if snapshot.hasActiveIncidents || !snapshot.ignoredIncidents.isEmpty {
-                        incidentSection("Active Incidents", snapshot.activeIncidents, ignored: false)
+                        activeSection
                     }
                     if !snapshot.ignoredIncidents.isEmpty {
-                        incidentSection("Ignored (\(snapshot.ignoredIncidents.count))", snapshot.ignoredIncidents, ignored: true)
+                        ignoredSection
                     }
 
                     // Search + filter bar
@@ -286,7 +314,8 @@ struct ServiceDetailView: View {
             }
         }
         .onChange(of: snapshot.id) {
-            // Reset filter default when navigating to a different service
+            // Start over when navigating to a different service
+            showsIgnored = false
             statusFilter = defaultFilter
             searchText = ""
             hasSetDefaultFilter = true
@@ -305,15 +334,17 @@ struct IncidentRow: View {
     let incident: IncidentSnapshot
     let defaultExpanded: Bool
     var isIgnored = false
+    var isAutoIgnored = false
     var onToggleIgnore: (() -> Void)?
     @State private var isExpanded: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
-    init(incident: IncidentSnapshot, defaultExpanded: Bool, isIgnored: Bool = false, onToggleIgnore: (() -> Void)? = nil) {
+    init(incident: IncidentSnapshot, defaultExpanded: Bool, isIgnored: Bool = false, isAutoIgnored: Bool = false, onToggleIgnore: (() -> Void)? = nil) {
         self.incident = incident
         self.defaultExpanded = defaultExpanded
         self.isIgnored = isIgnored
+        self.isAutoIgnored = isAutoIgnored
         self.onToggleIgnore = onToggleIgnore
         self._isExpanded = State(initialValue: defaultExpanded)
     }
@@ -380,7 +411,12 @@ struct IncidentRow: View {
                         // Expanded, the timeline's first entry shows this
                         // same time, so the meta row counts updates instead.
                         if isExpanded && !incident.updates.isEmpty {
-                            Text(incident.updates.count == 1 ? "1 update" : "\(incident.updates.count) updates")
+                            Text((isAutoIgnored ? "Auto-ignored · " : "")
+                                 + (incident.updates.count == 1 ? "1 update" : "\(incident.updates.count) updates"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        } else if isAutoIgnored {
+                            Text("Auto-ignored, no AWS update since \(incidentDay(date))")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         } else {
@@ -466,6 +502,42 @@ struct IncidentRow: View {
     }
 }
 
+/// Opens and closes the list of ignored incidents.
+private struct IgnoredHeader: View {
+    let count: Int
+    @Binding var isOpen: Bool
+    @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { isOpen.toggle() }
+        } label: {
+            HStack(spacing: 6) {
+                Text("Ignored (\(count))")
+                    .font(.caption2)
+                    .textCase(.uppercase)
+                Spacer()
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .rotationEffect(.degrees(isOpen ? 0 : -90))
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // Outside the button, so its focus ring clears the panel's edges.
+        .padding(.horizontal, 4)
+        .background(isHovered ? Color(nsColor: .quaternarySystemFill) : .clear)
+        .onHover { isHovered = $0 }
+        .accessibilityLabel("Ignored, \(count) \(count == 1 ? "incident" : "incidents")")
+        .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+        .accessibilityIdentifier("ignored-incidents")
+    }
+}
+
 private struct IncidentTimestampText: View {
     let date: Date
 
@@ -476,6 +548,21 @@ private struct IncidentTimestampText: View {
                 .foregroundStyle(.secondary)
         }
     }
+}
+
+/// "Sep 15", with the year when it isn't this one.
+func incidentDay(_ date: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
+    let isThisYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+    return formatted(date, isThisYear ? "MMMd" : "yMMMd", calendar: calendar, locale: locale)
+}
+
+private func formatted(_ date: Date, _ template: String, calendar: Calendar, locale: Locale) -> String {
+    let formatter = DateFormatter()
+    formatter.calendar = calendar
+    formatter.timeZone = calendar.timeZone
+    formatter.locale = locale
+    formatter.setLocalizedDateFormatFromTemplate(template)
+    return formatter.string(from: date)
 }
 
 /// Clock time plus elapsed time, so a long-running incident shows when each
@@ -491,12 +578,7 @@ func incidentTimestamp(_ date: Date, now: Date = Date(), calendar: Calendar = .c
     } else {
         template = "yMMMdjmm"
     }
-    let formatter = DateFormatter()
-    formatter.calendar = calendar
-    formatter.timeZone = calendar.timeZone
-    formatter.locale = locale
-    formatter.setLocalizedDateFormatFromTemplate(template)
-    let clock = formatter.string(from: date)
+    let clock = formatted(date, template, calendar: calendar, locale: locale)
     // Under a minute ahead is clock skew, not a plan.
     guard date.timeIntervalSince(now) < 60 else { return clock }
     return "\(clock) (\(coarseTimeAgo(date, now: now)))"

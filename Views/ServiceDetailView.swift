@@ -1,5 +1,14 @@
 import SwiftUI
 
+/// Throwaway: switches for the highlight renders.
+enum HighlightProto {
+    nonisolated(unsafe) static var ids: Set<String> = []
+    nonisolated(unsafe) static var flash = 0.0
+    nonisolated(unsafe) static var label = false
+    nonisolated(unsafe) static var dot = false
+    nonisolated(unsafe) static var dashboardDot = false
+}
+
 enum StatusFilter: String, CaseIterable {
     case all = "All"
     case issuesOnly = "Issues Only"
@@ -318,6 +327,8 @@ struct IncidentRow: View {
         self._isExpanded = State(initialValue: defaultExpanded)
     }
 
+    private var isNew: Bool { isIgnored && HighlightProto.ids.contains(incident.id) }
+
     private static let metaRowHeight: CGFloat = 20
 
     private var latestUpdateDate: Date? {
@@ -376,6 +387,16 @@ struct IncidentRow: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.caption2)
                         .hidden()
+                    if isNew && HighlightProto.dot {
+                        Circle().fill(Color.accentColor).frame(width: 6, height: 6)
+                    }
+                    if isNew && HighlightProto.label && !isExpanded {
+                        Text("New update")
+                            .font(.caption2)
+                            .fontWeight(.medium)
+                            .foregroundStyle(.primary)
+                            .fixedSize()
+                    }
                     if let date = latestUpdateDate {
                         // Expanded, the timeline's first entry shows this
                         // same time, so the meta row counts updates instead.
@@ -412,6 +433,7 @@ struct IncidentRow: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: toggleExpanded)
             .background(isHovered ? Color(nsColor: .quaternarySystemFill) : .clear)
+            .background(Color.accentColor.opacity(isNew ? HighlightProto.flash : 0))
             .onHover { isHovered = $0 }
 
             // Expanded body: timeline if present, else latestUpdate

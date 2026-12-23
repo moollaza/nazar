@@ -846,6 +846,9 @@ struct ProviderRowView: View {
                     .foregroundStyle(Color(nsColor: .rowSecondary))
                     .fixedSize()
                     .help(ignoredText)
+                if HighlightProto.dashboardDot, snapshot.ignoredIncidents.contains(where: { HighlightProto.ids.contains($0.id) }) {
+                    Circle().fill(Color.accentColor).frame(width: 6, height: 6).padding(.leading, -4)
+                }
             }
         }
     }

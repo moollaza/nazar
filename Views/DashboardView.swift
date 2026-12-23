@@ -104,6 +104,8 @@ struct DashboardView: View {
                     canReport: snapshot.error?.suggestsWrongEntry(
                         othersWorking: manager.snapshots.contains { $0.id != snapshot.id && $0.error == nil }
                     ) ?? false,
+                    onIgnoreIncident: { manager.ignoreIncident($0, for: snapshot.id) },
+                    onStopIgnoringIncident: { manager.stopIgnoringIncident($0, for: snapshot.id) },
                     onBack: {
                         withAnimation(.easeInOut(duration: 0.2)) {
                             selectedProviderId = nil
@@ -814,6 +816,11 @@ struct ProviderRowView: View {
         }
     }
 
+    private var ignoredText: String {
+        let count = snapshot.ignoredIncidents.count
+        return count == 1 ? "1 incident ignored" : "\(count) incidents ignored"
+    }
+
     private var isRecovered: Bool {
         if case .recovered = rowStatus { return true }
         return false
@@ -831,6 +838,14 @@ struct ProviderRowView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .help("Notifications muted")
+            }
+
+            if !snapshot.ignoredIncidents.isEmpty {
+                Text("\(snapshot.ignoredIncidents.count) ignored")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                    .help(ignoredText)
             }
         }
     }
@@ -891,7 +906,7 @@ struct ProviderRowView: View {
         )
         .onHover { hovering in isHovered = hovering }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(snapshot.name), \(statusLabel)\(isMuted ? ", muted" : "")\(historyDisplay.accessibilityText)")
+        .accessibilityLabel("\(snapshot.name), \(statusLabel)\(isMuted ? ", muted" : "")\(snapshot.ignoredIncidents.isEmpty ? "" : ", \(ignoredText)")\(historyDisplay.accessibilityText)")
         .accessibilityHint("Double-click to view details")
         .accessibilityIdentifier("service-row-\(catalogId ?? snapshot.name)")
         .accessibilityAction(named: isMuted ? "Unmute" : "Mute") { onToggleMute?() }

@@ -199,9 +199,12 @@ struct Provider: Identifiable, Codable, Equatable {
     /// from the catalog on load and when the catalog changes. The saved copy
     /// keeps the scope when the catalog no longer lists the service.
     var componentIds: [String]?
+    /// Incidents the user chose to ignore. They don't count toward status or
+    /// notify, and an entry is dropped once its incident ends.
+    var incidentIgnores: [IncidentIgnore] = []
 
     enum CodingKeys: String, CodingKey {
-        case id, name, baseURL, type, pollIntervalSeconds, isEnabled, catalogEntryId, isMuted, componentIds
+        case id, name, baseURL, type, pollIntervalSeconds, isEnabled, catalogEntryId, isMuted, componentIds, incidentIgnores
     }
 
     init(name: String, baseURL: String, type: ProviderType = .statuspage, pollIntervalSeconds: Int = 60, isEnabled: Bool = true, catalogEntryId: String? = nil, isMuted: Bool = false, componentIds: [String]? = nil) {
@@ -231,6 +234,7 @@ struct Provider: Identifiable, Codable, Equatable {
         catalogEntryId = try container.decodeIfPresent(String.self, forKey: .catalogEntryId)
         isMuted = try container.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
         componentIds = try container.decodeIfPresent([String].self, forKey: .componentIds)
+        incidentIgnores = try container.decodeIfPresent([IncidentIgnore].self, forKey: .incidentIgnores) ?? []
     }
 
     /// True when both poll the same page for the same components.
@@ -521,7 +525,7 @@ struct BetterStackAttributes: Codable {
     // status_page_resource
     let publicName: String?        // display name of the monitored resource
     let status: String?            // "operational", "degraded", "downtime", "maintenance", "not_monitored"
-    let statusPageSectionId: BetterStackSectionID?
+    let statusPageSectionId: BetterStackReferenceID?
     // status_page_section
     let name: String?              // section display name
     // status_update
@@ -531,6 +535,7 @@ struct BetterStackAttributes: Codable {
     let title: String?
     let reportType: String?        // "incident", "maintenance", …
     let reportAggregateState: String?  // "resolved" means the report is closed
+    let affectedResources: [BetterStackAffectedResource]?
 
     enum CodingKeys: String, CodingKey {
         case name, status, message, title
@@ -539,12 +544,24 @@ struct BetterStackAttributes: Codable {
         case publishedAt = "published_at"
         case reportType = "report_type"
         case reportAggregateState = "aggregate_state"
+        case affectedResources = "affected_resources"
     }
 }
 
-/// A resource names its section by number, while the section's own `id` is a
-/// string. Either form is read, so a type change can't fail the whole page.
-struct BetterStackSectionID: Codable {
+struct BetterStackAffectedResource: Codable {
+    let resourceId: BetterStackReferenceID?
+    let status: String?
+
+    enum CodingKeys: String, CodingKey {
+        case status
+        case resourceId = "status_page_resource_id"
+    }
+}
+
+/// Better Stack refers to a section or resource by number or string, while
+/// that item's own `id` is a string. Either form is read, so a type change
+/// can't fail the whole page.
+struct BetterStackReferenceID: Codable {
     let value: String
 
     init(from decoder: Decoder) throws {
@@ -601,6 +618,12 @@ enum ComponentStatus: String, Codable, Comparable, CaseIterable {
 
     static func < (lhs: ComponentStatus, rhs: ComponentStatus) -> Bool {
         lhs.severity < rhs.severity
+    }
+
+    /// No worse than `known`. Maintenance and degraded rank the same, but a
+    /// component that is degraded after maintenance is a new problem.
+    func isCovered(by known: ComponentStatus) -> Bool {
+        severity <= known.severity && !(self == .degradedPerformance && known == .underMaintenance)
     }
 
     var label: String {
@@ -1126,19 +1149,253 @@ struct ProviderSnapshot: Identifiable {
     var activeIncidents: [IncidentSnapshot]
     var lastUpdated: Date
     var error: PollError?
+    /// Incidents the user ignored, kept out of `activeIncidents` and status.
+    var ignoredIncidents: [IncidentSnapshot] = []
+    /// How incidents set overall status once some are ignored.
+    var rollup: IncidentRollup = .componentsAndIncidents
+    /// Statuses the page reports outside its component list: for a component it
+    /// doesn't name, or for the page as a whole. They count toward overall
+    /// status but have no row to show.
+    var unlistedComponents: [ComponentSnapshot] = []
+
+    /// The panel shows at most this many active incidents.
+    static let incidentLimit = 5
 
     var hasActiveIncidents: Bool { !activeIncidents.isEmpty }
 
     /// The last check's error, when no earlier components or incidents remain to show.
     var unreadableError: PollError? {
-        components.isEmpty && activeIncidents.isEmpty ? error : nil
+        components.isEmpty && activeIncidents.isEmpty && ignoredIncidents.isEmpty ? error : nil
     }
+
+    /// The snapshot to show for a parsed page, whose `activeIncidents` is every
+    /// open incident: the ignored ones move to `ignoredIncidents`, and overall
+    /// status comes from what is left. A page's own rollup can't be used,
+    /// because it counts the ignored incidents too.
+    func applying(_ ignores: [IncidentIgnore]) -> ProviderSnapshot {
+        var result = self
+        var active: [IncidentSnapshot] = []
+        var inEffect: [IncidentIgnore] = []
+        let holding = self.holding(ignores)
+        for incident in activeIncidents {
+            if !incident.hasEnded, let ignore = holding.first(where: { $0.matches(incident) }) {
+                result.ignoredIncidents.append(incident)
+                inEffect.append(ignore)
+            } else {
+                active.append(incident)
+            }
+        }
+        result.activeIncidents = Array(active.prefix(Self.incidentLimit))
+        guard !inEffect.isEmpty else { return result }
+        let componentMax = (components + unlistedComponents)
+            .filter { !isExplained($0, by: result.ignoredIncidents, inEffect, notBy: active) }
+            .map(\.status).max() ?? .operational
+        let incidentMax = active.map(\.impact).max() ?? .operational
+        switch rollup {
+        case .componentsAndIncidents: result.overallStatus = min(max(componentMax, incidentMax), overallStatus)
+        case .components(let countsNewIncidents):
+            let new = active.filter { incident in !inEffect.contains { $0.alreadyKnew(incident.id, incident.impact) } }
+            let newMax = countsNewIncidents ? new.map(\.impact).max() ?? .operational : .operational
+            result.overallStatus = min(max(componentMax, newMax), overallStatus)
+        case .incidents: result.overallStatus = min(incidentMax, overallStatus)
+        case .newestIncident: result.overallStatus = Self.newestStatus(active, inEffect: inEffect)
+        }
+        return result
+    }
+
+    /// True when only ignored incidents account for the component's status:
+    /// one of them lists it, or it was already this bad when the user ignored
+    /// an incident that lists none. It keeps counting while an active incident
+    /// lists it, or may be the cause and doesn't count itself.
+    private func isExplained(_ component: ComponentSnapshot, by ignored: [IncidentSnapshot], _ inEffect: [IncidentIgnore], notBy active: [IncidentSnapshot]) -> Bool {
+        if active.contains(where: { $0.componentIds.contains(component.id) }) { return false }
+        if ignored.contains(where: { $0.componentIds.contains(component.id) }) { return true }
+        if rollup == .components(countsNewIncidents: false), active.contains(where: { $0.couldExplain(component) }) { return false }
+        return inEffect.contains { $0.accountsFor(component) }
+    }
+
+    /// The ignores that still hold: their incident is open and no worse than it
+    /// was. Where an incident that isn't ignored lists the same component, the
+    /// component's status says nothing about the ignored one.
+    fileprivate func holding(_ ignores: [IncidentIgnore]) -> [IncidentIgnore] {
+        let others = activeIncidents.filter { incident in !incident.hasEnded && !ignores.contains { $0.matches(incident) } }
+        let shared = Set(others.flatMap(\.componentIds))
+        return ignores.filter { ignore in
+            guard let incident = activeIncidents.first(where: ignore.matches) else { return false }
+            return !ignore.isExceeded(by: incident, listing: (components + unlistedComponents).filter { incident.componentIds.contains($0.id) && !shared.contains($0.id) })
+        }
+    }
+
+    /// The ignores once the user adds one for `incident`. What the page shows
+    /// for any of them by now is accepted for all of them.
+    func ignoring(_ incident: IncidentSnapshot, with ignores: [IncidentIgnore]) -> [IncidentIgnore] {
+        var result = holding(ignores.filter { $0.id != incident.id }) + [IncidentIgnore(incident, in: self)]
+        let ids = result.reduce(into: Set()) { $0.formUnion($1.accountedFor(in: self)) }
+        for index in result.indices {
+            result[index].accept(ids, in: self)
+            result[index].refresh(incident)
+        }
+        return result
+    }
+
+    /// The ignores to keep after a poll.
+    func keeping(_ ignores: [IncidentIgnore]) -> [IncidentIgnore] {
+        holding(ignores).compactMap { $0.updated(for: self) }
+    }
+
+    /// In a feed, the incidents older than this one.
+    fileprivate func incidents(hiddenBy id: String) -> [IncidentSnapshot] {
+        Array(activeIncidents.drop { $0.id != id }.dropFirst())
+    }
+
+    /// The newest remaining incident's status. One the ignored incident was
+    /// hiding counts for no more than the ignored one did: ignoring an incident
+    /// must not make a service look worse.
+    private static func newestStatus(_ active: [IncidentSnapshot], inEffect: [IncidentIgnore]) -> ComponentStatus {
+        guard let newest = active.first else { return .operational }
+        return inEffect.filter { $0.alreadyKnew(newest.id, newest.impact) }
+            .reduce(newest.impact) { min($0, $1.impact) }
+    }
+}
+
+/// One incident the user chose to ignore, and what else was wrong at the time.
+/// A problem that is new or worse still shows, and so does this incident once
+/// it gets worse.
+struct IncidentIgnore: Codable, Equatable {
+    let id: String
+    let impact: ComponentStatus
+    /// How bad each component that ignored incidents account for was when the
+    /// user last pressed Ignore. Checked for the ones this incident lists, then
+    /// or later.
+    private(set) var accepted: [String: ComponentStatus]
+    /// The components the incident has listed since it was ignored. Some pages
+    /// stop listing one once it recovers.
+    private var listed: Set<String>
+    /// When the incident's latest update was posted.
+    private(set) var postedAt: Date?
+    /// Other trouble the page already had, by component or incident id:
+    /// - when this incident lists no components (common on incident.io pages),
+    ///   the ones in trouble that no other incident listed
+    /// - the page's own status, when nothing it lists explains it
+    /// - on a page whose incidents don't count, the other open ones
+    /// - in a feed, the older incidents this one was hiding
+    private(set) var known: [String: ComponentStatus]
+
+    init(_ incident: IncidentSnapshot, in page: ProviderSnapshot) {
+        id = incident.id
+        impact = incident.impact
+        accepted = [:]
+        listed = Set(incident.componentIds)
+        postedAt = incident.updatedAt
+        let claimed = Set(page.activeIncidents.flatMap(\.componentIds))
+        var trouble = (page.components + page.unlistedComponents)
+            .filter { $0.isPage ? incident.isSameKind(as: $0) : incident.couldExplain($0) && !claimed.contains($0.id) }
+            .map { ($0.id, $0.status) }
+        switch page.rollup {
+        case .components(countsNewIncidents: true):
+            trouble += page.activeIncidents.filter { $0.id != incident.id && $0.listsComponents }.map { ($0.id, $0.impact) }
+        case .newestIncident:
+            trouble += page.incidents(hiddenBy: id).map { ($0.id, $0.impact) }
+        case .components, .componentsAndIncidents, .incidents:
+            break
+        }
+        known = Dictionary(trouble.filter { $0.1 != .operational }, uniquingKeysWith: max)
+        accept(accountedFor(in: page), in: page)
+    }
+
+    fileprivate func accountedFor(in page: ProviderSnapshot) -> Set<String> {
+        Set(known.keys).union(page.activeIncidents.first(where: matches)?.componentIds ?? [])
+    }
+
+    fileprivate mutating func accept(_ ids: Set<String>, in page: ProviderSnapshot) {
+        for component in page.components + page.unlistedComponents
+        where ids.contains(component.id) && !component.status.isCovered(by: acceptedLevel(of: component)) {
+            accepted[component.id] = component.status
+        }
+    }
+
+    private func acceptedLevel(of component: ComponentSnapshot) -> ComponentStatus {
+        accepted[component.id] ?? .operational
+    }
+
+    /// Lowers a known incident to the level it has now that it is ignored too.
+    fileprivate mutating func refresh(_ incident: IncidentSnapshot) {
+        if alreadyKnew(incident.id, incident.impact) { known[incident.id] = incident.impact }
+    }
+
+    func matches(_ incident: IncidentSnapshot) -> Bool {
+        guard incident.id == id else { return false }
+        guard incident.idIsReused else { return true }
+        // A later incident under the same id doesn't have the ignored post.
+        return incident.updatedAt == postedAt || incident.updates.contains { $0.createdAt == postedAt }
+    }
+
+    /// True once the incident is worse than when it was ignored. Its impact and
+    /// its components are compared apart, because pages set them apart: a
+    /// critical incident can list components that are only degraded.
+    func isExceeded(by incident: IncidentSnapshot, listing components: [ComponentSnapshot]) -> Bool {
+        if incident.impactIsItsOwn, !incident.impact.isCovered(by: impact) { return true }
+        return components.contains { component in
+            !component.status.isCovered(by: acceptedLevel(of: component))
+                && !(component.status == .underMaintenance && impact == .underMaintenance)
+        }
+    }
+
+    func alreadyKnew(_ id: String, _ status: ComponentStatus) -> Bool {
+        known[id].map { status.isCovered(by: $0) } ?? false
+    }
+
+    /// A page's own status can trail its incidents, so it is also accounted for
+    /// when it is no worse than this one.
+    func accountsFor(_ component: ComponentSnapshot) -> Bool {
+        alreadyKnew(component.id, component.status) || (component.isPage && component.status.isCovered(by: impact))
+    }
+
+    /// The ignore to keep after a poll, or nil when its incident is gone. What
+    /// has recovered is no longer known, so it counts if it breaks again,
+    /// unless this incident has listed it.
+    func updated(for page: ProviderSnapshot) -> IncidentIgnore? {
+        guard let incident = page.activeIncidents.first(where: matches) else { return nil }
+        let incidents = page.rollup == .newestIncident ? page.incidents(hiddenBy: id) : page.activeIncidents
+        let components = page.components + page.unlistedComponents
+        var inTrouble = Set(components.filter { $0.status != .operational }.map(\.id))
+        inTrouble.formUnion(incidents.filter { !$0.hasEnded }.map(\.id))
+        var result = self
+        result.postedAt = incident.updatedAt
+        result.known = known.filter { inTrouble.contains($0.key) }
+        result.listed.formUnion(incident.componentIds)
+        result.accepted = accepted.filter { inTrouble.contains($0.key) || result.listed.contains($0.key) }
+        return result
+    }
+}
+
+/// How a page's incidents add up to its status.
+enum IncidentRollup: Equatable {
+    /// The worst component or incident counts.
+    case componentsAndIncidents
+    /// Only components count. Incidents are listed, but a page can keep one open
+    /// after everything it affected has recovered. `countsNewIncidents` when the
+    /// page doesn't say that outright: an incident posted while another is
+    /// ignored then counts, in case it is why the page is in trouble.
+    case components(countsNewIncidents: Bool)
+    /// Only incidents count. Component statuses are worked out from them.
+    case incidents
+    /// Only the newest incident counts. RSS feeds keep old items that never get
+    /// a "resolved" entry, so their status is the newest item's.
+    case newestIncident
 }
 
 struct ComponentSnapshot: Identifiable {
     let id: String
     let name: String
     let status: ComponentStatus
+
+    /// The page's own status, for an unlisted component.
+    static func page(_ status: ComponentStatus) -> ComponentSnapshot {
+        ComponentSnapshot(id: "page", name: "page", status: status)
+    }
+
+    var isPage: Bool { id == "page" }
 }
 
 struct IncidentSnapshot: Identifiable {
@@ -1149,8 +1406,21 @@ struct IncidentSnapshot: Identifiable {
     let latestUpdate: String?
     let updatedAt: Date?
     let updates: [IncidentUpdateSnapshot]
+    /// Components the page lists as affected now.
+    let componentIds: [String]
+    /// False when the page doesn't say which components the incident affects.
+    let listsComponents: Bool
+    /// True for an RSS item that says its incident is over. Feeds keep those,
+    /// while status pages list only open incidents.
+    let hasEnded: Bool
+    /// True when a later incident can have the same id (AWS names only the
+    /// service and region).
+    let idIsReused: Bool
+    /// False when the page doesn't rate the incident, so `impact` is the page's
+    /// own status and moves with everything else on it.
+    let impactIsItsOwn: Bool
 
-    init(id: String, name: String, impact: ComponentStatus, status: String, latestUpdate: String?, updatedAt: Date?, updates: [IncidentUpdateSnapshot] = []) {
+    init(id: String, name: String, impact: ComponentStatus, status: String, latestUpdate: String?, updatedAt: Date?, updates: [IncidentUpdateSnapshot] = [], componentIds: [String] = [], listsComponents: Bool? = nil, hasEnded: Bool = false, idIsReused: Bool = false, impactIsItsOwn: Bool = true) {
         self.id = id
         self.name = name
         self.impact = impact
@@ -1158,6 +1428,22 @@ struct IncidentSnapshot: Identifiable {
         self.latestUpdate = latestUpdate
         self.updatedAt = updatedAt
         self.updates = updates
+        self.componentIds = componentIds
+        self.listsComponents = listsComponents ?? !componentIds.isEmpty
+        self.hasEnded = hasEnded
+        self.idIsReused = idIsReused
+        self.impactIsItsOwn = impactIsItsOwn
+    }
+
+    /// True for a component in trouble that this incident doesn't list because
+    /// it lists none.
+    func couldExplain(_ component: ComponentSnapshot) -> Bool {
+        !listsComponents && component.status != .operational && isSameKind(as: component)
+    }
+
+    /// Maintenance explains only maintenance.
+    func isSameKind(as component: ComponentSnapshot) -> Bool {
+        (component.status == .underMaintenance) == (impact == .underMaintenance)
     }
 }
 

@@ -109,3 +109,66 @@ class RSSStatusParser: NSObject, XMLParserDelegate {
         }
     }
 }
+
+/// Which event an RSS item belongs to. Most feeds post one item per incident,
+/// keyed by guid. These don't:
+/// - AWS posts one item per update, with guids like
+///   `https://status.aws.amazon.com/#ec2-us-east-1_1772556000`. The part before
+///   the time names the service and region, and is reused by later incidents.
+/// - Google Cloud ids end in `<incident>.<update>`.
+/// - Trimble Viewpoint guids are `/<incident>/<update>`.
+/// - An item with no guid is known by its title and date, because feeds repeat
+///   titles.
+/// - xAI posts one item per affected product under one guid, told apart only by
+///   the `[Product]` its title starts with.
+struct RSSEventKey {
+    let id: String
+    var region: String?
+    /// True when a later incident can have the same id.
+    var isReused = false
+
+    init(_ item: RSSItem, feed: String) {
+        guard let guid = item.guid, !guid.isEmpty else {
+            id = [item.title, item.pubDate?.ISO8601Format()].compactMap { $0 }.joined(separator: " ")
+            return
+        }
+        let awsPrefix = "https://status.aws.amazon.com/#"
+        if guid.hasPrefix(awsPrefix) {
+            isReused = true
+            let key = guid.dropFirst(awsPrefix.count)
+                .replacingOccurrences(of: "_[0-9]+$", with: "", options: .regularExpression)
+            id = key
+            region = Self.awsRegion(in: key)
+        } else if guid.hasPrefix("tag:status.cloud.google.com,"), let dot = guid.lastIndex(of: "."),
+                  let feed = guid.range(of: ":feed:"), dot > feed.upperBound {
+            id = String(guid[..<dot])
+        } else if let incident = guid.range(of: "^/[0-9]+(?=/[0-9]+$)", options: .regularExpression) {
+            id = String(guid[incident])
+        } else if URL(string: feed)?.host == "status.x.ai",
+                  let product = item.title.range(of: #"^\[[^\]]+\]"#, options: .regularExpression) {
+            id = "\(guid) \(item.title[product])"
+        } else {
+            id = guid
+        }
+    }
+
+    /// AWS says so in the title. Its updates can mention a resolved part of an
+    /// incident that is still open.
+    func saysEnded(_ item: RSSItem) -> Bool {
+        if isReused {
+            let title = item.title.lowercased()
+            return title.contains("resolved") || title.contains("operating normally")
+        }
+        return StatusManager.rssStatusHeuristic(title: item.title, description: item.description) == .operational
+    }
+
+    /// `multipleservices-me-central-1` → `me-central-1`;
+    /// `ec2-us-gov-west-1` → `us-gov-west-1`; `route53` → nil.
+    private static func awsRegion(in key: String) -> String? {
+        let parts = key.split(separator: "-")
+        guard parts.count >= 4, parts.last?.allSatisfy(\.isNumber) == true else { return nil }
+        let length = parts[parts.count - 3] == "gov" ? 4 : 3
+        guard parts.count > length else { return nil }
+        return parts.suffix(length).joined(separator: "-")
+    }
+}

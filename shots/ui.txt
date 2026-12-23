@@ -1,0 +1,33 @@
+
+    private func shoot(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+    func testShots() {
+        for (mode, args) in [("light", [String]()), ("dark", ["-UITestDark"])] {
+            let app = launch(["-UITestOpenSettingsAt", "Catalog"] + args)
+            setGitHubMonitored(true, in: app)
+            app.windows["Nazar Settings"].typeKey("w", modifierFlags: .command)
+            openPanelFromMenuBar(app)
+            let row = githubRow(in: app)
+            XCTAssertTrue(row.waitForExistence(timeout: 30))
+            func simulate() { row.rightClick(); app.menuItems["Simulate Major Outage"].click(); row.click() }
+            simulate()
+            app.buttons["incident-ignore"].click()
+            let list = app.buttons["ignored-incidents"]
+            XCTAssertTrue(list.waitForExistence(timeout: 5))
+            app.buttons["detail-back"].click()
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            simulate()
+            XCTAssertTrue(list.waitForExistence(timeout: 5))
+            sleep(1); shoot("closed-\(mode)")
+            list.hover(); sleep(1); shoot("hover-\(mode)")
+            app.buttons["detail-back"].hover()
+            for n in 1...4 { app.typeKey(.tab, modifierFlags: []); usleep(400_000); shoot("focus\(n)-\(mode)") }
+            list.click(); sleep(1); shoot("open-\(mode)")
+            app.terminate()
+        }
+    }
+}

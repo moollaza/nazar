@@ -363,38 +363,39 @@ final class JourneyUITests: XCTestCase {
         XCTAssertTrue(ignore.waitForExistence(timeout: 5), "Stop Ignoring should bring it back")
     }
 
-    private func shoot(_ name: String) {
-        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        a.name = name
-        a.lifetime = .keepAlways
-        add(a)
-    }
-    private func shots(_ mode: String, _ args: [String]) {
-        let app = launch(["-HLAll", "-UITestOpenSettingsAt", "Catalog"] + args)
-        setGitHubMonitored(true, in: app)
-        app.windows["Nazar Settings"].typeKey("w", modifierFlags: .command)
-        openPanelFromMenuBar(app)
+    func testAnIgnoredIncidentThatChangesIsMarkedUntilItsListIsShown() {
+        let app = launchWithGitHubInPanel()
         let row = githubRow(in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 30))
-        row.rightClick()
-        app.menuItems["Simulate Major Outage"].click()
-        row.click()
+        func simulateAndOpen() {
+            row.rightClick()
+            app.menuItems["Simulate Major Outage"].click()
+            row.click()
+        }
+        simulateAndOpen()
         let ignore = app.buttons["incident-ignore"]
         XCTAssertTrue(ignore.waitForExistence(timeout: 5))
         ignore.click()
-        let list = app.buttons["ignored-incidents"]
-        XCTAssertTrue(list.waitForExistence(timeout: 5))
-        sleep(1)
-        shoot("run-closed-\(mode)")
-        list.click()
-        sleep(1)
-        shoot("run-open-\(mode)")
-        app.terminate()
-    }
-    func testAccess() {
-        shots("dot-light", ["-HLDotOnly"])
-        shots("dot-dark", ["-HLDotOnly", "-UITestDark"])
-        shots("dot-label-light", [])
-        shots("dot-label-dark", ["-UITestDark"])
+        let ignored = app.buttons["ignored-incidents"]
+        XCTAssertTrue(ignored.waitForExistence(timeout: 5))
+        XCTAssertEqual(ignored.value as? String, "Collapsed", "Nothing has changed yet")
+
+        // Simulating again gives the incident a new date.
+        app.buttons["detail-back"].click()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        simulateAndOpen()
+        XCTAssertTrue(ignored.waitForExistence(timeout: 5))
+        XCTAssertEqual(ignored.value as? String, "Collapsed, new update")
+
+        let title = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Simulated Major Outage' AND identifier == ''")).firstMatch
+        ignored.click()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String, "New update")
+
+        ignored.click()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(ignored.value as? String, "Collapsed", "The list was shown, so the update is seen")
+        ignored.click()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(title.value as? String, "New update")
     }
 }

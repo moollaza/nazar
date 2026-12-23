@@ -466,8 +466,8 @@ extension StatuspageComponentMember {
 extension StatuspageComponent: StatuspageComponentMember {}
 extension StatuspageComponentRef: StatuspageComponentMember {}
 
-struct StatuspageIncidentUpdate: Codable, Identifiable {
-    let id: String
+struct StatuspageIncidentUpdate: Codable {
+    let id: String?          // optional: some incident.io pages send updates without one
     let status: String
     let body: String?        // optional — incident.io variants sometimes omit body
     let createdAt: String?   // optional — some responses omit created_at on silently-created updates
@@ -926,14 +926,30 @@ struct DatadogConfig: Codable {
     let components: [DatadogComponent]
     let incidents: [DatadogIncident]?
     let maintenances: [DatadogMaintenance]?
+
+    /// The components in page order, with each group replaced by its members.
+    var flattenedComponents: [(component: DatadogComponent, group: String?)] {
+        DatadogComponent.inPageOrder(components).flatMap { top in
+            top.components.map { members in
+                DatadogComponent.inPageOrder(members).map { ($0, top.name) }
+            } ?? [(top, nil)]
+        }
+    }
 }
 
 struct DatadogComponent: Codable {
     let id: String
     let name: String
+    /// Missing on a group, whose members carry the status.
     let status: String?
     let position: Int?
     let type: String?
+    /// A group's members.
+    let components: [DatadogComponent]?
+
+    static func inPageOrder(_ components: [DatadogComponent]) -> [DatadogComponent] {
+        components.sorted { ($0.position ?? Int.max) < ($1.position ?? Int.max) }
+    }
 }
 
 struct DatadogIncident: Codable {
@@ -949,19 +965,24 @@ struct DatadogIncident: Codable {
     let timeline: [DatadogTimelineEntry]?
 }
 
-/// Maintenances share the incident shape, plus the scheduled window.
+/// `maintenances` is history too, but unlike incidents its entries carry no
+/// `resolved` flag: `currentStatus` goes scheduled, in_progress, completed,
+/// or ends as canceled.
 struct DatadogMaintenance: Codable {
     let id: String
     let title: String?
-    let description: String?
+    let scheduledDescription: String?
     let currentStatus: String?
-    let resolved: Bool?
-    let scheduledStartDate: String?
-    let scheduledEndDate: String?
+    let startDate: String?
+    /// The planned end until the maintenance completes.
+    let completedDate: String?
     let publishedDate: String?
     let lastModifiedAt: String?
     let componentsAffected: [DatadogComponent]?
     let timeline: [DatadogTimelineEntry]?
+
+    var isInProgress: Bool { currentStatus?.lowercased() == "in_progress" }
+    var isCompleted: Bool { currentStatus?.lowercased() == "completed" }
 }
 
 /// One posted update on an incident or maintenance. Datadog returns these
@@ -1196,6 +1217,8 @@ struct ProviderSnapshot: Identifiable {
     /// Which of `ignoredIncidents` are there for being quiet, not by the user's
     /// choice.
     private(set) var autoIgnoredIds: Set<String> = []
+    /// Which of `ignoredIncidents` have an update the user hasn't seen.
+    private(set) var newUpdateIds: Set<String> = []
     /// How incidents set overall status once some are ignored.
     var rollup: IncidentRollup = .componentsAndIncidents
     /// Statuses the page reports outside its component list: for a component it
@@ -1209,6 +1232,10 @@ struct ProviderSnapshot: Identifiable {
     /// The incidents whose arrival notifies on its own, including any past
     /// `incidentLimit`. Set by `applying`.
     private(set) var countedIncidents: [IncidentSnapshot] = []
+
+    mutating func markUpdatesSeen(_ incidentIds: Set<String>) {
+        newUpdateIds.subtract(incidentIds)
+    }
 
     /// How many of the ignored incidents the user chose to ignore.
     var userIgnoredCount: Int { ignoredIncidents.count - autoIgnoredIds.count }
@@ -1242,6 +1269,7 @@ struct ProviderSnapshot: Identifiable {
         for incident in activeIncidents {
             if !incident.hasEnded, let ignore = holding.first(where: { $0.matches(incident) }) {
                 result.ignoredIncidents.append(incident)
+                if ignore.hasUnseenUpdate(incident) { result.newUpdateIds.insert(incident.id) }
                 inEffect.append(ignore)
             } else if incident.isQuiet, !countedQuiet.contains(where: { $0.matches(incident) }) {
                 result.ignoredIncidents.append(incident)
@@ -1347,6 +1375,9 @@ struct IncidentIgnore: Codable, Equatable {
     /// - on a page whose incidents don't count, the other open ones
     /// - in a feed, the older incidents this one was hiding
     private(set) var known: [String: ComponentStatus]
+    /// The latest update the user has seen. Nil in an ignore saved before this
+    /// was recorded, until the next poll.
+    private var seen: IncidentUpdateMark?
 
     init(_ incident: IncidentSnapshot, in page: ProviderSnapshot) {
         id = incident.id
@@ -1354,6 +1385,7 @@ struct IncidentIgnore: Codable, Equatable {
         accepted = [:]
         listed = Set(incident.componentIds)
         postedAt = incident.updatedAt
+        seen = IncidentUpdateMark(incident)
         let claimed = Set(page.activeIncidents.flatMap(\.componentIds))
         var trouble = (page.components + page.unlistedComponents)
             .filter { $0.isPage ? incident.isSameKind(as: $0) : incident.couldExplain($0) && !claimed.contains($0.id) }
@@ -1394,6 +1426,14 @@ struct IncidentIgnore: Codable, Equatable {
         incident.id == id && (!incident.idIsReused || incident.hasPost(at: postedAt))
     }
 
+    func hasUnseenUpdate(_ incident: IncidentSnapshot) -> Bool {
+        seen.map { $0 != IncidentUpdateMark(incident) } ?? false
+    }
+
+    mutating func markSeen(_ incident: IncidentSnapshot) {
+        seen = IncidentUpdateMark(incident)
+    }
+
     /// True once the incident is worse than when it was ignored. Its impact and
     /// its components are compared apart, because pages set them apart: a
     /// critical incident can list components that are only degraded.
@@ -1426,10 +1466,23 @@ struct IncidentIgnore: Codable, Equatable {
         inTrouble.formUnion(incidents.filter { !$0.hasEnded }.map(\.id))
         var result = self
         result.postedAt = incident.updatedAt
+        if seen == nil { result.markSeen(incident) }
         result.known = known.filter { inTrouble.contains($0.key) }
         result.listed.formUnion(incident.componentIds)
         result.accepted = accepted.filter { inTrouble.contains($0.key) || result.listed.contains($0.key) }
         return result
+    }
+}
+
+/// Identifies an incident's latest update. It has the text as well as the time,
+/// because some feeds rewrite an item without changing its date.
+private struct IncidentUpdateMark: Codable, Equatable {
+    let postedAt: Date?
+    let text: String?
+
+    init(_ incident: IncidentSnapshot) {
+        postedAt = incident.latestUpdateDate
+        text = incident.updates.first?.body ?? incident.latestUpdate
     }
 }
 
@@ -1501,14 +1554,15 @@ struct IncidentSnapshot: Identifiable {
     /// service and region).
     let idIsReused: Bool
     /// False when the page doesn't rate the incident, so `impact` is the page's
-    /// own status and moves with everything else on it.
+    /// own status, which moves with everything else on it, or a guess from the
+    /// incident's text.
     let impactIsItsOwn: Bool
 
     init(id: String, name: String, impact: ComponentStatus, status: String, latestUpdate: String?, updatedAt: Date?, updates: [IncidentUpdateSnapshot] = [], componentIds: [String] = [], listsComponents: Bool? = nil, hasEnded: Bool = false, isQuiet: Bool = false, idIsReused: Bool = false, impactIsItsOwn: Bool = true) {
         self.id = id
         self.name = name
         self.impact = impact
-        self.status = status
+        self.status = status.readableStatus
         self.latestUpdate = latestUpdate
         self.updatedAt = updatedAt
         self.updates = updates
@@ -1525,6 +1579,10 @@ struct IncidentSnapshot: Identifiable {
     func continues(_ earlier: IncidentSnapshot) -> Bool {
         id == earlier.id && (!idIsReused || hasPost(at: earlier.updatedAt))
     }
+
+    /// When the latest update was posted, or when the page last changed the
+    /// incident if it lists no updates.
+    var latestUpdateDate: Date? { updates.first?.createdAt ?? updatedAt }
 
     func hasPost(at date: Date?) -> Bool {
         updatedAt == date || updates.contains { $0.createdAt == date }
@@ -1547,6 +1605,18 @@ struct IncidentUpdateSnapshot: Identifiable {
     let status: String
     let body: String
     let createdAt: Date?
+
+    init(id: String, status: String, body: String, createdAt: Date?) {
+        self.id = id
+        self.status = status.readableStatus
+        self.body = body
+        self.createdAt = createdAt
+    }
+}
+
+private extension String {
+    /// Pages send statuses such as "in_progress".
+    var readableStatus: String { replacingOccurrences(of: "_", with: " ") }
 }
 
 extension NSColor {

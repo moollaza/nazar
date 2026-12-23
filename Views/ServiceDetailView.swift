@@ -1,14 +1,5 @@
 import SwiftUI
 
-/// Throwaway: switches for the highlight renders.
-enum HighlightProto {
-    nonisolated(unsafe) static var ids: Set<String> = []
-    nonisolated(unsafe) static var all = ProcessInfo.processInfo.arguments.contains("-HLAll")
-    nonisolated(unsafe) static var label = !ProcessInfo.processInfo.arguments.contains("-HLDotOnly")
-    nonisolated(unsafe) static var open = false
-    static func isNew(_ id: String) -> Bool { all || ids.contains(id) }
-}
-
 enum StatusFilter: String, CaseIterable {
     case all = "All"
     case issuesOnly = "Issues Only"
@@ -22,12 +13,16 @@ struct ServiceDetailView: View {
     var canReport = false
     var onIgnoreIncident: (String) -> Void = { _ in }
     var onStopIgnoringIncident: (String) -> Void = { _ in }
+    var onSeeUpdates: (Set<String>) -> Void = { _ in }
     let onBack: () -> Void
 
     @State private var searchText = ""
     @State private var statusFilter: StatusFilter = .all
     @State private var hasSetDefaultFilter = false
-    @State private var showsIgnored = HighlightProto.open
+    @State private var showsIgnored = false
+    /// The ignored incidents marked "New update" while their list is open.
+    /// Showing one marks it as seen, so the snapshot no longer has it.
+    @State private var markedIds: Set<String> = []
 
     private var defaultFilter: StatusFilter {
         snapshot.components.contains(where: { $0.status != .operational }) ? .issuesOnly : .all
@@ -58,7 +53,7 @@ struct ServiceDetailView: View {
 
     private var ignoredSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            IgnoredHeader(count: snapshot.ignoredIncidents.count, newCount: snapshot.ignoredIncidents.filter { HighlightProto.isNew($0.id) && !snapshot.autoIgnoredIds.contains($0.id) }.count, isOpen: $showsIgnored)
+            IgnoredHeader(count: snapshot.ignoredIncidents.count, newCount: snapshot.newUpdateIds.count, isOpen: $showsIgnored)
             if showsIgnored {
                 VStack(alignment: .leading, spacing: 0) {
                     incidentRows(snapshot.ignoredIncidents, ignored: true)
@@ -78,7 +73,10 @@ struct ServiceDetailView: View {
                 defaultExpanded: !ignored && index == 0,
                 isIgnored: ignored,
                 isAutoIgnored: snapshot.autoIgnoredIds.contains(incident.id),
+                hasNewUpdate: ignored && snapshot.newUpdateIds.union(markedIds).contains(incident.id),
+                onToggle: { markedIds.remove(incident.id) },
                 onToggleIgnore: incident.hasEnded ? nil : {
+                    markedIds.remove(incident.id)
                     if ignored {
                         onStopIgnoringIncident(incident.id)
                     } else {
@@ -244,7 +242,8 @@ struct ServiceDetailView: View {
                                 }
                             }
                             .pickerStyle(.segmented)
-                            .frame(width: 140)
+                            .controlSize(.small)
+                            .fixedSize()
                             .labelsHidden()
                         }
                         .padding(.horizontal, 16)
@@ -324,11 +323,27 @@ struct ServiceDetailView: View {
         }
         .onChange(of: snapshot.id) {
             // Start over when navigating to a different service
-            showsIgnored = HighlightProto.open
+            showsIgnored = false
             statusFilter = defaultFilter
             searchText = ""
             hasSetDefaultFilter = true
         }
+        .onChange(of: IgnoredList(serviceId: snapshot.id, isOpen: showsIgnored, newIds: snapshot.newUpdateIds)) { old, list in
+            guard list.isOpen else { return markedIds = [] }
+            guard list.serviceId == old.serviceId, !list.newIds.isEmpty else { return }
+            markedIds.formUnion(list.newIds)
+            onSeeUpdates(list.newIds)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+            // An update that arrives while the panel is closed hasn't been seen.
+            if note.object is FloatingPanel { showsIgnored = false }
+        }
+    }
+
+    private struct IgnoredList: Equatable {
+        let serviceId: UUID
+        let isOpen: Bool
+        let newIds: Set<String>
     }
 }
 
@@ -344,28 +359,28 @@ struct IncidentRow: View {
     let defaultExpanded: Bool
     var isIgnored = false
     var isAutoIgnored = false
+    var hasNewUpdate = false
+    var onToggle: () -> Void = {}
     var onToggleIgnore: (() -> Void)?
     @State private var isExpanded: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
-    init(incident: IncidentSnapshot, defaultExpanded: Bool, isIgnored: Bool = false, isAutoIgnored: Bool = false, onToggleIgnore: (() -> Void)? = nil) {
+    init(incident: IncidentSnapshot, defaultExpanded: Bool, isIgnored: Bool = false, isAutoIgnored: Bool = false, hasNewUpdate: Bool = false, onToggle: @escaping () -> Void = {}, onToggleIgnore: (() -> Void)? = nil) {
         self.incident = incident
         self.defaultExpanded = defaultExpanded
         self.isIgnored = isIgnored
         self.isAutoIgnored = isAutoIgnored
+        self.hasNewUpdate = hasNewUpdate
+        self.onToggle = onToggle
         self.onToggleIgnore = onToggleIgnore
         self._isExpanded = State(initialValue: defaultExpanded)
     }
 
-    private var isNew: Bool { isIgnored && !isAutoIgnored && !isExpanded && HighlightProto.isNew(incident.id) }
-    private var quiet: Color { isNew ? Color(nsColor: .rowSecondary) : .secondary }
-
     private static let metaRowHeight: CGFloat = 20
 
-    private var latestUpdateDate: Date? {
-        incident.updates.first?.createdAt ?? incident.updatedAt
-    }
+    private var showsNewUpdate: Bool { hasNewUpdate && !isExpanded }
+    private var quietColor: Color { showsNewUpdate ? Color(nsColor: .rowSecondary) : .secondary }
 
     private var ignoreTitle: String { isIgnored ? "Stop Ignoring" : "Ignore" }
     private var ignoreIcon: String { isIgnored ? "eye" : "eye.slash" }
@@ -373,6 +388,7 @@ struct IncidentRow: View {
 
     private func toggleExpanded() {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { isExpanded.toggle() }
+        onToggle()
     }
 
     var body: some View {
@@ -383,23 +399,23 @@ struct IncidentRow: View {
                     HStack(alignment: .top, spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.caption2)
-                            .foregroundStyle(isIgnored ? quiet : Color(nsColor: incident.impact.color))
+                            .foregroundStyle(isIgnored ? quietColor : Color(nsColor: incident.impact.color))
                             .padding(.top, 2)
                         // Non-breaking hyphens keep "me-central-1" on one line.
                         Text(incident.name.replacingOccurrences(of: "-", with: "\u{2011}"))
                             .font(.caption)
                             .fontWeight(.medium)
-                            .foregroundStyle(isIgnored ? quiet : .primary)
+                            .foregroundStyle(isIgnored ? quietColor : .primary)
                             .lineLimit(isExpanded ? nil : 2)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         HStack(spacing: 6) {
                             Text(incident.status.capitalized)
                                 .font(.caption2)
-                                .foregroundStyle(quiet)
+                                .foregroundStyle(quietColor)
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(quiet)
+                                .foregroundStyle(quietColor)
                                 .rotationEffect(.degrees(isExpanded ? 0 : -90))
                         }
                         .padding(.top, 1)
@@ -409,6 +425,7 @@ struct IncidentRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(showsNewUpdate ? "New update" : "")
                 // Outside the button, so its focus ring clears the panel's edges.
                 .padding(.horizontal, 4)
                 .padding(.top, 4)
@@ -419,31 +436,29 @@ struct IncidentRow: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.caption2)
                         .hidden()
-                    if isNew && HighlightProto.label {
-                        NewUpdateDot()
-                        Text("New update")
-                            .font(.caption2)
-                            .fontWeight(.medium)
-                            .foregroundStyle(.primary)
-                            .fixedSize()
-                    }
-                    if let date = latestUpdateDate {
+                    if showsNewUpdate { NewUpdateLabel(count: 1) }
+                    if let date = incident.latestUpdateDate {
                         // Expanded, the timeline's first entry shows this
                         // same time, so the meta row counts updates instead.
                         if isExpanded && !incident.updates.isEmpty {
                             Text((isAutoIgnored ? "Auto-ignored · " : "")
                                  + (incident.updates.count == 1 ? "1 update" : "\(incident.updates.count) updates"))
                                 .font(.caption2)
-                                .foregroundStyle(quiet)
+                                .foregroundStyle(.secondary)
                         } else if isAutoIgnored {
                             Text("Auto-ignored, no AWS update since \(incidentDay(date))")
                                 .font(.caption2)
-                                .foregroundStyle(quiet)
+                                .foregroundStyle(.secondary)
                         } else {
-                            IncidentTimestampText(date: date, color: quiet)
+                            // Takes what the rest of the row leaves, and drops
+                            // the elapsed time before it would wrap.
+                            ViewThatFits(in: .horizontal) {
+                                IncidentTimestampText(date: date, color: quietColor)
+                                IncidentTimestampText(date: date, color: quietColor, showsElapsed: false)
+                            }
+                            .layoutPriority(1)
                         }
                     }
-                    if isNew && !HighlightProto.label { NewUpdateDot() }
                     Spacer(minLength: 8)
                     if let onToggleIgnore {
                         Button(action: onToggleIgnore) {
@@ -452,7 +467,8 @@ struct IncidentRow: View {
                                 Text(ignoreTitle)
                             }
                             .font(.caption2)
-                            .foregroundStyle(quiet)
+                            .foregroundStyle(quietColor)
+                            .fixedSize()
                             .frame(minHeight: Self.metaRowHeight)
                             .contentShape(Rectangle())
                         }
@@ -523,13 +539,27 @@ struct IncidentRow: View {
     }
 }
 
-/// Opens and closes the list of ignored incidents.
-private struct NewUpdateDot: View {
+/// Marks an ignored incident that changed. VoiceOver reads it from the control
+/// it sits beside.
+private struct NewUpdateLabel: View {
+    let count: Int
+
     var body: some View {
-        Circle().fill(Color(nsColor: .systemBlue)).frame(width: 6, height: 6)
+        HStack(spacing: 6) {
+            Circle()
+                .fill(Color(nsColor: .systemBlue))
+                .frame(width: 6, height: 6)
+            Text(count == 1 ? "New update" : "New updates")
+                .font(.caption2)
+                .fontWeight(.medium)
+                .foregroundStyle(Color.primary)
+        }
+        .fixedSize()
+        .accessibilityHidden(true)
     }
 }
 
+/// Opens and closes the list of ignored incidents.
 private struct IgnoredHeader: View {
     let count: Int
     let newCount: Int
@@ -537,7 +567,7 @@ private struct IgnoredHeader: View {
     @State private var isHovered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isNew: Bool { newCount > 0 && !isOpen }
+    private var showsNewUpdate: Bool { newCount > 0 && !isOpen }
 
     var body: some View {
         Button {
@@ -547,19 +577,13 @@ private struct IgnoredHeader: View {
                 Text("Ignored (\(count))")
                     .font(.caption2)
                     .textCase(.uppercase)
-                if isNew { NewUpdateDot() }
-                if isNew && HighlightProto.label {
-                    Text(newCount == 1 ? "New update" : "New updates")
-                        .font(.caption2)
-                        .fontWeight(.medium)
-                        .foregroundStyle(Color.primary)
-                }
+                if showsNewUpdate { NewUpdateLabel(count: newCount) }
                 Spacer()
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .semibold))
                     .rotationEffect(.degrees(isOpen ? 0 : -90))
             }
-            .foregroundStyle(isNew ? Color(nsColor: .rowSecondary) : .secondary)
+            .foregroundStyle(showsNewUpdate ? Color(nsColor: .rowSecondary) : .secondary)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .contentShape(Rectangle())
@@ -570,18 +594,19 @@ private struct IgnoredHeader: View {
         .background(isHovered ? Color(nsColor: .quaternarySystemFill) : .clear)
         .onHover { isHovered = $0 }
         .accessibilityLabel("Ignored, \(count) \(count == 1 ? "incident" : "incidents")")
-        .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+        .accessibilityValue(isOpen ? "Expanded" : showsNewUpdate ? "Collapsed, new update" : "Collapsed")
         .accessibilityIdentifier("ignored-incidents")
     }
 }
 
 private struct IncidentTimestampText: View {
     let date: Date
-    var color: Color = .secondary
+    var color = Color.secondary
+    var showsElapsed = true
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            Text(incidentTimestamp(date, now: context.date))
+            Text(incidentTimestamp(date, now: context.date, showsElapsed: showsElapsed))
                 .font(.caption2)
                 .foregroundStyle(color)
         }
@@ -607,7 +632,7 @@ private func formatted(_ date: Date, _ template: String, calendar: Calendar, loc
 /// update was posted: "9:20 AM (10 min ago)" today, "Dec 17 at 9:20 AM (2d ago)"
 /// earlier this year, and with the year before that. A planned start is still
 /// ahead, so it has no elapsed time.
-func incidentTimestamp(_ date: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
+func incidentTimestamp(_ date: Date, now: Date = Date(), showsElapsed: Bool = true, calendar: Calendar = .current, locale: Locale = .current) -> String {
     let template: String
     if calendar.isDate(date, inSameDayAs: now) {
         template = "jmm"
@@ -618,6 +643,6 @@ func incidentTimestamp(_ date: Date, now: Date = Date(), calendar: Calendar = .c
     }
     let clock = formatted(date, template, calendar: calendar, locale: locale)
     // Under a minute ahead is clock skew, not a plan.
-    guard date.timeIntervalSince(now) < 60 else { return clock }
+    guard showsElapsed, date.timeIntervalSince(now) < 60 else { return clock }
     return "\(clock) (\(coarseTimeAgo(date, now: now)))"
 }

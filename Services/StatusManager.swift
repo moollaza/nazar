@@ -282,6 +282,21 @@ class StatusManager {
         }
     }
 
+    /// Records that the user has seen the latest update of each ignored incident
+    /// in `incidentIds`.
+    func markUpdatesSeen(_ incidentIds: Set<String>, for providerId: UUID) {
+        guard let idx = providers.firstIndex(where: { $0.id == providerId }),
+              let page = parsedSnapshots[providerId],
+              let snapIdx = snapshots.firstIndex(where: { $0.id == providerId }) else { return }
+        for incident in page.activeIncidents where incidentIds.contains(incident.id) {
+            for index in providers[idx].incidentIgnores.indices where providers[idx].incidentIgnores[index].matches(incident) {
+                providers[idx].incidentIgnores[index].markSeen(incident)
+            }
+        }
+        saveProviders()
+        snapshots[snapIdx].markUpdatesSeen(incidentIds)
+    }
+
     private func updateIgnores(for providerId: UUID, _ change: (inout Provider) -> Void) {
         guard let idx = providers.firstIndex(where: { $0.id == providerId }) else { return }
         change(&providers[idx])
@@ -629,9 +644,11 @@ class StatusManager {
             + openMaintenances.map { ($0, .underMaintenance) }
 
         let incidents = combined.map { incident, impact -> IncidentSnapshot in
-            let updates = (incident.incidentUpdates ?? []).map { update in
+            let incidentUpdates = incident.incidentUpdates ?? []
+            let updates = incidentUpdates.enumerated().map { index, update in
                 IncidentUpdateSnapshot(
-                    id: update.id,
+                    // Counted from the oldest, so it stays put when one is added.
+                    id: update.id ?? "\(incident.id)-\(incidentUpdates.count - index)",
                     status: update.status,
                     body: update.body ?? "",
                     createdAt: update.createdAt.flatMap(StatusDate.parse)
@@ -735,15 +752,14 @@ class StatusManager {
         let config = try decoder.decode(DatadogConfig.self, from: data)
         historyStore.record(config.historyIntervals, for: provider, now: now())
 
-        let components = config.components
-            .sorted { ($0.position ?? Int.max) < ($1.position ?? Int.max) }
-            .map { comp in
-                ComponentSnapshot(
-                    id: comp.id,
-                    name: comp.name,
-                    status: ComponentStatus(fromDatadog: comp.status ?? "")
-                )
-            }
+        // Named "API (EU)" like the Statuspage parser's grouped components.
+        let components = config.flattenedComponents.map { comp, group in
+            ComponentSnapshot(
+                id: comp.id,
+                name: group.map { "\(comp.name) (\($0))" } ?? comp.name,
+                status: ComponentStatus(fromDatadog: comp.status ?? "")
+            )
+        }
 
         // Datadog publishes no page-level rollup, so the components are the
         // only status signal on the page.
@@ -775,14 +791,14 @@ class StatusManager {
             } ?? []
 
         let maintenances = config.maintenances?
-            .filter { $0.resolved != true }
+            .filter(\.isInProgress)
             .map { maint -> IncidentSnapshot in
                 IncidentSnapshot(
                     id: maint.id,
-                    name: maint.title ?? maint.description ?? "Scheduled maintenance",
+                    name: maint.title ?? maint.scheduledDescription ?? "Scheduled maintenance",
                     impact: .underMaintenance,
                     status: (maint.currentStatus ?? "").capitalized,
-                    latestUpdate: maint.timeline?.first?.description ?? maint.description,
+                    latestUpdate: maint.timeline?.first?.description ?? maint.scheduledDescription,
                     updatedAt: (maint.lastModifiedAt ?? maint.publishedDate)
                         .flatMap(StatusDate.parse),
                     updates: Self.datadogUpdates(maint.timeline),
@@ -1152,7 +1168,8 @@ class StatusManager {
                 hasEnded: event.key.saysEnded(latest),
                 isQuiet: event.key.isAWS && !event.key.saysEnded(latest)
                     && latest.pubDate.map { now.timeIntervalSince($0) > AWSStatus.quietPeriod } == true,
-                idIsReused: event.key.isReused
+                idIsReused: event.key.isReused,
+                impactIsItsOwn: event.key.statesSeverity
             )
         }
     }
@@ -1305,7 +1322,8 @@ class StatusManager {
                 lastUpdated: prior.lastUpdated, // keep last-known-good time
                 error: error,
                 ignoredIncidents: prior.error == nil ? prior.ignoredIncidents : [],
-                autoIgnoredIds: prior.error == nil ? prior.autoIgnoredIds : []
+                autoIgnoredIds: prior.error == nil ? prior.autoIgnoredIds : [],
+                newUpdateIds: prior.error == nil ? prior.newUpdateIds : []
             )
             snapshots[idx] = snapshot
         } else {

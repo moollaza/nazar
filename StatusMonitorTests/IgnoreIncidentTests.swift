@@ -1,6 +1,4 @@
 import XCTest
-import SwiftUI
-import AppKit
 @testable import StatusMonitor
 
 /// Ignoring one incident inside a service: it stops counting toward the
@@ -803,6 +801,138 @@ final class IgnoreIncidentTests: XCTestCase {
                                   then: [mild, incident("old", .majorOutage, posted: 50)]), .majorOutage)
     }
 
+    // MARK: - New updates
+
+    /// The incident ids marked as updated on `later`, for a user who ignored `a`
+    /// on a page that listed `before`.
+    private func newUpdates(_ before: IncidentSnapshot, then later: IncidentSnapshot) throws -> Set<String> {
+        let ignore = try XCTUnwrap(IncidentIgnore(before, in: page([:], [before])).updated(for: page([:], [later])))
+        return page([:], [later]).applying([ignore]).newUpdateIds
+    }
+
+    private func updated(_ text: String?, at posted: TimeInterval, history: [String] = []) -> IncidentSnapshot {
+        let date = Date(timeIntervalSince1970: posted)
+        return IncidentSnapshot(id: "a", name: "a", impact: .degradedPerformance, status: "identified", latestUpdate: text, updatedAt: date,
+                                updates: history.enumerated().map { IncidentUpdateSnapshot(id: "\($0.offset)", status: "identified", body: $0.element, createdAt: date) })
+    }
+
+    func testAnIgnoredIncidentIsMarkedOnlyWhenItsLatestUpdateChanges() throws {
+        let before = updated("Investigating.", at: 100)
+        XCTAssertEqual(try newUpdates(before, then: before), [])
+        XCTAssertEqual(try newUpdates(before, then: updated("Investigating.", at: 200)), ["a"], "Posted again")
+        XCTAssertEqual(try newUpdates(before, then: updated("Mitigated.", at: 100)), ["a"], "Rewritten without a new date")
+        XCTAssertEqual(try newUpdates(updated(nil, at: 1, history: ["One"]), then: updated(nil, at: 1, history: ["Two", "One"])), ["a"])
+    }
+
+    func testSeenUpdateStaysSeenAfterRelaunchAndTheNextOneIsMarked() async {
+        let defaults = freshDefaults()
+        var manager = StatusManager(session: makeSession(), notifier: Spy(), defaults: defaults)
+        let provider = Provider(name: "Cloud", baseURL: "https://status.example.com")
+        manager.providers = [provider]
+        manager.saveProviders()
+        func poll(_ hour: Int) async {
+            let page = String(decoding: regionalOutage, as: UTF8.self).replacingOccurrences(of: "T10:00", with: "T\(hour):00")
+            StubURLProtocol.register(url: summaryURL, response: (Data(page.utf8), 200))
+            await manager.poll(provider: manager.providers[0], force: true)
+        }
+        await poll(10)
+        manager.ignoreIncident("i-uae", for: provider.id)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, [])
+
+        await poll(11)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["i-uae"])
+        StubURLProtocol.register(url: summaryURL, response: (Data(), 500))
+        await manager.poll(provider: manager.providers[0], force: true)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["i-uae"], "A failed check keeps the mark")
+
+        manager = StatusManager(session: makeSession(), notifier: Spy(), defaults: defaults)
+        await poll(11)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["i-uae"], "Not seen yet, so a relaunch keeps the mark")
+        manager.markUpdatesSeen(["i-uae"], for: provider.id)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, [])
+
+        manager = StatusManager(session: makeSession(), notifier: Spy(), defaults: defaults)
+        await poll(11)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, [])
+        await poll(12)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["i-uae"])
+        XCTAssertEqual(manager.snapshots[0].overallStatus, .operational, "An update alone doesn't bring it back")
+    }
+
+    func testSeeingOneUpdateLeavesTheOtherMarked() async {
+        let manager = StatusManager(session: makeSession(), notifier: Spy(), defaults: freshDefaults())
+        let provider = Provider(name: "Cloud", baseURL: "https://status.example.com")
+        manager.providers = [provider]
+        func poll(_ hour: Int) async {
+            let incidents = ["a", "b"].map {
+                #"{"id": "\#($0)", "name": "\#($0)", "status": "identified", "impact": "minor", "updated_at": "2026-09-15T\#(hour):00:00Z", "incident_updates": []}"#
+            }
+            StubURLProtocol.register(url: summaryURL, response: (summary(components: "", incidents: incidents.joined(separator: ",")), 200))
+            await manager.poll(provider: provider, force: true)
+        }
+        await poll(10)
+        manager.ignoreIncident("a", for: provider.id)
+        manager.ignoreIncident("b", for: provider.id)
+        await poll(11)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["a", "b"])
+        manager.markUpdatesSeen(["a"], for: provider.id)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["b"])
+        await poll(11)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["b"])
+    }
+
+    func testAnIgnoreSavedWithoutASeenUpdateStartsUnmarked() throws {
+        let before = updated("One", at: 100), later = updated("Two", at: 200)
+        var saved = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(IncidentIgnore(before, in: page([:], [before])))) as? [String: Any])
+        XCTAssertNotNil(saved.removeValue(forKey: "seen"))
+        let old = try JSONDecoder().decode(IncidentIgnore.self, from: JSONSerialization.data(withJSONObject: saved))
+        let filled = try XCTUnwrap(old.updated(for: page([:], [before])))
+        XCTAssertEqual(page([:], [before]).applying([filled]).newUpdateIds, [])
+        XCTAssertEqual(page([:], [later]).applying([filled]).newUpdateIds, ["a"])
+    }
+
+    func testAFeedsGuessedLevelMarksAnIgnoredIncidentInsteadOfBringingItBack() async {
+        let spy = Spy()
+        let manager = StatusManager(session: makeSession(), notifier: spy, defaults: freshDefaults())
+        let feed = URL(string: "https://status.example.com/feed.rss")!
+        let provider = Provider(name: "Feed", baseURL: feed.absoluteString, type: .rss)
+        manager.providers = [provider]
+        func poll(_ update: String) async {
+            let xml = "<rss version=\"2.0\"><channel><item><title>Networking</title><guid>g1</guid><pubDate>Tue, 15 Sep 2026 03:27:10 GMT</pubDate><description>\(update)</description></item></channel></rss>"
+            StubURLProtocol.register(url: feed, response: (Data(xml.utf8), 200))
+            await manager.poll(provider: provider, force: true)
+        }
+        await poll("Some requests are slow.")
+        let mild = manager.snapshots[0].activeIncidents.first?.impact
+        manager.ignoreIncident("g1", for: provider.id)
+        await poll("Back up any critical data. This is a major outage.")
+        XCTAssertNotEqual(manager.snapshots[0].ignoredIncidents.first?.impact, mild, "The words read as a worse level")
+        XCTAssertEqual(manager.snapshots[0].overallStatus, .operational)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["g1"])
+        XCTAssertEqual(spy.count, 0)
+    }
+
+    func testAnIgnoredXAIIncidentComesBackWhenItsSeverityRises() async {
+        let spy = Spy()
+        let manager = StatusManager(session: makeSession(), notifier: spy, defaults: freshDefaults())
+        let feed = URL(string: "https://status.x.ai/feed.xml")!
+        let provider = Provider(name: "xAI", baseURL: feed.absoluteString, type: .rss)
+        manager.providers = [provider]
+        func poll(_ severity: String) async {
+            let xml = "<rss version=\"2.0\"><channel><item><title>[Grok API: Chat] Errors on Grok</title><guid>ps_1</guid><pubDate>Mon, 21 Dec 2026 06:42:03 GMT</pubDate>"
+                + "<description><![CDATA[<h3>Status: INVESTIGATING</h3><p>Severity: \(severity)</p><p>We are investigating errors.</p>]]></description></item></channel></rss>"
+            StubURLProtocol.register(url: feed, response: (Data(xml.utf8), 200))
+            await manager.poll(provider: provider, force: true)
+        }
+        await poll("disruption")
+        manager.ignoreIncident("ps_1 [Grok API: Chat]", for: provider.id)
+        XCTAssertEqual(manager.snapshots[0].overallStatus, .operational)
+        await poll("outage")
+        XCTAssertEqual(manager.snapshots[0].overallStatus, .majorOutage)
+        XCTAssertTrue(manager.snapshots[0].ignoredIncidents.isEmpty)
+        XCTAssertEqual(spy.count, 1)
+    }
+
     // MARK: - AWS
 
     private let awsFeed = Data(#"""
@@ -957,95 +1087,5 @@ private extension ProviderSnapshot {
     /// Ignores incidents as they are now.
     func ignoring(_ ids: Set<String>) -> ProviderSnapshot {
         applying(activeIncidents.filter { ids.contains($0.id) }.map { IncidentIgnore($0, in: self) })
-    }
-}
-
-/// Throwaway: renders of the "it changed" highlight.
-@MainActor
-final class HighlightShotsTests: XCTestCase {
-    private final class HiDPIWindow: NSWindow {
-        override var backingScaleFactor: CGFloat { 2 }
-    }
-
-    private func setScale(_ layer: CALayer?) {
-        guard let layer else { return }
-        let old = layer.contents
-        layer.contentsScale = 2
-        layer.setNeedsDisplay()
-        layer.displayIfNeeded()
-        if layer.contents == nil { layer.contents = old }
-        layer.sublayers?.forEach(setScale)
-    }
-
-    private func render<V: View>(_ view: V, _ name: String, to dir: URL) throws {
-        UserDefaults.standard.set("WhenScrolling", forKey: "AppleShowScrollBars")
-        for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
-            let size = NSSize(width: 420, height: 520)
-            let window = HiDPIWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless,
-                                     backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.appearance = NSAppearance(named: appearance)
-            window.backgroundColor = .windowBackgroundColor
-            let host = NSHostingView(rootView: view)
-            host.frame = NSRect(origin: .zero, size: size)
-            window.contentView = host
-            window.orderFrontRegardless()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
-            host.layoutSubtreeIfNeeded()
-            setScale(host.layer)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-            let rep = try XCTUnwrap(NSBitmapImageRep(
-                bitmapDataPlanes: nil, pixelsWide: 840, pixelsHigh: 1040, bitsPerSample: 8, samplesPerPixel: 4,
-                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-            rep.size = size
-            host.cacheDisplay(in: host.bounds, to: rep)
-            let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
-            try png.write(to: dir.appendingPathComponent("\(name)-\(mode).png"))
-            window.close()
-        }
-    }
-
-
-    private let now = Date()
-    private func inc(_ id: String, _ name: String, _ impact: ComponentStatus, _ status: String, _ body: String, minutes: Double, comps: [String] = []) -> IncidentSnapshot {
-        IncidentSnapshot(id: id, name: name, impact: impact, status: status, latestUpdate: body, updatedAt: now.addingTimeInterval(-minutes * 60), componentIds: comps)
-    }
-    private func detail(_ s: ProviderSnapshot, _ slug: String) -> some View {
-        ServiceDetailView(snapshot: s, catalogId: slug, statusPageURL: URL(string: "https://status.example.com"),
-                          onIgnoreIncident: { _ in }, onStopIgnoringIncident: { _ in }, onBack: {})
-            .frame(width: 420, height: 520).background(Color(nsColor: .windowBackgroundColor))
-    }
-    private func snap(_ name: String, _ status: ComponentStatus, _ comps: [ComponentSnapshot], _ active: [IncidentSnapshot], error: PollError? = nil) -> ProviderSnapshot {
-        ProviderSnapshot(id: UUID(), name: name, overallStatus: status, components: comps, activeIncidents: active, lastUpdated: now.addingTimeInterval(-120), error: error)
-    }
-
-    func testHighlight() throws {
-        guard let path = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { throw XCTSkip("SHOTS_DIR not set") }
-        let dir = URL(fileURLWithPath: path)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        func set(_ ids: Set<String>, open: Bool = false) {
-            HighlightProto.ids = ids; HighlightProto.open = open
-        }
-        defer { set([]) }
-        let comps = [("api", "API", ComponentStatus.degradedPerformance), ("web", "Dashboard", .operational), ("cdn", "CDN", .degradedPerformance), ("dns", "DNS", .operational), ("img", "Images", .operational)]
-            .map { ComponentSnapshot(id: $0.0, name: $0.1, status: $0.2) }
-        let active = inc("a", "Elevated API errors", .degradedPerformance, "investigating", "We are looking into failed requests.", minutes: 12, comps: ["api"])
-        let cdn = inc("c", "Slow image delivery in Eastern Europe", .degradedPerformance, "monitoring", "A fix is in place and we are watching the results.", minutes: 25, comps: ["cdn"])
-        let dns = inc("d", "Delayed DNS changes", .degradedPerformance, "identified", "The cause is known.", minutes: 9 * 1440, comps: ["dns"])
-        let year = Calendar.current.component(.year, from: now) - 1
-        let oldDate = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: year, month: 12, day: 20, hour: 12, minute: 48)))
-        let old = IncidentSnapshot(id: "o", name: "Amman data centre offline for customers in Western Europe and the Middle East", impact: .partialOutage, status: "monitoring", latestUpdate: "x", updatedAt: oldDate, componentIds: ["img"])
-        func two() -> some View { detail(snap("Cloudflare", .degradedPerformance, comps, [active, cdn, dns]).ignoring(["c", "d"]), "cloudflare") }
-        let healthyAPI = [ComponentSnapshot(id: "api", name: "API", status: .operational)] + comps.dropFirst()
-        func quiet() -> some View { detail(snap("Cloudflare", .degradedPerformance, healthyAPI, [cdn, dns]).ignoring(["c", "d"]), "cloudflare") }
-        func three() -> some View { detail(snap("Cloudflare", .degradedPerformance, comps, [active, cdn, dns, old]).ignoring(["c", "d", "o"]), "cloudflare") }
-        for (name, label) in [("dot", false), ("dot-label", true)] {
-            HighlightProto.label = label
-            set(["c"]); try render(two(), "\(name)-closed", to: dir)
-            set(["c", "o"]); try render(three(), "\(name)-closed-two", to: dir)
-            set(["c"]); try render(quiet(), "\(name)-closed-quiet", to: dir)
-            set(["c"], open: true); try render(two(), "\(name)-open", to: dir)
-            set(["c", "o"], open: true); try render(three(), "\(name)-open-longest", to: dir)
-        }
     }
 }

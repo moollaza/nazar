@@ -39,11 +39,6 @@ struct ServiceDetailView: View {
         return result
     }
 
-    /// The kept status is out of date once the panel says the page can't be read.
-    private var status: ComponentStatus {
-        snapshot.unreadableError == nil ? snapshot.overallStatus : .unknown
-    }
-
     private func incidentSection(_ title: String, _ incidents: [IncidentSnapshot], ignored: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
@@ -141,20 +136,16 @@ struct ServiceDetailView: View {
                 }
 
                 HStack(spacing: 8) {
-                    ServiceIconView(name: snapshot.name, catalogId: catalogId)
-
                     Text(snapshot.name)
                         .font(.system(.headline))
 
                     Spacer()
 
                     HStack(spacing: 4) {
-                        Circle()
-                            .fill(Color(nsColor: status.color))
-                            .frame(width: 8, height: 8)
-                        Text(status.label)
+                        StatusSymbol(status: snapshot.shownStatus)
+                        Text(snapshot.shownStatusLabel)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color(nsColor: .rowSecondary))
                     }
                 }
 

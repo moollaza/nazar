@@ -224,10 +224,62 @@ final class HistoryStoreTests: XCTestCase {
         await refetch?.value
     }
 
+    func testIsLoadingUntilTheFirstFetchEnds() async {
+        let store = HistoryStore()
+        XCTAssertTrue(store.isLoading(provider))
+        StubURLProtocol.register(url: url, response: (Data("oops".utf8), 500))
+        await store.refreshIfNeeded(provider: provider, session: session, now: start) { _ in true }?.value
+        XCTAssertFalse(store.isLoading(provider), "a failed first fetch is not loading")
+
+        StubURLProtocol.register(url: url, response: (feed("a"), 200))
+        await store.refreshIfNeeded(provider: provider, session: session, now: start.addingTimeInterval(3600)) { _ in true }?.value
+        XCTAssertFalse(store.isLoading(provider))
+        XCTAssertNotNil(store.intervals[provider.id])
+    }
+
+    func testMovedFeedIsLoadingAgainAfterAFailure() async {
+        let store = HistoryStore()
+        StubURLProtocol.register(url: url, response: (Data("oops".utf8), 500))
+        await store.refreshIfNeeded(provider: provider, session: session, now: start) { _ in true }?.value
+
+        var moved = provider
+        moved.baseURL = "https://moved.example"
+        store.sync(moved)
+        XCTAssertTrue(store.isLoading(moved))
+    }
+
+    func testAServiceWithNoHistoryFeedIsNeverLoading() {
+        let rss = Provider(name: "Feed", baseURL: "https://status.example.com/rss", type: .rss)
+        XCTAssertFalse(HistoryStore().isLoading(rss))
+    }
+
     func testDropsAResultForARemovedProvider() async {
         let store = HistoryStore()
         StubURLProtocol.register(url: url, response: (feed("a"), 200))
         await store.refreshIfNeeded(provider: provider, session: session, now: start) { _ in false }?.value
         XCTAssertNil(store.intervals[provider.id])
+    }
+}
+
+final class HistoryDisplayTests: XCTestCase {
+    private let history = ServiceHistory(intervals: [], now: Date(timeIntervalSince1970: 1_800_000_000))
+
+    func testShowsNoHistoryOnlyWhenTheStripIsOnAndNothingIsLoading() {
+        XCTAssertEqual(HistoryDisplay(history: nil, isLoading: false, showStrip: true, showPercent: false), .unavailable)
+        XCTAssertEqual(HistoryDisplay(history: nil, isLoading: true, showStrip: true, showPercent: true), .loading)
+        XCTAssertEqual(HistoryDisplay(history: nil, isLoading: false, showStrip: false, showPercent: true), .hidden)
+    }
+
+    func testHistoryFollowsTheSettings() {
+        XCTAssertEqual(HistoryDisplay(history: history, isLoading: false, showStrip: true, showPercent: true), .strip(history, showPercent: true))
+        XCTAssertEqual(HistoryDisplay(history: history, isLoading: false, showStrip: false, showPercent: true), .percent(history))
+        XCTAssertEqual(HistoryDisplay(history: history, isLoading: false, showStrip: false, showPercent: false), .hidden)
+    }
+
+    func testRowsAreTheSameHeightWithAndWithoutHistory() {
+        let height = RowLayout.height(for: .strip(history, showPercent: false))
+        XCTAssertEqual(RowLayout.height(for: .unavailable), height)
+        XCTAssertEqual(RowLayout.height(for: .loading), height)
+        XCTAssertEqual(RowLayout.verticalPadding(for: .unavailable), RowLayout.verticalPadding(for: .strip(history, showPercent: false)))
     }
 }

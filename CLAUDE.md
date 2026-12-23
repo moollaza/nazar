@@ -16,7 +16,7 @@ macOS menu bar app that watches the services users depend on and alerts on outag
 ```
 StatusMonitor.xcodeproj   Xcode project
 Models/                   Data models (Provider, CatalogEntry, Statuspage API types)
-Views/                    SwiftUI views (Dashboard, Settings, Detail, Feedback, Icons)
+Views/                    SwiftUI views (Dashboard, Settings, Detail, Feedback)
 Services/                 StatusManager, NotificationService, RSSParser
 Resources/                catalog.json (verified service catalog)
 scripts/                  Discovery, verification, and categorization tooling

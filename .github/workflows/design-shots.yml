@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        side: [after, before]
+        side: [after]
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -22,39 +22,12 @@ jobs:
           python3 shots/apply.py
           run() { xcodebuild -project StatusMonitor.xcodeproj -scheme StatusMonitor -destination 'platform=macOS' -only-testing:StatusMonitorTests/HighlightShotsTests -derivedDataPath build/ci CODE_SIGNING_ALLOWED=NO "$1"; }
           export TEST_RUNNER_SHOTS_DIR="$RUNNER_TEMP/shots"
-          run test
           defaults write -g AppleShowScrollBars -string Always
           export TEST_RUNNER_SCROLLBAR=1
-          run test-without-building
+          run test
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: shots-${{ matrix.side }}
-          path: ${{ runner.temp }}/shots
-          retention-days: 7
-  running:
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [normal, contrast]
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
-      - run: |
-          set -o pipefail
-          python3 shots/apply.py
-          defaults write -g AppleKeyboardUIMode -int 3
-          if [ "${{ matrix.mode }}" = contrast ]; then
-            defaults write com.apple.universalaccess increaseContrast -bool true || true
-            defaults write com.apple.universalaccess reduceTransparency -bool true || true
-          fi
-          xcodebuild -project StatusMonitor.xcodeproj -scheme StatusMonitor -destination 'platform=macOS' -only-testing:StatusMonitorUITests/JourneyUITests/testShots -derivedDataPath build/ci -resultBundlePath build/ui.xcresult CODE_SIGNING_ALLOWED=NO test
-      - if: always()
-        run: xcrun xcresulttool export attachments --path build/ui.xcresult --output-path "$RUNNER_TEMP/shots"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: running-${{ matrix.mode }}
           path: ${{ runner.temp }}/shots
           retention-days: 7

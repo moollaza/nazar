@@ -15,7 +15,7 @@ final class HighlightShotsTests: XCTestCase {
     }
 
     private func render<V: View>(_ view: V, _ name: String, to dir: URL) throws {
-        if ProcessInfo.processInfo.environment["SCROLLBAR"] == nil { UserDefaults.standard.set("WhenScrolling", forKey: "AppleShowScrollBars") }
+        UserDefaults.standard.set(ProcessInfo.processInfo.environment["SCROLLBAR"] == nil ? "WhenScrolling" : "Always", forKey: "AppleShowScrollBars")
         for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
             let size = NSSize(width: 420, height: 520)
             let window = HiDPIWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless,

@@ -113,6 +113,7 @@ struct DashboardView: View {
                     ) ?? false,
                     onIgnoreIncident: { manager.ignoreIncident($0, for: snapshot.id) },
                     onStopIgnoringIncident: { manager.stopIgnoringIncident($0, for: snapshot.id) },
+                    onSeeUpdates: { manager.markUpdatesSeen($0, for: snapshot.id) },
                     onBack: {
                         withAnimation(.easeInOut(duration: 0.2)) {
                             selectedProviderId = nil

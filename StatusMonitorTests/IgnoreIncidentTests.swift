@@ -801,6 +801,138 @@ final class IgnoreIncidentTests: XCTestCase {
                                   then: [mild, incident("old", .majorOutage, posted: 50)]), .majorOutage)
     }
 
+    // MARK: - New updates
+
+    /// The incident ids marked as updated on `later`, for a user who ignored `a`
+    /// on a page that listed `before`.
+    private func newUpdates(_ before: IncidentSnapshot, then later: IncidentSnapshot) throws -> Set<String> {
+        let ignore = try XCTUnwrap(IncidentIgnore(before, in: page([:], [before])).updated(for: page([:], [later])))
+        return page([:], [later]).applying([ignore]).newUpdateIds
+    }
+
+    private func updated(_ text: String?, at posted: TimeInterval, history: [String] = []) -> IncidentSnapshot {
+        let date = Date(timeIntervalSince1970: posted)
+        return IncidentSnapshot(id: "a", name: "a", impact: .degradedPerformance, status: "identified", latestUpdate: text, updatedAt: date,
+                                updates: history.enumerated().map { IncidentUpdateSnapshot(id: "\($0.offset)", status: "identified", body: $0.element, createdAt: date) })
+    }
+
+    func testAnIgnoredIncidentIsMarkedOnlyWhenItsLatestUpdateChanges() throws {
+        let before = updated("Investigating.", at: 100)
+        XCTAssertEqual(try newUpdates(before, then: before), [])
+        XCTAssertEqual(try newUpdates(before, then: updated("Investigating.", at: 200)), ["a"], "Posted again")
+        XCTAssertEqual(try newUpdates(before, then: updated("Mitigated.", at: 100)), ["a"], "Rewritten without a new date")
+        XCTAssertEqual(try newUpdates(updated(nil, at: 1, history: ["One"]), then: updated(nil, at: 1, history: ["Two", "One"])), ["a"])
+    }
+
+    func testSeenUpdateStaysSeenAfterRelaunchAndTheNextOneIsMarked() async {
+        let defaults = freshDefaults()
+        var manager = StatusManager(session: makeSession(), notifier: Spy(), defaults: defaults)
+        let provider = Provider(name: "Cloud", baseURL: "https://status.example.com")
+        manager.providers = [provider]
+        manager.saveProviders()
+        func poll(_ hour: Int) async {
+            let page = String(decoding: regionalOutage, as: UTF8.self).replacingOccurrences(of: "T10:00", with: "T\(hour):00")
+            StubURLProtocol.register(url: summaryURL, response: (Data(page.utf8), 200))
+            await manager.poll(provider: manager.providers[0], force: true)
+        }
+        await poll(10)
+        manager.ignoreIncident("i-uae", for: provider.id)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, [])
+
+        await poll(11)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["i-uae"])
+        StubURLProtocol.register(url: summaryURL, response: (Data(), 500))
+        await manager.poll(provider: manager.providers[0], force: true)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["i-uae"], "A failed check keeps the mark")
+
+        manager = StatusManager(session: makeSession(), notifier: Spy(), defaults: defaults)
+        await poll(11)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["i-uae"], "Not seen yet, so a relaunch keeps the mark")
+        manager.markUpdatesSeen(["i-uae"], for: provider.id)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, [])
+
+        manager = StatusManager(session: makeSession(), notifier: Spy(), defaults: defaults)
+        await poll(11)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, [])
+        await poll(12)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["i-uae"])
+        XCTAssertEqual(manager.snapshots[0].overallStatus, .operational, "An update alone doesn't bring it back")
+    }
+
+    func testSeeingOneUpdateLeavesTheOtherMarked() async {
+        let manager = StatusManager(session: makeSession(), notifier: Spy(), defaults: freshDefaults())
+        let provider = Provider(name: "Cloud", baseURL: "https://status.example.com")
+        manager.providers = [provider]
+        func poll(_ hour: Int) async {
+            let incidents = ["a", "b"].map {
+                #"{"id": "\#($0)", "name": "\#($0)", "status": "identified", "impact": "minor", "updated_at": "2026-09-15T\#(hour):00:00Z", "incident_updates": []}"#
+            }
+            StubURLProtocol.register(url: summaryURL, response: (summary(components: "", incidents: incidents.joined(separator: ",")), 200))
+            await manager.poll(provider: provider, force: true)
+        }
+        await poll(10)
+        manager.ignoreIncident("a", for: provider.id)
+        manager.ignoreIncident("b", for: provider.id)
+        await poll(11)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["a", "b"])
+        manager.markUpdatesSeen(["a"], for: provider.id)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["b"])
+        await poll(11)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["b"])
+    }
+
+    func testAnIgnoreSavedWithoutASeenUpdateStartsUnmarked() throws {
+        let before = updated("One", at: 100), later = updated("Two", at: 200)
+        var saved = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(IncidentIgnore(before, in: page([:], [before])))) as? [String: Any])
+        XCTAssertNotNil(saved.removeValue(forKey: "seen"))
+        let old = try JSONDecoder().decode(IncidentIgnore.self, from: JSONSerialization.data(withJSONObject: saved))
+        let filled = try XCTUnwrap(old.updated(for: page([:], [before])))
+        XCTAssertEqual(page([:], [before]).applying([filled]).newUpdateIds, [])
+        XCTAssertEqual(page([:], [later]).applying([filled]).newUpdateIds, ["a"])
+    }
+
+    func testAFeedsGuessedLevelMarksAnIgnoredIncidentInsteadOfBringingItBack() async {
+        let spy = Spy()
+        let manager = StatusManager(session: makeSession(), notifier: spy, defaults: freshDefaults())
+        let feed = URL(string: "https://status.example.com/feed.rss")!
+        let provider = Provider(name: "Feed", baseURL: feed.absoluteString, type: .rss)
+        manager.providers = [provider]
+        func poll(_ update: String) async {
+            let xml = "<rss version=\"2.0\"><channel><item><title>Networking</title><guid>g1</guid><pubDate>Tue, 15 Sep 2026 03:27:10 GMT</pubDate><description>\(update)</description></item></channel></rss>"
+            StubURLProtocol.register(url: feed, response: (Data(xml.utf8), 200))
+            await manager.poll(provider: provider, force: true)
+        }
+        await poll("Some requests are slow.")
+        let mild = manager.snapshots[0].activeIncidents.first?.impact
+        manager.ignoreIncident("g1", for: provider.id)
+        await poll("Back up any critical data. This is a major outage.")
+        XCTAssertNotEqual(manager.snapshots[0].ignoredIncidents.first?.impact, mild, "The words read as a worse level")
+        XCTAssertEqual(manager.snapshots[0].overallStatus, .operational)
+        XCTAssertEqual(manager.snapshots[0].newUpdateIds, ["g1"])
+        XCTAssertEqual(spy.count, 0)
+    }
+
+    func testAnIgnoredXAIIncidentComesBackWhenItsSeverityRises() async {
+        let spy = Spy()
+        let manager = StatusManager(session: makeSession(), notifier: spy, defaults: freshDefaults())
+        let feed = URL(string: "https://status.x.ai/feed.xml")!
+        let provider = Provider(name: "xAI", baseURL: feed.absoluteString, type: .rss)
+        manager.providers = [provider]
+        func poll(_ severity: String) async {
+            let xml = "<rss version=\"2.0\"><channel><item><title>[Grok API: Chat] Errors on Grok</title><guid>ps_1</guid><pubDate>Mon, 21 Dec 2026 06:42:03 GMT</pubDate>"
+                + "<description><![CDATA[<h3>Status: INVESTIGATING</h3><p>Severity: \(severity)</p><p>We are investigating errors.</p>]]></description></item></channel></rss>"
+            StubURLProtocol.register(url: feed, response: (Data(xml.utf8), 200))
+            await manager.poll(provider: provider, force: true)
+        }
+        await poll("disruption")
+        manager.ignoreIncident("ps_1 [Grok API: Chat]", for: provider.id)
+        XCTAssertEqual(manager.snapshots[0].overallStatus, .operational)
+        await poll("outage")
+        XCTAssertEqual(manager.snapshots[0].overallStatus, .majorOutage)
+        XCTAssertTrue(manager.snapshots[0].ignoredIncidents.isEmpty)
+        XCTAssertEqual(spy.count, 1)
+    }
+
     // MARK: - AWS
 
     private let awsFeed = Data(#"""

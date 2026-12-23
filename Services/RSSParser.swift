@@ -124,18 +124,23 @@ class RSSStatusParser: NSObject, XMLParserDelegate {
 struct RSSEventKey {
     let id: String
     var region: String?
-    var isAWS = false
+    let isAWS: Bool
     /// True when a later incident can have the same id.
     var isReused: Bool { isAWS }
+    /// True when the feed gives each incident a severity: AWS in the title, xAI
+    /// in the text. In other feeds the status is guessed from words.
+    let statesSeverity: Bool
 
     init(_ item: RSSItem, feed: String) {
+        let isXAI = URL(string: feed)?.host == "status.x.ai"
+        let awsPrefix = "https://status.aws.amazon.com/#"
+        isAWS = item.guid?.hasPrefix(awsPrefix) == true
+        statesSeverity = isAWS || isXAI
         guard let guid = item.guid, !guid.isEmpty else {
             id = [item.title, item.pubDate?.ISO8601Format()].compactMap { $0 }.joined(separator: " ")
             return
         }
-        let awsPrefix = "https://status.aws.amazon.com/#"
-        if guid.hasPrefix(awsPrefix) {
-            isAWS = true
+        if isAWS {
             let key = guid.dropFirst(awsPrefix.count)
                 .replacingOccurrences(of: "_[0-9]+$", with: "", options: .regularExpression)
             id = key
@@ -145,8 +150,7 @@ struct RSSEventKey {
             id = String(guid[..<dot])
         } else if let incident = guid.range(of: "^/[0-9]+(?=/[0-9]+$)", options: .regularExpression) {
             id = String(guid[incident])
-        } else if URL(string: feed)?.host == "status.x.ai",
-                  let product = item.title.range(of: #"^\[[^\]]+\]"#, options: .regularExpression) {
+        } else if isXAI, let product = item.title.range(of: #"^\[[^\]]+\]"#, options: .regularExpression) {
             id = "\(guid) \(item.title[product])"
         } else {
             id = guid

@@ -258,36 +258,39 @@ struct AddCustomServiceView: View {
             Text("Add Custom Service")
                 .font(.headline)
 
-            TextField("Name (e.g. My Service)", text: $name)
-                .textFieldStyle(.roundedBorder)
+            Form {
+                TextField("Name", text: $name, prompt: Text("My Service"))
 
-            TextField("Status Page URL (e.g. https://status.example.com)", text: $url)
-                .textFieldStyle(.roundedBorder)
+                // `verbatim`, because SwiftUI turns a URL in a literal into a blue link.
+                TextField("URL", text: $url, prompt: Text(verbatim: type == .rss ? "https://status.example.com/history.rss" : "https://status.example.com"))
 
-            Picker("Type", selection: $type) {
-                ForEach(ProviderType.allCases.filter(\.acceptsCustomURL), id: \.self) { t in
-                    Text(t.rawValue).tag(t)
+                Picker("Type", selection: $type) {
+                    ForEach(ProviderType.allCases.filter(\.acceptsCustomURL), id: \.self) { t in
+                        Text(t.displayName).tag(t)
+                    }
                 }
-            }
-            .pickerStyle(.segmented)
+                .pickerStyle(.menu)
 
-            Text("Supports Atlassian Statuspage, incident.io, Better Stack, Instatus, Datadog, and PagerDuty status pages, plus RSS/Atom feeds. For everything except RSS, use the status page base URL (e.g. https://status.example.com). For RSS, provide the full feed URL.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            Toggle("Suggest this service for the built-in catalog", isOn: $suggestForCatalog)
-                .font(.caption)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            if let message = validationMessage {
-                HStack(spacing: 4) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(Color(nsColor: ComponentStatus.partialOutage.textColor))
-                    Text(message)
+                // The error replaces the hint, so the sheet keeps its height while the user types.
+                Group {
+                    if let message = validationMessage {
+                        HStack(spacing: 4) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(Color(nsColor: ComponentStatus.partialOutage.textColor))
+                            Text(message)
+                        }
+                    } else {
+                        Text(type == .rss ? "Enter the full address of the feed." : "Enter the main address of the status page.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .font(.caption)
-                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Toggle("Suggest this service for the built-in catalog", isOn: $suggestForCatalog)
+                    .font(.caption)
             }
+            .formStyle(.columns)
+            .textFieldStyle(.roundedBorder)
 
             HStack {
                 Button("Cancel") { dismiss() }

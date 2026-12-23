@@ -28,7 +28,11 @@ final class StatusMonitorUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-UITestMode"]
         app.launch()
-        XCTAssertEqual(app.state, .runningForeground, "App must reach foreground after launch")
+        // LSUIElement apps launch in the background, so the menu bar icon is the
+        // sign that launch finished, not the foreground state.
+        XCTAssertTrue(app.statusItems.firstMatch.waitForExistence(timeout: 5),
+                      "Nazar should show its menu bar icon after launch")
+        XCTAssertNotEqual(app.state, .notRunning, "App must still be running after launch")
     }
 
     func testSettingsWindowOpensWithAllTabs() {

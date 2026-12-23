@@ -178,6 +178,12 @@ jobs:
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$mas_plist")" = com.moollapps.Nazar ] \
             || fail "App Store bundle ID is not com.moollapps.Nazar"
 
+          # Both flavors launch without a Dock icon.
+          for app in "$dmg_app" "$mas_app"; do
+            [ "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$app/Contents/Info.plist")" = true ] \
+              || fail "LSUIElement is not true in $app"
+          done
+
           echo "Both flavors are correct."
 
       - name: Run unit tests

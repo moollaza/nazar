@@ -617,9 +617,11 @@ class StatusManager {
             + openMaintenances.map { ($0, .underMaintenance) }
 
         let incidents = combined.map { incident, impact -> IncidentSnapshot in
-            let updates = (incident.incidentUpdates ?? []).map { update in
+            let incidentUpdates = incident.incidentUpdates ?? []
+            let updates = incidentUpdates.enumerated().map { index, update in
                 IncidentUpdateSnapshot(
-                    id: update.id,
+                    // Counted from the oldest, so it stays put when one is added.
+                    id: update.id ?? "\(incident.id)-\(incidentUpdates.count - index)",
                     status: update.status,
                     body: update.body ?? "",
                     createdAt: update.createdAt.flatMap(StatusDate.parse)

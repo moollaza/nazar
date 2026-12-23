@@ -293,6 +293,39 @@ final class StatusManagerPollTests: XCTestCase {
         XCTAssertEqual(manager.snapshots[0].components[0].status, .operational)
     }
 
+    /// Latitude.sh's incident.io page sends its updates without an `id`.
+    func testPollStatuspageReadsUpdatesWithoutAnId() async throws {
+        let json = #"""
+        {
+          "page": {"id": "p", "name": "Latitude.sh", "url": "https://status.latitude.sh"},
+          "status": {"indicator": "major", "description": "Partial System Outage"},
+          "components": [{"id": "api", "name": "API", "status": "partial_outage", "group": false}],
+          "incidents": [{
+            "id": "i1", "name": "Service degradation identified", "status": "monitoring", "impact": "major",
+            "updated_at": "2026-12-22T12:54:16.080Z",
+            "incident_updates": [
+              {"status": "monitoring", "body": "Restoration is ongoing.", "created_at": "2026-12-22T12:54:16.080Z"},
+              {"status": "investigating", "body": "We are investigating.", "created_at": "2026-12-07T15:16:27.973Z"}
+            ]
+          }],
+          "scheduled_maintenances": []
+        }
+        """#
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy())
+        let provider = Provider(name: "Latitude.sh", baseURL: "https://status.latitude.sh")
+        manager.providers = [provider]
+        StubURLProtocol.register(url: URL(string: "https://status.latitude.sh/api/v2/summary.json")!, response: (Data(json.utf8), 200))
+
+        await manager.poll(provider: provider)
+
+        let snapshot = try XCTUnwrap(manager.snapshots.first)
+        XCTAssertNil(snapshot.error)
+        XCTAssertEqual(snapshot.overallStatus, .partialOutage)
+        let updates = try XCTUnwrap(snapshot.activeIncidents.first?.updates)
+        XCTAssertEqual(updates.map(\.body), ["Restoration is ongoing.", "We are investigating."])
+        XCTAssertEqual(updates.map(\.id), ["i1-2", "i1-1"])
+    }
+
     func testPollBetterStackReadsLivePayload() async throws {
         let url = URL(string: "https://status.example.com/index.json")!
         StubURLProtocol.register(url: url, response: (betterStackLiveJSON, 200))

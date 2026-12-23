@@ -81,7 +81,8 @@ final class HighlightShotsTests: XCTestCase {
             try render(view(), name, to: dir)
         }
         if ProcessInfo.processInfo.environment["SCROLLBAR"] != nil {
-            for open in [false, true] { try shot("scrollbar-\(open ? "open" : "closed")", open: open) { shown([was, dns, old("x")], [now2, dns, old("y")], comps: comps, active: [active]) } }
+            let many = (1...16).map { ComponentSnapshot(id: "m\($0)", name: "Region \($0)", status: .degradedPerformance) }
+            for open in [false, true] { try shot("scrollbar-\(open ? "open" : "closed")", open: open) { shown([was, dns, old("x")], [now2, dns, old("y")], comps: comps + many, active: [active]) } }
             return
         }
         func two() -> some View { shown([was, dns], [now2, dns], comps: comps, active: [active]) }

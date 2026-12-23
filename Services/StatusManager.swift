@@ -723,15 +723,14 @@ class StatusManager {
         let config = try decoder.decode(DatadogConfig.self, from: data)
         historyStore.record(config.historyIntervals, for: provider)
 
-        let components = config.components
-            .sorted { ($0.position ?? Int.max) < ($1.position ?? Int.max) }
-            .map { comp in
-                ComponentSnapshot(
-                    id: comp.id,
-                    name: comp.name,
-                    status: ComponentStatus(fromDatadog: comp.status ?? "")
-                )
-            }
+        // Named "API (EU)" like the Statuspage parser's grouped components.
+        let components = config.flattenedComponents.map { comp, group in
+            ComponentSnapshot(
+                id: comp.id,
+                name: group.map { "\(comp.name) (\($0))" } ?? comp.name,
+                status: ComponentStatus(fromDatadog: comp.status ?? "")
+            )
+        }
 
         // Datadog publishes no page-level rollup, so the components are the
         // only status signal on the page.
@@ -763,14 +762,14 @@ class StatusManager {
             } ?? []
 
         let maintenances = config.maintenances?
-            .filter { $0.resolved != true }
+            .filter(\.isInProgress)
             .map { maint -> IncidentSnapshot in
                 IncidentSnapshot(
                     id: maint.id,
-                    name: maint.title ?? maint.description ?? "Scheduled maintenance",
+                    name: maint.title ?? maint.scheduledDescription ?? "Scheduled maintenance",
                     impact: .underMaintenance,
                     status: (maint.currentStatus ?? "").capitalized,
-                    latestUpdate: maint.timeline?.first?.description ?? maint.description,
+                    latestUpdate: maint.timeline?.first?.description ?? maint.scheduledDescription,
                     updatedAt: (maint.lastModifiedAt ?? maint.publishedDate)
                         .flatMap(StatusDate.parse),
                     updates: Self.datadogUpdates(maint.timeline),

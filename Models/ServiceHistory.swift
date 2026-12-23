@@ -73,8 +73,11 @@ extension DatadogConfig {
             return IncidentInterval(start: start, end: end, severity: severity)
         }
         let maintenances: [IncidentInterval] = (maintenances ?? []).compactMap { maint in
-            guard let start = maint.scheduledStartDate.flatMap(StatusDate.parse) else { return nil }
-            return IncidentInterval(start: start, end: maint.scheduledEndDate.flatMap(StatusDate.parse), severity: .maintenance)
+            // Planned and canceled maintenance never ran.
+            guard maint.isInProgress || maint.isCompleted,
+                  let start = maint.startDate.flatMap(StatusDate.parse) else { return nil }
+            let end = maint.isCompleted ? maint.completedDate.flatMap(StatusDate.parse) ?? start : nil
+            return IncidentInterval(start: start, end: end, severity: .maintenance)
         }
         return incidents + maintenances
     }

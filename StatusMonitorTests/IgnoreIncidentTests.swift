@@ -850,7 +850,7 @@ final class IgnoreIncidentTests: XCTestCase {
         let resolved = awsItem("Service is operating normally: Increased Error Rates", 200)
         let december = awsItem("Service disruption: Power Loss", 300)
 
-        func shown(_ items: [RSSItem]) -> ProviderSnapshot { page([:], StatusManager.rssIncidents(from: items), rollup: .newestIncident) }
+        func shown(_ items: [RSSItem]) -> ProviderSnapshot { page([:], StatusManager.rssIncidents(from: items, now: Date(timeIntervalSince1970: 400)), rollup: .newestIncident) }
         let ignore = IncidentIgnore(try XCTUnwrap(shown([june]).activeIncidents.first), in: shown([june]))
         XCTAssertEqual(shown([june]).applying([ignore]).overallStatus, .operational)
 
@@ -936,7 +936,9 @@ final class IgnoreIncidentTests: XCTestCase {
     }
 
     func testIgnoringBothAWSRegionalEventsClearsAWS() async {
-        let manager = StatusManager(session: makeSession(), notifier: Spy(), defaults: freshDefaults())
+        // The day after the feed's last update.
+        let clock = ISO8601DateFormatter().date(from: "2026-09-16T00:00:00Z")!
+        let manager = StatusManager(session: makeSession(), notifier: Spy(), defaults: freshDefaults(), now: { clock })
         let provider = Provider(name: "Amazon Web Services", baseURL: awsURL.absoluteString, type: .rss)
         manager.providers = [provider]
         StubURLProtocol.register(url: awsURL, response: (awsFeed, 200))
@@ -1021,31 +1023,27 @@ final class HighlightShotsTests: XCTestCase {
         guard let path = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { throw XCTSkip("SHOTS_DIR not set") }
         let dir = URL(fileURLWithPath: path)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let suffix = ProcessInfo.processInfo.environment["SHOTS_SUFFIX"] ?? ""
-        func set(_ ids: Set<String>, flash: Double = 0, hover: Bool = false, neutral: Bool = false, expand: Bool = false) {
-            HighlightProto.ids = ids; HighlightProto.flash = flash; HighlightProto.hover = hover
-            HighlightProto.neutral = neutral; HighlightProto.expand = expand
+        func set(_ ids: Set<String>, flash: Double = 0, open: Bool = false) {
+            HighlightProto.ids = ids; HighlightProto.flash = flash; HighlightProto.open = open
         }
         defer { set([]) }
-        let updates = [
-            IncidentUpdateSnapshot(id: "2", status: "Partial Outage", body: "Customers should use other Regions while we work on recovery.", createdAt: now.addingTimeInterval(-25 * 60)),
-            IncidentUpdateSnapshot(id: "1", status: "Partial Outage", body: "We are investigating increased error rates.", createdAt: now.addingTimeInterval(-180 * 60))]
-        let central = IncidentSnapshot(id: "c", name: "Service disruption: Increased Error Rates (me-central-1)", impact: .partialOutage, status: "Partial Outage",
-                                       latestUpdate: updates[0].body, updatedAt: updates[0].createdAt, updates: updates)
-        let south = inc("s", "Service disruption: Increased Error Rates (me-south-1)", .partialOutage, "Partial Outage", "The Middle East (Bahrain) Region is unavailable.", minutes: 95 * 1440)
-        // Late in the year before last: the longest time text.
+        let comps = [("api", "API", ComponentStatus.degradedPerformance), ("web", "Dashboard", .operational), ("cdn", "CDN", .degradedPerformance), ("dns", "DNS", .operational), ("img", "Images", .operational)]
+            .map { ComponentSnapshot(id: $0.0, name: $0.1, status: $0.2) }
+        let active = inc("a", "Elevated API errors", .degradedPerformance, "investigating", "We are looking into failed requests.", minutes: 12, comps: ["api"])
+        let cdn = inc("c", "Slow image delivery in Eastern Europe", .degradedPerformance, "monitoring", "A fix is in place and we are watching the results.", minutes: 25, comps: ["cdn"])
+        let dns = inc("d", "Delayed DNS changes", .degradedPerformance, "identified", "The cause is known.", minutes: 9 * 1440, comps: ["dns"])
         let year = Calendar.current.component(.year, from: now) - 1
-        let longDate = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: year, month: 12, day: 20, hour: 12, minute: 48)))
-        let long = IncidentSnapshot(id: "l", name: "Service disruption: Increased Error Rates (me-south-1)", impact: .partialOutage, status: "Partial Outage", latestUpdate: "x", updatedAt: longDate)
-        let one = detail(snap("Amazon Web Services", .partialOutage, [], [central, south]).ignoring(["c"]), "aws")
-        let longest = detail(snap("Amazon Web Services", .partialOutage, [], [central, long]).ignoring(["c", "l"]), "aws")
-        set([]); try render(one, "0-seen\(suffix)", to: dir)
-        set(["c"], flash: 0.12); try render(one, "1-start\(suffix)", to: dir)
-        set(["c"], flash: 0.06); try render(one, "2-midfade\(suffix)", to: dir)
-        set(["c"]); try render(one, "3-after\(suffix)", to: dir)
-        set(["c"], flash: 0.12, hover: true); try render(one, "4-hover\(suffix)", to: dir)
-        set(["c"], flash: 0.12, expand: true); try render(one, "5-opened\(suffix)", to: dir)
-        set(["l"], flash: 0.12); try render(longest, "6-longest-date\(suffix)", to: dir)
-        set(["c"], flash: 0.08, neutral: true); try render(one, "7-neutral\(suffix)", to: dir)
+        let oldDate = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: year, month: 12, day: 20, hour: 12, minute: 48)))
+        let old = IncidentSnapshot(id: "o", name: "Amman data centre offline for customers in Western Europe and the Middle East", impact: .partialOutage, status: "monitoring", latestUpdate: "x", updatedAt: oldDate, componentIds: ["img"])
+        let two = detail(snap("Cloudflare", .degradedPerformance, comps, [active, cdn, dns]).ignoring(["c", "d"]), "cloudflare")
+        let quiet = detail(snap("Cloudflare", .degradedPerformance, comps, [cdn, dns]).ignoring(["c", "d"]), "cloudflare")
+        let three = detail(snap("Cloudflare", .degradedPerformance, comps, [active, cdn, dns, old]).ignoring(["c", "d", "o"]), "cloudflare")
+        set([]); try render(two, "0-closed-nothing-new", to: dir)
+        set(["c"], flash: 0.12); try render(two, "1-closed-start", to: dir)
+        set(["c"]); try render(two, "2-closed-after", to: dir)
+        set(["c"], flash: 0.12, open: true); try render(two, "3-open-one-new", to: dir)
+        set([], open: true); try render(two, "4-open-seen", to: dir)
+        set(["c", "o"], open: true); try render(three, "5-open-two-new", to: dir)
+        set(["c"], flash: 0.12); try render(quiet, "6-closed-no-active", to: dir)
     }
 }

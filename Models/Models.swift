@@ -202,9 +202,11 @@ struct Provider: Identifiable, Codable, Equatable {
     /// Incidents the user chose to ignore. They don't count toward status or
     /// notify, and an entry is dropped once its incident ends.
     var incidentIgnores: [IncidentIgnore] = []
+    /// Quiet incidents the user chose to count, dropped once they end.
+    var countedQuietIncidents: [CountedQuietIncident] = []
 
     enum CodingKeys: String, CodingKey {
-        case id, name, baseURL, type, pollIntervalSeconds, isEnabled, catalogEntryId, isMuted, componentIds, incidentIgnores
+        case id, name, baseURL, type, pollIntervalSeconds, isEnabled, catalogEntryId, isMuted, componentIds, incidentIgnores, countedQuietIncidents
     }
 
     init(name: String, baseURL: String, type: ProviderType = .statuspage, pollIntervalSeconds: Int = 60, isEnabled: Bool = true, catalogEntryId: String? = nil, isMuted: Bool = false, componentIds: [String]? = nil) {
@@ -235,6 +237,7 @@ struct Provider: Identifiable, Codable, Equatable {
         isMuted = try container.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
         componentIds = try container.decodeIfPresent([String].self, forKey: .componentIds)
         incidentIgnores = try container.decodeIfPresent([IncidentIgnore].self, forKey: .incidentIgnores) ?? []
+        countedQuietIncidents = try container.decodeIfPresent([CountedQuietIncident].self, forKey: .countedQuietIncidents) ?? []
     }
 
     /// True when both poll the same page for the same components.
@@ -285,12 +288,17 @@ struct Provider: Identifiable, Codable, Equatable {
         }
     }
 
-    /// Incident history feed, for the providers that publish one separately
-    /// from their status endpoint. Datadog's `config.json` already carries
-    /// its history, so it needs no second request.
-    var historyURL: URL? {
-        guard hasValidURL, type == .statuspage else { return nil }
-        return URL(string: "\(baseURL)/api/v2/incidents.json")
+    /// Incident history, for the providers that publish it apart from their
+    /// status endpoint. Datadog's and Better Stack's status already carries it.
+    var historyFeed: HistoryFeed? {
+        guard hasValidURL, let url = URL(string: baseURL) else { return nil }
+        switch type {
+        case .statuspage: return .statuspage(url.appendingPathComponent("api/v2/incidents.json"), componentIds: componentIds)
+        case .slack: return .slack
+        case .rss where baseURL == AWSStatus.feedURL: return .aws
+        case .rss where url.host == "status.cloud.google.com": return .googleCloud(productIds: componentIds)
+        case .rss, .betterstack, .instatus, .datadog, .pagerduty, .apple: return nil
+        }
     }
 
     /// URL suitable for opening in the user's browser (NSWorkspace.open). Nil
@@ -526,6 +534,7 @@ struct BetterStackAttributes: Codable {
     let publicName: String?        // display name of the monitored resource
     let status: String?            // "operational", "degraded", "downtime", "maintenance", "not_monitored"
     let statusPageSectionId: BetterStackReferenceID?
+    let statusHistory: BetterStackHistory?
     // status_page_section
     let name: String?              // section display name
     // status_update
@@ -541,10 +550,39 @@ struct BetterStackAttributes: Codable {
         case name, status, message, title
         case publicName = "public_name"
         case statusPageSectionId = "status_page_section_id"
+        case statusHistory = "status_history"
         case publishedAt = "published_at"
         case reportType = "report_type"
         case reportAggregateState = "aggregate_state"
         case affectedResources = "affected_resources"
+    }
+}
+
+/// A resource's chart, one entry per day. Empty when it can't be read, so a
+/// change there can't fail the page's current status.
+struct BetterStackHistory: Codable {
+    struct Day: Codable {
+        let day: String
+        let status: String
+        let downtimeDuration: Double?
+        let maintenanceDuration: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case day, status
+            case downtimeDuration = "downtime_duration"
+            case maintenanceDuration = "maintenance_duration"
+        }
+    }
+
+    let days: [Day]
+
+    init(from decoder: Decoder) throws {
+        days = (try? decoder.singleValueContainer().decode([Day].self)) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(days)
     }
 }
 
@@ -1152,14 +1190,25 @@ struct ProviderSnapshot: Identifiable {
     var activeIncidents: [IncidentSnapshot]
     var lastUpdated: Date
     var error: PollError?
-    /// Incidents the user ignored, kept out of `activeIncidents` and status.
+    /// Incidents the user ignored and quiet ones, kept out of `activeIncidents`
+    /// and status.
     var ignoredIncidents: [IncidentSnapshot] = []
+    /// Which of `ignoredIncidents` are there for being quiet, not by the user's
+    /// choice.
+    private(set) var autoIgnoredIds: Set<String> = []
     /// How incidents set overall status once some are ignored.
     var rollup: IncidentRollup = .componentsAndIncidents
     /// Statuses the page reports outside its component list: for a component it
     /// doesn't name, or for the page as a whole. They count toward overall
     /// status but have no row to show.
     var unlistedComponents: [ComponentSnapshot] = []
+    /// True when the page covers regions that fail apart (AWS): a new incident
+    /// notifies even when overall status doesn't change.
+    var alertsOnNewIncidents = false
+
+    /// The incidents whose arrival notifies on its own, including any past
+    /// `incidentLimit`. Set by `applying`.
+    private(set) var countedIncidents: [IncidentSnapshot] = []
 
     /// The panel shows at most this many active incidents.
     static let incidentLimit = 5
@@ -1179,8 +1228,9 @@ struct ProviderSnapshot: Identifiable {
     /// The snapshot to show for a parsed page, whose `activeIncidents` is every
     /// open incident: the ignored ones move to `ignoredIncidents`, and overall
     /// status comes from what is left. A page's own rollup can't be used,
-    /// because it counts the ignored incidents too.
-    func applying(_ ignores: [IncidentIgnore]) -> ProviderSnapshot {
+    /// because it counts the ignored incidents too. A quiet incident is ignored
+    /// unless `countedQuiet` has it.
+    func applying(_ ignores: [IncidentIgnore], countedQuiet: [CountedQuietIncident] = []) -> ProviderSnapshot {
         var result = self
         var active: [IncidentSnapshot] = []
         var inEffect: [IncidentIgnore] = []
@@ -1189,12 +1239,16 @@ struct ProviderSnapshot: Identifiable {
             if !incident.hasEnded, let ignore = holding.first(where: { $0.matches(incident) }) {
                 result.ignoredIncidents.append(incident)
                 inEffect.append(ignore)
+            } else if incident.isQuiet, !countedQuiet.contains(where: { $0.matches(incident) }) {
+                result.ignoredIncidents.append(incident)
+                result.autoIgnoredIds.insert(incident.id)
             } else {
                 active.append(incident)
             }
         }
         result.activeIncidents = Array(active.prefix(Self.incidentLimit))
-        guard !inEffect.isEmpty else { return result }
+        result.countedIncidents = alertsOnNewIncidents ? active.filter { $0.impact != .operational } : []
+        guard !result.ignoredIncidents.isEmpty else { return result }
         let componentMax = (components + unlistedComponents)
             .filter { !isExplained($0, by: result.ignoredIncidents, inEffect, notBy: active) }
             .map(\.status).max() ?? .operational
@@ -1332,10 +1386,7 @@ struct IncidentIgnore: Codable, Equatable {
     }
 
     func matches(_ incident: IncidentSnapshot) -> Bool {
-        guard incident.id == id else { return false }
-        guard incident.idIsReused else { return true }
-        // A later incident under the same id doesn't have the ignored post.
-        return incident.updatedAt == postedAt || incident.updates.contains { $0.createdAt == postedAt }
+        incident.id == id && (!incident.idIsReused || incident.hasPost(at: postedAt))
     }
 
     /// True once the incident is worse than when it was ignored. Its impact and
@@ -1406,6 +1457,23 @@ struct ComponentSnapshot: Identifiable {
     var isPage: Bool { id == "page" }
 }
 
+/// A quiet incident the user chose to count.
+struct CountedQuietIncident: Codable, Equatable {
+    let id: String
+    /// When its latest update was posted, because a later incident can have the
+    /// same id.
+    private let postedAt: Date?
+
+    init(_ incident: IncidentSnapshot) {
+        id = incident.id
+        postedAt = incident.updatedAt
+    }
+
+    func matches(_ incident: IncidentSnapshot) -> Bool {
+        incident.id == id && (!incident.idIsReused || incident.hasPost(at: postedAt))
+    }
+}
+
 struct IncidentSnapshot: Identifiable {
     let id: String
     let name: String
@@ -1421,6 +1489,9 @@ struct IncidentSnapshot: Identifiable {
     /// True for an RSS item that says its incident is over. Feeds keep those,
     /// while status pages list only open incidents.
     let hasEnded: Bool
+    /// True for an open incident with no update for so long that it is ignored
+    /// until it gets one, or until the user chooses to count it.
+    let isQuiet: Bool
     /// True when a later incident can have the same id (AWS names only the
     /// service and region).
     let idIsReused: Bool
@@ -1428,7 +1499,7 @@ struct IncidentSnapshot: Identifiable {
     /// own status and moves with everything else on it.
     let impactIsItsOwn: Bool
 
-    init(id: String, name: String, impact: ComponentStatus, status: String, latestUpdate: String?, updatedAt: Date?, updates: [IncidentUpdateSnapshot] = [], componentIds: [String] = [], listsComponents: Bool? = nil, hasEnded: Bool = false, idIsReused: Bool = false, impactIsItsOwn: Bool = true) {
+    init(id: String, name: String, impact: ComponentStatus, status: String, latestUpdate: String?, updatedAt: Date?, updates: [IncidentUpdateSnapshot] = [], componentIds: [String] = [], listsComponents: Bool? = nil, hasEnded: Bool = false, isQuiet: Bool = false, idIsReused: Bool = false, impactIsItsOwn: Bool = true) {
         self.id = id
         self.name = name
         self.impact = impact
@@ -1439,8 +1510,19 @@ struct IncidentSnapshot: Identifiable {
         self.componentIds = componentIds
         self.listsComponents = listsComponents ?? !componentIds.isEmpty
         self.hasEnded = hasEnded
+        self.isQuiet = isQuiet
         self.idIsReused = idIsReused
         self.impactIsItsOwn = impactIsItsOwn
+    }
+
+    /// True when this is `earlier` seen again. An id can be reused, so a later
+    /// incident under it doesn't have the earlier one's last post.
+    func continues(_ earlier: IncidentSnapshot) -> Bool {
+        id == earlier.id && (!idIsReused || hasPost(at: earlier.updatedAt))
+    }
+
+    func hasPost(at date: Date?) -> Bool {
+        updatedAt == date || updates.contains { $0.createdAt == date }
     }
 
     /// True for a component in trouble that this incident doesn't list because
@@ -1512,6 +1594,16 @@ enum StatusDate {
         f.formatOptions = [.withInternetDateTime]
         return f
     }()
+
+    private static let http: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return f
+    }()
+
+    /// An HTTP header date: "Tue, 22 Dec 2026 18:55:10 GMT".
+    static func parseHTTP(_ string: String) -> Date? { http.date(from: string) }
 
     static func parse(_ string: String) -> Date? {
         if let date = iso8601.date(from: string) ?? iso8601NoFraction.date(from: string) {

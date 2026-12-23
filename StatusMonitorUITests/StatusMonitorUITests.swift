@@ -352,9 +352,13 @@ final class JourneyUITests: XCTestCase {
         XCTAssertTrue(update.waitForExistence(timeout: 5), "The space beside Ignore should toggle the row")
 
         ignore.click()
-        let stop = app.buttons["incident-stop-ignoring"]
-        XCTAssertTrue(stop.waitForExistence(timeout: 5), "Ignore should move the incident to Ignored")
+        let ignored = app.buttons["ignored-incidents"]
+        XCTAssertTrue(ignored.waitForExistence(timeout: 5), "Ignore should move the incident to Ignored")
         XCTAssertFalse(ignore.exists)
+        let stop = app.buttons["incident-stop-ignoring"]
+        XCTAssertFalse(stop.exists, "Ignored should start closed")
+        ignored.click()
+        XCTAssertTrue(stop.waitForExistence(timeout: 5), "Clicking Ignored should open it")
         stop.click()
         XCTAssertTrue(ignore.waitForExistence(timeout: 5), "Stop Ignoring should bring it back")
     }
@@ -378,13 +382,18 @@ final class JourneyUITests: XCTestCase {
         let ignore = app.buttons["incident-ignore"]
         XCTAssertTrue(ignore.waitForExistence(timeout: 5))
         ignore.click()
+        let list = app.buttons["ignored-incidents"]
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
         sleep(1)
-        shoot("run-new-\(mode)")
+        shoot("run-closed-\(mode)")
         for i in 1...6 {
             app.typeKey(.tab, modifierFlags: [])
             usleep(300_000)
             shoot("run-tab\(i)-\(mode)")
         }
+        list.click()
+        sleep(1)
+        shoot("run-open-\(mode)")
         app.terminate()
     }
     func testAccessLight() { shots("light", []) }

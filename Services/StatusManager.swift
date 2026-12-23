@@ -27,6 +27,9 @@ class StatusManager {
     var onProviderAdded: (() -> Void)?
     private var timers: [UUID: Timer] = [:]
     private var previousStatuses: [UUID: ComponentStatus] = [:]
+    /// The incidents that counted toward each `previousStatuses` entry, on
+    /// pages where a new one is news of its own.
+    private var previousIncidents: [UUID: [IncidentSnapshot]] = [:]
     /// Each provider's last parsed snapshot before ignored incidents are
     /// removed, so ignoring or un-ignoring updates the panel without a poll.
     private var parsedSnapshots: [UUID: ProviderSnapshot] = [:]
@@ -194,6 +197,7 @@ class StatusManager {
     private func forgetPolls(of id: UUID) {
         snapshots.removeAll { $0.id == id }
         previousStatuses.removeValue(forKey: id)
+        previousIncidents.removeValue(forKey: id)
         parsedSnapshots.removeValue(forKey: id)
         failureCounts.removeValue(forKey: id)
         lastFailure.removeValue(forKey: id)
@@ -264,20 +268,27 @@ class StatusManager {
     func ignoreIncident(_ incidentId: String, for providerId: UUID) {
         guard let page = parsedSnapshots[providerId],
               let incident = page.activeIncidents.first(where: { $0.id == incidentId }) else { return }
-        updateIgnores(for: providerId) { $0 = page.ignoring(incident, with: $0) }
+        updateIgnores(for: providerId) {
+            $0.incidentIgnores = page.ignoring(incident, with: $0.incidentIgnores)
+            $0.countedQuietIncidents.removeAll { $0.id == incidentId }
+        }
     }
 
     func stopIgnoringIncident(_ incidentId: String, for providerId: UUID) {
-        updateIgnores(for: providerId) { $0.removeAll { $0.id == incidentId } }
+        let quiet = parsedSnapshots[providerId]?.activeIncidents.first { $0.id == incidentId && $0.isQuiet }
+        updateIgnores(for: providerId) {
+            $0.incidentIgnores.removeAll { $0.id == incidentId }
+            if let quiet { $0.countedQuietIncidents.append(CountedQuietIncident(quiet)) }
+        }
     }
 
-    private func updateIgnores(for providerId: UUID, _ change: (inout [IncidentIgnore]) -> Void) {
+    private func updateIgnores(for providerId: UUID, _ change: (inout Provider) -> Void) {
         guard let idx = providers.firstIndex(where: { $0.id == providerId }) else { return }
-        change(&providers[idx].incidentIgnores)
+        change(&providers[idx])
         saveProviders()
         guard let parsed = parsedSnapshots[providerId],
               let snapIdx = snapshots.firstIndex(where: { $0.id == providerId }) else { return }
-        var shown = parsed.applying(providers[idx].incidentIgnores)
+        var shown = parsed.applying(providers[idx].incidentIgnores, countedQuiet: providers[idx].countedQuietIncidents)
         // A failed poll keeps showing the last good data with its error.
         shown.error = snapshots[snapIdx].error
         shown.lastUpdated = snapshots[snapIdx].lastUpdated
@@ -285,6 +296,7 @@ class StatusManager {
         // The user made this change, so it is not a status transition to
         // notify about on the next poll.
         previousStatuses[providerId] = shown.overallStatus
+        previousIncidents[providerId] = shown.countedIncidents
         recalcWorstStatus()
         // The menu bar tooltip counts services, so it changes even when the
         // worst status doesn't.
@@ -439,9 +451,6 @@ class StatusManager {
             case .statuspage:
                 do {
                     try parseStatuspage(data: data, provider: provider)
-                    historyStore.refreshIfNeeded(provider: provider, session: session, now: now()) { [weak self] p in
-                        self?.providers.first { $0.id == p.id }?.pollsSameFeed(as: p) == true
-                    }
                 } catch let error as DecodingError {
                     logger.error("Statuspage schema mismatch for \(provider.name): \(String(describing: error))")
                     updateSnapshot(for: provider, error: .formatNotRecognized)
@@ -502,6 +511,9 @@ class StatusManager {
 
             // Success — reset backoff
             failureCounts[provider.id] = 0
+            historyStore.refreshIfNeeded(provider: provider, session: session, now: now()) { [weak self] p in
+                self?.providers.first { $0.id == p.id }?.pollsSameFeed(as: p) == true
+            }
         } catch where hasMoved(provider) {
             logger.debug("Dropped a failed poll of the old feed for \(provider.name)")
         } catch let error as PollError {
@@ -529,7 +541,7 @@ class StatusManager {
     // MARK: - Incident history
 
     /// The last 28 days for `id`, or nil when its status page publishes no
-    /// history (RSS, Better Stack, Instatus) or none has loaded yet.
+    /// history Nazar can read (most RSS feeds, Instatus) or none has loaded yet.
     func history(for id: UUID) -> ServiceHistory? {
         historyStore.history(for: id, now: now())
     }
@@ -721,7 +733,7 @@ class StatusManager {
     private func parseDatadog(data: Data, provider: Provider) throws {
         let decoder = JSONDecoder()
         let config = try decoder.decode(DatadogConfig.self, from: data)
-        historyStore.record(config.historyIntervals, for: provider)
+        historyStore.record(config.historyIntervals, for: provider, now: now())
 
         let components = config.components
             .sorted { ($0.position ?? Int.max) < ($1.position ?? Int.max) }
@@ -927,6 +939,7 @@ class StatusManager {
         let decoder = JSONDecoder()
         let index = try decoder.decode(BetterStackIndex.self, from: data)
         let included = index.included ?? []
+        historyStore.record(index.historyIntervals(now: now()), for: provider, now: now())
 
         // Section id → display name lookup, so grouped resources render like
         // Statuspage children (e.g. "API (Core services)").
@@ -1093,7 +1106,7 @@ class StatusManager {
     /// incident with those items as its update timeline. AWS reuses its keys, so
     /// there an item that says the incident ended closes it: older items belong
     /// to an earlier incident.
-    nonisolated static func rssIncidents(from items: [RSSItem], feed: String = "") -> [IncidentSnapshot] {
+    nonisolated static func rssIncidents(from items: [RSSItem], feed: String = "", now: Date = Date()) -> [IncidentSnapshot] {
         struct Event {
             let id: String
             let key: RSSEventKey
@@ -1119,11 +1132,11 @@ class StatusManager {
         }
         return events.map { event in
             let latest = event.items[0]
-            let status = rssStatusHeuristic(title: latest.title, description: latest.description)
+            let status = event.key.status(of: latest)
             let updates: [IncidentUpdateSnapshot] = event.items.count < 2 ? [] : event.items.enumerated().map { index, item in
                 IncidentUpdateSnapshot(
                     id: "\(event.id)-\(event.items.count - index)",
-                    status: rssStatusHeuristic(title: item.title, description: item.description).label,
+                    status: event.key.status(of: item).label,
                     body: item.description,
                     createdAt: item.pubDate
                 )
@@ -1137,6 +1150,8 @@ class StatusManager {
                 updatedAt: latest.pubDate,
                 updates: updates,
                 hasEnded: event.key.saysEnded(latest),
+                isQuiet: event.key.isAWS && !event.key.saysEnded(latest)
+                    && latest.pubDate.map { now.timeIntervalSince($0) > AWSStatus.quietPeriod } == true,
                 idIsReused: event.key.isReused
             )
         }
@@ -1146,24 +1161,30 @@ class StatusManager {
         let parser = RSSStatusParser(data: data)
         let items = Self.newestFirst(try parser.parse())
 
+        let incidents = Self.rssIncidents(from: items, feed: provider.baseURL, now: now())
+        // AWS events are told apart by region, so each open one counts. The
+        // worst goes first, because the panel shows only a few and it sets the
+        // status.
+        let countsEach = incidents.contains(where: \.idIsReused)
+        let worstFirst = incidents.sorted { ($0.impact, $0.updatedAt ?? .distantPast) > ($1.impact, $1.updatedAt ?? .distantPast) }
+
         // Heuristic: check titles/descriptions for outage keywords.
         // Empty feed → operational (no recent items on a status-page feed
         // typically means no incidents).
-        let overall: ComponentStatus = items.first.map { item in
+        let newest: ComponentStatus = items.first.map { item in
             Self.rssStatusHeuristic(title: item.title, description: item.description)
         } ?? .operational
-
-        let incidents = Self.rssIncidents(from: items, feed: provider.baseURL)
 
         let snapshot = ProviderSnapshot(
             id: provider.id,
             name: provider.name,
-            overallStatus: overall,
+            overallStatus: countsEach ? worstFirst.first?.impact ?? .operational : newest,
             components: [],
-            activeIncidents: incidents,
+            activeIncidents: countsEach ? worstFirst : incidents,
             lastUpdated: Date(),
             error: nil,
-            rollup: .newestIncident
+            rollup: countsEach ? .incidents : .newestIncident,
+            alertsOnNewIncidents: countsEach
         )
         applySnapshot(snapshot, for: provider)
     }
@@ -1179,13 +1200,18 @@ class StatusManager {
         // them is for one that ended.
         let ignores = providers[currentIdx].incidentIgnores
         let kept = isSimulated ? ignores : parsed.keeping(ignores)
-        if kept != ignores {
+        let countedQuiet = providers[currentIdx].countedQuietIncidents
+        let keptQuiet = isSimulated ? countedQuiet : countedQuiet.compactMap { choice in
+            parsed.activeIncidents.first { choice.matches($0) && !$0.hasEnded }.map(CountedQuietIncident.init)
+        }
+        if kept != ignores || keptQuiet != countedQuiet {
             providers[currentIdx].incidentIgnores = kept
+            providers[currentIdx].countedQuietIncidents = keptQuiet
             saveProviders()
         }
         let current = providers[currentIdx]
         parsedSnapshots[provider.id] = parsed
-        let snapshot = parsed.applying(kept)
+        let snapshot = parsed.applying(kept, countedQuiet: keptQuiet)
 
         let previousStatus = previousStatuses[provider.id]
 
@@ -1195,22 +1221,36 @@ class StatusManager {
             snapshots.append(snapshot)
         }
 
+        let earlier = previousIncidents[provider.id] ?? []
+        let counted = snapshot.countedIncidents
+        let newIncidents = counted.filter { incident in !earlier.contains(where: incident.continues) }
+        // An incident that only went quiet has not recovered. When every one
+        // that set the earlier status did, the better status is not announced.
+        let worst = earlier.filter { $0.impact == previousStatus }
+        let wentQuiet = previousStatus.map { snapshot.overallStatus < $0 } == true && !worst.isEmpty
+            && worst.allSatisfy { old in parsed.activeIncidents.contains { $0.isQuiet && $0.continues(old) } }
+
         // Notify on status change (not on first poll, skip if muted).
         // Read mute from the current provider, not the captured one.
-        if !current.isMuted, let prev = previousStatus, prev != snapshot.overallStatus {
-            let changeCount = recordTransition(for: provider.id)
+        if !current.isMuted, let prev = previousStatus,
+           !newIncidents.isEmpty || (prev != snapshot.overallStatus && !wentQuiet) {
+            let more = newIncidents.count > 1 ? " (+\(newIncidents.count - 1) more)" : ""
+            let changeCount = prev == snapshot.overallStatus ? 1 : recordTransition(for: provider.id)
             notifier.notify(
                 providerId: current.id,
                 provider: current.name,
                 from: prev,
                 to: snapshot.overallStatus,
-                incident: snapshot.activeIncidents.first?.name,
+                incident: (newIncidents.first ?? snapshot.activeIncidents.first).map { $0.name + more },
                 recentChangeCount: changeCount
             )
         }
 
-        recordRecovery(for: provider.id, from: previousStatus, to: snapshot.overallStatus)
+        if !wentQuiet {
+            recordRecovery(for: provider.id, from: previousStatus, to: snapshot.overallStatus)
+        }
         previousStatuses[provider.id] = snapshot.overallStatus
+        if !isSimulated { previousIncidents[provider.id] = counted }
         recalcWorstStatus()
         onPollCycleComplete?()
     }
@@ -1264,7 +1304,8 @@ class StatusManager {
                 activeIncidents: prior.error == nil ? prior.activeIncidents : [],
                 lastUpdated: prior.lastUpdated, // keep last-known-good time
                 error: error,
-                ignoredIncidents: prior.error == nil ? prior.ignoredIncidents : []
+                ignoredIncidents: prior.error == nil ? prior.ignoredIncidents : [],
+                autoIgnoredIds: prior.error == nil ? prior.autoIgnoredIds : []
             )
             snapshots[idx] = snapshot
         } else {

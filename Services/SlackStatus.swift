@@ -4,6 +4,7 @@ import Foundation
 /// 2.0.0 lists every open issue; the default version lists only one.
 enum SlackStatus {
     static let currentURL = URL(string: "https://slack-status.com/api/v2.0.0/current")!
+    static let historyURL = URL(string: "https://slack-status.com/api/v2.0.0/history")!
 
     /// The services Slack's API documents. Issues can name others, which
     /// are added after these.
@@ -75,6 +76,19 @@ enum SlackStatus {
     }
 }
 
+/// `/history`, the most recent issues.
+struct SlackHistory: Decodable {
+    private let issues: [SlackIssue]
+
+    init(from decoder: Decoder) throws {
+        issues = try decoder.singleValueContainer().decode([SlackIssue].self)
+    }
+
+    func intervals(now: Date) -> [IncidentInterval] {
+        issues.compactMap { $0.interval(now: now) }
+    }
+}
+
 private struct SlackCurrent: Decodable {
     let status: String
     let activeIncidents: [SlackIssue]
@@ -121,6 +135,25 @@ private struct SlackIssue: Decodable {
             return nil
         default:
             return .unknown
+        }
+    }
+
+    /// Nil for a notice, which is informational, and for an issue that never began.
+    func interval(now: Date) -> IncidentInterval? {
+        guard let start = dateCreated.flatMap(StatusDate.parse), start <= now else { return nil }
+        let severity: HistorySeverity
+        switch type?.lowercased() {
+        case "outage": severity = .major
+        case "notice": return nil
+        case "maintenance": severity = .maintenance
+        default: severity = .minor
+        }
+        switch status?.lowercased() {
+        case "resolved", "completed":
+            return .ended(start: start, end: dateUpdated.flatMap(StatusDate.parse) ?? start, severity: severity)
+        case "cancelled": return nil
+        case "scheduled": return IncidentInterval(start: start, end: nil, severity: .maintenance)
+        default: return IncidentInterval(start: start, end: nil, severity: severity)
         }
     }
 

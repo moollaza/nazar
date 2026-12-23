@@ -147,6 +147,94 @@ final class ServiceHistoryTests: XCTestCase {
             interval("2026-11-27T00:00:00Z", nil, .maintenance),
         ], "unresolved stays open; no affected component defaults to minor; planned and canceled maintenance never ran")
     }
+
+    // MARK: - Better Stack
+
+    /// One resource's chart, `worst` by day of November and operational otherwise.
+    private func chart(_ worst: [Int: String], days: ClosedRange<Int> = 1...28, step: Int = 1) -> String {
+        let entries = stride(from: days.lowerBound, through: days.upperBound, by: step).map { day in
+            let status = worst[day] ?? "operational"
+            let down = ["downtime", "degraded"].contains(status) ? 3600 : 0
+            return #"{"day": "2026-11-\#(String(format: "%02d", day))", "status": "\#(status)", "downtime_duration": \#(down), "maintenance_duration": \#(status == "maintenance" ? 1800 : 0)}"#
+        }
+        return "[\(entries.joined(separator: ","))]"
+    }
+
+    private func betterStack(_ charts: [String], state: String = "operational") throws -> [IncidentInterval]? {
+        let resources = charts.enumerated().map {
+            #"{"id": "\#($0.offset)", "type": "status_page_resource", "attributes": {"public_name": "API", "status": "operational", "status_history": \#($0.element)}}"#
+        }
+        let json = #"{"data": {"attributes": {"aggregate_state": "\#(state)"}}, "included": [\#(resources.joined(separator: ","))]}"#
+        return try JSONDecoder().decode(BetterStackIndex.self, from: Data(json.utf8)).historyIntervals(now: now, calendar: calendar)
+    }
+
+    func testBetterStackTakesTheWorstResourceEachDay() throws {
+        let intervals = try XCTUnwrap(betterStack([chart([5: "degraded", 9: "maintenance"]), chart([5: "downtime", 6: "downtime", 20: "degraded"])]))
+        let h = history(intervals)
+        XCTAssertEqual(h.days.enumerated().filter { $0.element != .clear }.map { "\($0.offset + 1) \($0.element)" },
+                       ["5 major", "6 major", "9 maintenance", "20 minor"])
+        XCTAssertEqual(h.incidentFree, 1 - 3 * 3600 / percentWindow, accuracy: 1e-9, "resources down at once count once")
+        XCTAssertEqual(h.issueSummary, "2 issues in 28 days, last 8 days ago", "days in a row are one issue")
+    }
+
+    func testBetterStackPageWithUnknownDaysHasNoHistory() throws {
+        XCTAssertNil(try betterStack([chart([:], step: 2)]), "one entry covers two days")
+        XCTAssertNil(try betterStack([chart([12: "not_monitored"])]))
+        XCTAssertNil(try betterStack([chart([:], days: 10...28)]), "a page younger than the strip")
+        XCTAssertNil(try betterStack([]))
+        XCTAssertNil(try betterStack([#"{"unexpected": true}"#]), "a new shape must not fail the status")
+        XCTAssertNotNil(try betterStack([chart([12: "not_monitored"]), chart([:])]), "another resource was monitored")
+    }
+
+    func testBetterStackTodayFollowsThePageBeforeItsDayBegins() throws {
+        let yesterday = chart([:], days: 1...27)
+        XCTAssertEqual(history(try XCTUnwrap(betterStack([yesterday]))).days.last, .clear)
+        XCTAssertEqual(history(try XCTUnwrap(betterStack([yesterday], state: "downtime"))).days.last, .major)
+    }
+
+    func testBetterStackPageAlreadyOnTomorrowCountsAsToday() throws {
+        let ahead = chart([29: "downtime"], days: 1...29)
+        XCTAssertEqual(history(try XCTUnwrap(betterStack([ahead], state: "downtime"))).days.last, .major)
+    }
+
+    // MARK: - Google Cloud and Slack
+
+    func testGoogleCloudHistoryIsScopedToTheProducts() throws {
+        let json = Data(#"""
+        [{"id": "a", "begin": "2026-11-20T06:00:00+00:00", "end": "2026-11-20T12:00:00+00:00", "status_impact": "SERVICE_OUTAGE",
+          "affected_products": [{"title": "BigQuery", "id": "bq"}]},
+         {"id": "b", "begin": "2026-11-28T11:00:00+00:00", "status_impact": "SERVICE_INFORMATION",
+          "affected_products": [{"title": "Vertex Gemini API", "id": "vx"}]}]
+        """#.utf8)
+        let outage = interval("2026-11-20T06:00:00Z", "2026-11-20T12:00:00Z", .major)
+        let open = interval("2026-11-28T11:00:00Z", nil, .minor)
+        XCTAssertEqual(try HistoryFeed.googleCloud(productIds: nil).intervals(from: json, now: now), [outage, open])
+        XCTAssertEqual(try HistoryFeed.googleCloud(productIds: ["vx"]).intervals(from: json, now: now), [open])
+    }
+
+    func testSlackHistoryDropsNoticesAndKeepsIssuesPostedAfterTheFact() throws {
+        let json = Data(#"""
+        [{"id": 1, "type": "notice", "status": "resolved", "date_created": "2026-11-08T14:21:22-08:00", "date_updated": "2026-11-17T11:20:45-08:00"},
+         {"id": 2, "type": "incident", "status": "resolved", "date_created": "2026-11-09T08:37:05-08:00", "date_updated": "2026-11-09T08:37:05-08:00"},
+         {"id": 3, "type": "outage", "status": "active", "date_created": "2026-11-28T10:00:00Z", "date_updated": "2026-11-28T11:00:00Z"},
+         {"id": 4, "type": "maintenance", "status": "scheduled", "date_created": "2026-12-05T10:00:00Z", "date_updated": "2026-11-28T11:00:00Z"}]
+        """#.utf8)
+        let intervals = try HistoryFeed.slack.intervals(from: json, now: now)
+        XCTAssertEqual(intervals, [interval("2026-11-09T16:37:05Z", "2026-11-09T16:38:05Z", .minor), interval("2026-11-28T10:00:00Z", nil, .major)])
+        XCTAssertEqual(history(intervals).issueCount, 2)
+    }
+
+    func testEveryCatalogServiceWithASeparateHistoryFileFindsIt() {
+        func feed(_ id: String) -> HistoryFeed? {
+            Catalog.bundled.entries.first { $0.id == id }.flatMap { Provider(from: $0).historyFeed }
+        }
+        XCTAssertEqual(feed("aws"), .aws)
+        XCTAssertEqual(feed("gcp"), .googleCloud(productIds: nil))
+        XCTAssertEqual(feed("slack"), .slack)
+        guard case .googleCloud(let products?) = feed("google-cloud-vertex-ai-gemini-api") else { return XCTFail("Vertex AI is not scoped") }
+        XCTAssertFalse(products.isEmpty)
+        XCTAssertNil(feed("azure"))
+    }
 }
 
 @MainActor
@@ -193,6 +281,22 @@ final class HistoryStoreTests: XCTestCase {
         StubURLProtocol.register(url: url, response: (Data("oops".utf8), 500))
         await store.refreshIfNeeded(provider: provider, session: session, now: start.addingTimeInterval(3600)) { _ in true }?.value
         XCTAssertEqual(store.intervals[provider.id], good)
+    }
+
+    func testHistoryIsDroppedOnceItIsTwoDaysOld() async {
+        let store = HistoryStore()
+        StubURLProtocol.register(url: url, response: (feed("a"), 200))
+        await store.refreshIfNeeded(provider: provider, session: session, now: start) { _ in true }?.value
+        StubURLProtocol.register(url: url, response: (Data("oops".utf8), 500))
+        await store.refreshIfNeeded(provider: provider, session: session, now: start.addingTimeInterval(HistoryStore.maxAge + 1)) { _ in true }?.value
+        let late = start.addingTimeInterval(HistoryStore.maxAge + 1)
+        XCTAssertNil(store.history(for: provider.id, now: late), "Days since the last fetch would show as clear")
+
+        // Better Stack and Datadog history comes with the status, so it ages the same way.
+        store.record([], for: provider, now: start)
+        XCTAssertNotNil(store.history(for: provider.id, now: start.addingTimeInterval(HistoryStore.maxAge)))
+        XCTAssertFalse(store.isLoading(provider), "history that got too old is unavailable, not loading")
+        XCTAssertNil(store.history(for: provider.id, now: late))
     }
 
     func testScopedProviderKeepsOnlyIncidentsOnFollowedComponents() async {

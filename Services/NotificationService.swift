@@ -149,6 +149,7 @@ class NotificationService: NSObject, UNUserNotificationCenterDelegate, Notificat
     /// - Base: "Operational → Degraded"
     /// - With incident: "Operational → Degraded — <incident>"
     /// - Flapping: "Operational → Degraded (3rd change in the last hour)"
+    /// - New incident, same status: "Another incident: <incident>"
     /// - Both: "Operational → Degraded — <incident> (3rd change in the last hour)"
     nonisolated static func makeRequest(
         providerId: UUID,
@@ -183,10 +184,12 @@ class NotificationService: NSObject, UNUserNotificationCenterDelegate, Notificat
     }
 
     nonisolated static func makeBody(from: ComponentStatus, to: ComponentStatus, incident: String?, recentChangeCount: Int) -> String {
+        // Leave ~60 chars for the arrow + labels + flap suffix.
+        let trimmedIncident = incident.map { String($0.prefix(140)) }
+        // The level the service already had, so there is no change to show.
+        if from == to, let trimmedIncident { return "Another incident: \(trimmedIncident)" }
         var body = "\(from.label) → \(to.label)"
-        if let incident {
-            // Leave ~60 chars for the arrow + labels + flap suffix.
-            let trimmedIncident = String(incident.prefix(140))
+        if let trimmedIncident {
             body += " — \(trimmedIncident)"
         }
         if recentChangeCount > 1 {

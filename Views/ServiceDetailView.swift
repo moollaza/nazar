@@ -235,7 +235,8 @@ struct ServiceDetailView: View {
                                 }
                             }
                             .pickerStyle(.segmented)
-                            .frame(width: 140)
+                            .controlSize(.small)
+                            .fixedSize()
                             .labelsHidden()
                         }
                         .padding(.horizontal, 16)

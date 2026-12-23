@@ -18,6 +18,8 @@ struct ServiceDetailView: View {
     @State private var searchText = ""
     @State private var statusFilter: StatusFilter = .all
     @State private var hasSetDefaultFilter = false
+    @State private var showsIgnored = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var defaultFilter: StatusFilter {
         snapshot.components.contains(where: { $0.status != .operational }) ? .issuesOnly : .all
@@ -39,10 +41,65 @@ struct ServiceDetailView: View {
         return result
     }
 
-    private func incidentSection(_ title: String, _ incidents: [IncidentSnapshot], ignored: Bool) -> some View {
+    private var ignoredSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { showsIgnored.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Text("Ignored (\(snapshot.ignoredIncidents.count))")
+                        .font(.caption2)
+                        .textCase(.uppercase)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .rotationEffect(.degrees(showsIgnored ? 0 : -90))
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 4)
+            .accessibilityValue(showsIgnored ? "Expanded" : "Collapsed")
+            .accessibilityIdentifier("ignored-incidents")
+
+            if showsIgnored {
+                incidentRows(snapshot.ignoredIncidents, ignored: true)
+                    .padding(.bottom, 4)
+                    .transition(.opacity)
+            }
+
+            Divider()
+        }
+    }
+
+    private func incidentRows(_ incidents: [IncidentSnapshot], ignored: Bool) -> some View {
+        ForEach(Array(incidents.enumerated()), id: \.element.id) { index, incident in
+            IncidentRow(
+                incident: incident,
+                defaultExpanded: !ignored && index == 0,
+                isIgnored: ignored,
+                isAutoIgnored: snapshot.autoIgnoredIds.contains(incident.id),
+                onToggleIgnore: incident.hasEnded ? nil : {
+                    if ignored {
+                        onStopIgnoringIncident(incident.id)
+                    } else {
+                        onIgnoreIncident(incident.id)
+                    }
+                }
+            )
+            if index < incidents.count - 1 {
+                Divider().padding(.leading, 16)
+            }
+        }
+    }
+
+    private var activeSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(title)
+                Text("Active Incidents")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .textCase(.uppercase)
@@ -50,30 +107,14 @@ struct ServiceDetailView: View {
                     .padding(.top, 8)
                     .padding(.bottom, 4)
 
-                if incidents.isEmpty {
+                if snapshot.activeIncidents.isEmpty {
                     Text("No active incidents")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 6)
                 }
-                ForEach(Array(incidents.enumerated()), id: \.element.id) { index, incident in
-                    IncidentRow(
-                        incident: incident,
-                        defaultExpanded: !ignored && index == 0,
-                        isIgnored: ignored,
-                        onToggleIgnore: incident.hasEnded ? nil : {
-                            if ignored {
-                                onStopIgnoringIncident(incident.id)
-                            } else {
-                                onIgnoreIncident(incident.id)
-                            }
-                        }
-                    )
-                    if index < incidents.count - 1 {
-                        Divider().padding(.leading, 16)
-                    }
-                }
+                incidentRows(snapshot.activeIncidents, ignored: false)
             }
             .padding(.bottom, 4)
 
@@ -169,12 +210,12 @@ struct ServiceDetailView: View {
             // trapped the user until they force-quit the app.
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    // Active incidents, then the ones the user ignored
+                    // Active incidents, then the ignored ones, closed until asked for
                     if snapshot.hasActiveIncidents || !snapshot.ignoredIncidents.isEmpty {
-                        incidentSection("Active Incidents", snapshot.activeIncidents, ignored: false)
+                        activeSection
                     }
                     if !snapshot.ignoredIncidents.isEmpty {
-                        incidentSection("Ignored (\(snapshot.ignoredIncidents.count))", snapshot.ignoredIncidents, ignored: true)
+                        ignoredSection
                     }
 
                     // Search + filter bar
@@ -286,7 +327,8 @@ struct ServiceDetailView: View {
             }
         }
         .onChange(of: snapshot.id) {
-            // Reset filter default when navigating to a different service
+            // Start over when navigating to a different service
+            showsIgnored = false
             statusFilter = defaultFilter
             searchText = ""
             hasSetDefaultFilter = true
@@ -305,15 +347,17 @@ struct IncidentRow: View {
     let incident: IncidentSnapshot
     let defaultExpanded: Bool
     var isIgnored = false
+    var isAutoIgnored = false
     var onToggleIgnore: (() -> Void)?
     @State private var isExpanded: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
-    init(incident: IncidentSnapshot, defaultExpanded: Bool, isIgnored: Bool = false, onToggleIgnore: (() -> Void)? = nil) {
+    init(incident: IncidentSnapshot, defaultExpanded: Bool, isIgnored: Bool = false, isAutoIgnored: Bool = false, onToggleIgnore: (() -> Void)? = nil) {
         self.incident = incident
         self.defaultExpanded = defaultExpanded
         self.isIgnored = isIgnored
+        self.isAutoIgnored = isAutoIgnored
         self.onToggleIgnore = onToggleIgnore
         self._isExpanded = State(initialValue: defaultExpanded)
     }
@@ -381,6 +425,10 @@ struct IncidentRow: View {
                         // same time, so the meta row counts updates instead.
                         if isExpanded && !incident.updates.isEmpty {
                             Text(incident.updates.count == 1 ? "1 update" : "\(incident.updates.count) updates")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        } else if isAutoIgnored {
+                            Text("Auto-ignored, no update since \(date.formatted(date: .abbreviated, time: .omitted))")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         } else {

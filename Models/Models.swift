@@ -733,17 +733,20 @@ enum ComponentStatus: String, Codable, Comparable, CaseIterable {
         return image
     }
 
+    /// SF Symbol for this status in the menu bar and the panel.
+    var symbolName: String {
+        switch self {
+        case .operational: return "checkmark.circle.fill"
+        case .degradedPerformance, .partialOutage: return "exclamationmark.triangle.fill"
+        case .underMaintenance: return "wrench.fill"
+        case .majorOutage: return "xmark.circle.fill"
+        case .unknown: return "questionmark.circle.fill"
+        }
+    }
+
     /// The untinted symbol behind `menuBarImage`.
     var menuBarSymbol: NSImage? {
-        let name: String
-        switch self {
-        case .operational: name = "checkmark.circle.fill"
-        case .degradedPerformance, .partialOutage: name = "exclamationmark.triangle.fill"
-        case .underMaintenance: name = "wrench.fill"
-        case .majorOutage: name = "xmark.circle.fill"
-        case .unknown: name = "questionmark.circle.fill"
-        }
-        return NSImage(systemSymbolName: name, accessibilityDescription: label)?
+        NSImage(systemSymbolName: symbolName, accessibilityDescription: label)?
             .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 14, weight: .medium))
     }
 
@@ -1163,6 +1166,11 @@ struct ProviderSnapshot: Identifiable {
 
     var hasActiveIncidents: Bool { !activeIncidents.isEmpty }
 
+    /// The status to show. The last known one is out of date once a check fails.
+    var shownStatus: ComponentStatus { error == nil ? overallStatus : .unknown }
+
+    var shownStatusLabel: String { error == nil ? overallStatus.label : "Unavailable" }
+
     /// The last check's error, when no earlier components or incidents remain to show.
     var unreadableError: PollError? {
         components.isEmpty && activeIncidents.isEmpty && ignoredIncidents.isEmpty ? error : nil
@@ -1469,6 +1477,17 @@ extension NSColor {
     static func adaptive(light: NSColor, dark: NSColor) -> NSColor {
         NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+        }
+    }
+
+    /// Quiet text in a service row. The system secondary label is near 4:1 on
+    /// the panel, under the 4.5:1 text minimum. With Increase Contrast on, the
+    /// system color is the stronger one.
+    static let rowSecondary = NSColor(name: nil) { appearance in
+        switch appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]) {
+        case .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua: return .secondaryLabelColor
+        case .darkAqua: return NSColor(srgbRed: 0.65, green: 0.65, blue: 0.67, alpha: 1)
+        default: return NSColor(srgbRed: 0.36, green: 0.37, blue: 0.39, alpha: 1)
         }
     }
 

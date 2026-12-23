@@ -139,17 +139,14 @@ struct ServicesSettingsView: View {
             } else {
                 Table(sortedProviders, sortOrder: $sortOrder) {
                     TableColumn("Service", value: \.name) { provider in
-                        HStack(spacing: 8) {
-                            ServiceIconView(name: provider.name, catalogId: provider.catalogEntryId)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(provider.name)
-                                    .font(.system(.body, weight: .medium))
-                                Text(provider.baseURL)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(provider.name)
+                                .font(.system(.body, weight: .medium))
+                            Text(provider.baseURL)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                         }
                     }
 

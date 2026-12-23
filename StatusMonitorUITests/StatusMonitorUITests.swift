@@ -322,6 +322,13 @@ final class JourneyUITests: XCTestCase {
         // Coming back from an outage shows the Recovered badge until it is seen.
         let label = row.value as? String ?? ""
         XCTAssertTrue(label.hasPrefix("GitHub, Recovered"), "Row should read 'GitHub, Recovered…', got '\(label)'")
+
+        // The x in the badge, left of the chevron.
+        row.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -46, dy: 0)).click()
+        let cleared = NSPredicate(format: "value BEGINSWITH 'GitHub, Operational'")
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: cleared, evaluatedWith: row)], timeout: 5), .completed,
+                       "Clicking the badge should clear Recovered, got '\(row.value ?? "")'")
+        XCTAssertFalse(app.buttons["detail-back"].exists, "Clicking the badge should not open the service")
     }
 
     func testIncidentRowTogglesOncePerClickAndCanBeIgnored() {

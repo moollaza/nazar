@@ -14,12 +14,19 @@ final class HistoryStore {
 
     private(set) var intervals: [UUID: [IncidentInterval]] = [:]
     private var attemptedAt: [UUID: Date] = [:]
+    /// Providers whose last fetch failed before any history arrived.
+    private var failed: Set<UUID> = []
     /// The provider each entry was built for, so a move to another feed
     /// drops history that no longer applies.
     private var builtFor: [UUID: Provider] = [:]
 
     func history(for id: UUID, now: Date) -> ServiceHistory? {
         intervals[id].map { ServiceHistory(intervals: $0, now: now) }
+    }
+
+    /// True until the first fetch of a history feed ends.
+    func isLoading(_ provider: Provider) -> Bool {
+        provider.historyURL != nil && intervals[provider.id] == nil && !failed.contains(provider.id)
     }
 
     func record(_ newIntervals: [IncidentInterval], for provider: Provider) {
@@ -30,6 +37,7 @@ final class HistoryStore {
     func remove(_ id: UUID) {
         intervals.removeValue(forKey: id)
         attemptedAt.removeValue(forKey: id)
+        failed.remove(id)
         builtFor.removeValue(forKey: id)
     }
 
@@ -51,8 +59,12 @@ final class HistoryStore {
         attemptedAt[provider.id] = now
         return Task { [weak self] in
             let fetched = await Self.fetch(url: url, session: session, name: provider.name, componentIds: provider.componentIds)
-            guard let self, let fetched, isCurrent(provider) else { return }
-            self.intervals[provider.id] = fetched
+            guard let self, isCurrent(provider) else { return }
+            if let fetched {
+                self.intervals[provider.id] = fetched
+            } else if self.intervals[provider.id] == nil {
+                self.failed.insert(provider.id)
+            }
         }
     }
 

@@ -134,6 +134,23 @@ final class StatusManagerTests: XCTestCase {
         XCTAssertEqual(manager.unreachableCount, 2)
     }
 
+    func testFailedCheckShowsUnavailableWhateverTheLastStatus() {
+        let failed = makeSnapshot(status: .operational, error: .network(.timedOut))
+        XCTAssertEqual(failed.shownStatus, .unknown)
+        XCTAssertEqual(failed.shownStatusLabel, "Unavailable")
+        XCTAssertEqual(makeSnapshot(status: .majorOutage).shownStatusLabel, "Major Outage")
+    }
+
+    func testFooterCountsAnOutageBesideAnUnreachableService() {
+        let outage = makeSnapshot(status: .majorOutage)
+        let unreachable = makeSnapshot(status: .operational, error: .network(.timedOut))
+        let healthy = makeSnapshot(status: .operational)
+        XCTAssertEqual(DashboardView.issueSummary(for: [outage, unreachable, healthy]), "2 issues (1 unreachable)")
+        XCTAssertEqual(DashboardView.issueSummary(for: [outage, healthy]), "1 issue")
+        XCTAssertEqual(DashboardView.issueSummary(for: [unreachable, healthy]), "1 unreachable")
+        XCTAssertNil(DashboardView.issueSummary(for: [healthy, makeSnapshot(status: .underMaintenance)]))
+    }
+
     // MARK: - Refresh coalescing
 
     func testPollAllCoalescesWhenAlreadyRefreshing() {

@@ -79,13 +79,20 @@ struct DashboardView: View {
         manager.snapshots.filter { !mutedIds.contains($0.id) }
     }
 
-    /// Maintenance is planned work, not an issue, so it never counts here.
-    private var issueCount: Int {
-        visibleSnapshots.filter { ![.operational, .underMaintenance].contains($0.overallStatus) }.count
+    /// Nil when there is nothing to count. Maintenance is planned work, not an
+    /// issue. Every unreachable service is an issue, whatever its last status.
+    static func issueSummary(for snapshots: [ProviderSnapshot]) -> String? {
+        let issues = snapshots.filter { ![.operational, .underMaintenance].contains($0.shownStatus) }.count
+        let unreachable = snapshots.filter { $0.error != nil }.count
+        guard issues > 0 else { return nil }
+        if unreachable == issues { return "\(unreachable) unreachable" }
+        return "\(issues) issue\(issues == 1 ? "" : "s")" + (unreachable > 0 ? " (\(unreachable) unreachable)" : "")
     }
 
-    private var unreachableCount: Int {
-        visibleSnapshots.filter { $0.error != nil }.count
+    /// The menu bar's status, or unknown when that is healthy but a service
+    /// can't be reached.
+    private var footerStatus: ComponentStatus {
+        visibleSnapshots.contains { $0.error != nil } ? max(manager.worstStatus, .unknown) : manager.worstStatus
     }
 
     private var selectedSnapshot: ProviderSnapshot? {
@@ -320,12 +327,12 @@ struct DashboardView: View {
                     .foregroundStyle(Color(nsColor: ComponentStatus.majorOutage.textColor))
             } else if !manager.snapshots.isEmpty {
                 Circle()
-                    .fill(Color(nsColor: manager.worstStatus.color))
+                    .fill(Color(nsColor: footerStatus.color))
                     .frame(width: 8, height: 8)
-                if issueCount > 0 {
-                    Text(issueSummary(issues: issueCount, unreachable: unreachableCount))
+                if let summary = Self.issueSummary(for: visibleSnapshots) {
+                    Text(summary)
                         .font(.caption)
-                        .foregroundStyle(Color(nsColor: manager.worstStatus.textColor))
+                        .foregroundStyle(Color(nsColor: footerStatus.textColor))
                 } else {
                     Text("All operational")
                         .font(.caption)
@@ -346,16 +353,6 @@ struct DashboardView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-    }
-
-    private func issueSummary(issues: Int, unreachable: Int) -> String {
-        if unreachable == 0 {
-            return "\(issues) issue\(issues == 1 ? "" : "s")"
-        }
-        if unreachable == issues {
-            return "\(unreachable) unreachable"
-        }
-        return "\(issues) issue\(issues == 1 ? "" : "s") (\(unreachable) unreachable)"
     }
 
     private func removalBar(for provider: Provider) -> some View {
@@ -421,6 +418,8 @@ struct DashboardView: View {
                         statusPageURL: provider?.externalURL,
                         recoveredAt: manager.recentRecovery(for: snapshot.id),
                         historyDisplay: HistoryDisplay(history: manager.history(for: snapshot.id),
+                                                       isLoading: snapshot.error == nil
+                                                           && (provider.map { manager.historyStore.isLoading($0) } ?? false),
                                                        showStrip: showHistoryStrip, showPercent: showIncidentFree),
                         onTap: {
                             withAnimation(.easeInOut(duration: 0.2)) {
@@ -682,7 +681,6 @@ struct OnboardingPicker: View {
         )
         return Toggle(isOn: isOn) {
             HStack(spacing: 10) {
-                ServiceIconView(name: entry.name, catalogId: entry.id)
                 Text(entry.name)
                     .lineLimit(1)
                 Spacer()
@@ -691,6 +689,7 @@ struct OnboardingPicker: View {
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
             }
+            .frame(height: 20)
             .contentShape(Rectangle())
         }
         .toggleStyle(.checkbox)
@@ -737,7 +736,6 @@ struct CatalogAddRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            ServiceIconView(name: entry.name, catalogId: entry.id)
             VStack(alignment: .leading, spacing: 0) {
                 Text(entry.name)
                     .font(.system(.body, weight: .medium))
@@ -756,6 +754,8 @@ struct CatalogAddRow: View {
             .buttonStyle(.bordered)
             .help("Monitor \(entry.name)")
         }
+        // Lines the name up with the service names above.
+        .padding(.leading, RowLayout.symbolWidth + RowLayout.spacing)
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
         .background(
@@ -809,7 +809,7 @@ struct ProviderRowView: View {
 
     private var statusLabel: String {
         switch rowStatus {
-        case .unavailable: return "Unavailable"
+        case .unavailable: return snapshot.shownStatusLabel
         case .recovered(let date): return "Recovered \(coarseTimeAgo(date))"
         case .operational: return ComponentStatus.operational.label
         case .issue(let status): return status.label
@@ -827,7 +827,7 @@ struct ProviderRowView: View {
     }
 
     private var nameLine: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             Text(snapshot.name)
                 .font(.system(.body, weight: .medium))
                 .lineLimit(1)
@@ -843,7 +843,7 @@ struct ProviderRowView: View {
             if !snapshot.ignoredIncidents.isEmpty {
                 Text("\(snapshot.ignoredIncidents.count) ignored")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(nsColor: .rowSecondary))
                     .fixedSize()
                     .help(ignoredText)
             }
@@ -851,16 +851,9 @@ struct ProviderRowView: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            // Icon with status badge
-            ZStack(alignment: .bottomTrailing) {
-                ServiceIconView(name: snapshot.name, catalogId: catalogId, size: historyDisplay.tileSize)
-                Circle()
-                    .fill(Color(nsColor: snapshot.overallStatus.color))
-                    .frame(width: 8, height: 8)
-                    .overlay(Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 2))
-                    .offset(x: 2, y: 2)
-            }
+        HStack(spacing: RowLayout.spacing) {
+            StatusSymbol(status: snapshot.shownStatus)
+                .frame(width: RowLayout.symbolWidth)
 
             HistoryNameColumn(display: historyDisplay) { nameLine }
 
@@ -868,18 +861,19 @@ struct ProviderRowView: View {
 
             switch rowStatus {
             case .unavailable:
-                StatusBadge(label: "Unavailable", status: .unknown)
+                StatusBadge(label: snapshot.shownStatusLabel, status: .unknown)
             case .recovered(let date):
                 // A tap gesture, not a Button: a Button inside the row stops
                 // `.accessibilityElement(children: .combine)` from merging the
                 // row into one element, so VoiceOver and UI tests lose its label.
-                StatusBadge(label: "Recovered", status: .operational)
+                StatusBadge(label: "Recovered", status: .operational, isClearable: true)
                     .onTapGesture { onClearRecovery?() }
                     .help("Recovered \(coarseTimeAgo(date)). Click to clear.")
             case .operational:
                 Text("Operational")
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(nsColor: .rowSecondary))
+                    .fixedSize()
             case .issue(let status):
                 StatusBadge(label: status.label, status: status)
             }
@@ -888,8 +882,9 @@ struct ProviderRowView: View {
                 .font(.system(size: 9, weight: .medium))
                 .foregroundStyle(.secondary)
         }
+        .frame(height: RowLayout.height(for: historyDisplay))
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.vertical, RowLayout.verticalPadding(for: historyDisplay))
         .background(
             RoundedRectangle(cornerRadius: 6)
                 .fill(isPressed ? Color(nsColor: .selectedContentBackgroundColor).opacity(0.15)
@@ -985,21 +980,46 @@ struct ProviderRowView: View {
     }
 }
 
+// MARK: - Status Symbol
+
+/// The menu bar icon's symbol for a status, in the status color.
+struct StatusSymbol: View {
+    let status: ComponentStatus
+
+    var body: some View {
+        Image(systemName: status.symbolName)
+            // The wrench is wider than the other symbols.
+            .font(.system(size: status == .underMaintenance ? 12 : 13))
+            .foregroundStyle(Color(nsColor: status.color))
+            // The name's line height, so no symbol makes the detail header taller.
+            .frame(height: 16)
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Status Badge
 
 struct StatusBadge: View {
     let label: String
     let status: ComponentStatus
+    /// Adds an x, for a badge that a click clears.
+    var isClearable = false
 
     var body: some View {
         let palette = status.badgeColors
-        Text(label)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundColor(Color(nsColor: palette.text))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(Color(nsColor: palette.background))
-            .clipShape(Capsule())
+        HStack(spacing: 4) {
+            Text(label)
+            if isClearable {
+                Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
+            }
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .fixedSize()
+        .foregroundColor(Color(nsColor: palette.text))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(Color(nsColor: palette.background))
+        .clipShape(Capsule())
     }
 }
 

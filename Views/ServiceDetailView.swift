@@ -67,7 +67,7 @@ struct ServiceDetailView: View {
                         Text("New update")
                             .font(.caption2)
                             .fontWeight(.medium)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Color.primary)
                     }
                     Spacer()
                     Image(systemName: "chevron.down")

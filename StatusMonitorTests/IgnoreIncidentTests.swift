@@ -1035,15 +1035,16 @@ final class HighlightShotsTests: XCTestCase {
         let year = Calendar.current.component(.year, from: now) - 1
         let oldDate = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: year, month: 12, day: 20, hour: 12, minute: 48)))
         let old = IncidentSnapshot(id: "o", name: "Amman data centre offline for customers in Western Europe and the Middle East", impact: .partialOutage, status: "monitoring", latestUpdate: "x", updatedAt: oldDate, componentIds: ["img"])
-        let two = detail(snap("Cloudflare", .degradedPerformance, comps, [active, cdn, dns]).ignoring(["c", "d"]), "cloudflare")
-        let quiet = detail(snap("Cloudflare", .degradedPerformance, comps, [cdn, dns]).ignoring(["c", "d"]), "cloudflare")
-        let three = detail(snap("Cloudflare", .degradedPerformance, comps, [active, cdn, dns, old]).ignoring(["c", "d", "o"]), "cloudflare")
-        set([]); try render(two, "0-closed-nothing-new", to: dir)
-        set(["c"], flash: 0.12); try render(two, "1-closed-start", to: dir)
-        set(["c"]); try render(two, "2-closed-after", to: dir)
-        set(["c"], flash: 0.12, open: true); try render(two, "3-open-one-new", to: dir)
-        set([], open: true); try render(two, "4-open-seen", to: dir)
-        set(["c", "o"], open: true); try render(three, "5-open-two-new", to: dir)
-        set(["c"], flash: 0.12); try render(quiet, "6-closed-no-active", to: dir)
+        func two() -> some View { detail(snap("Cloudflare", .degradedPerformance, comps, [active, cdn, dns]).ignoring(["c", "d"]), "cloudflare") }
+        let healthyAPI = [ComponentSnapshot(id: "api", name: "API", status: .operational)] + comps.dropFirst()
+        func quiet() -> some View { detail(snap("Cloudflare", .degradedPerformance, healthyAPI, [cdn, dns]).ignoring(["c", "d"]), "cloudflare") }
+        func three() -> some View { detail(snap("Cloudflare", .degradedPerformance, comps, [active, cdn, dns, old]).ignoring(["c", "d", "o"]), "cloudflare") }
+        set([]); try render(two(), "0-closed-nothing-new", to: dir)
+        set(["c"], flash: 0.12); try render(two(), "1-closed-start", to: dir)
+        set(["c"]); try render(two(), "2-closed-after", to: dir)
+        set(["c"], flash: 0.12, open: true); try render(two(), "3-open-one-new", to: dir)
+        set([], open: true); try render(two(), "4-open-seen", to: dir)
+        set(["c", "o"], open: true); try render(three(), "5-open-two-new", to: dir)
+        set(["c"], flash: 0.12); try render(quiet(), "6-closed-no-active", to: dir)
     }
 }

@@ -260,6 +260,14 @@ final class AWSStatusTests: XCTestCase {
         XCTAssertTrue(spy.calls.isEmpty)
     }
 
+    func testACountedQuietEventStaysListedPastThePanelsLimit() async {
+        let open = (1...5).map { fresh("ec2-us-east-\($0)", "Service disruption: Power Loss", ago: TimeInterval($0 * 600)) } + [quiet]
+        await poll(open)
+        manager.stopIgnoringIncident("multipleservices-me-central-1", for: provider.id)
+        XCTAssertEqual(shown.count, ProviderSnapshot.incidentLimit + 1)
+        XCTAssertEqual(shown.last?.id, "multipleservices-me-central-1", "So it can be ignored again")
+    }
+
     func testTheWorstEventIsListedFirst() async {
         let mild = (1...5).map { fresh("ec2-us-east-\($0)", "Service impact: Latency", ago: TimeInterval($0 * 60)) }
         await poll(mild + [fresh("s3-eu-west-1", "Service disruption: Power Loss", ago: 7200)])

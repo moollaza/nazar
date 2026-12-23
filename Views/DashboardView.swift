@@ -816,11 +816,8 @@ struct ProviderRowView: View {
         }
     }
 
-    /// Only the ones the user chose to ignore.
-    private var ignoredCount: Int { snapshot.ignoredIncidents.count - snapshot.autoIgnoredIds.count }
-
     private var ignoredText: String {
-        let count = ignoredCount
+        let count = snapshot.userIgnoredCount
         return count == 1 ? "1 incident ignored" : "\(count) incidents ignored"
     }
 
@@ -843,8 +840,8 @@ struct ProviderRowView: View {
                     .help("Notifications muted")
             }
 
-            if ignoredCount > 0 {
-                Text("\(ignoredCount) ignored")
+            if snapshot.userIgnoredCount > 0 {
+                Text("\(snapshot.userIgnoredCount) ignored")
                     .font(.caption2)
                     .foregroundStyle(Color(nsColor: .rowSecondary))
                     .fixedSize()
@@ -904,7 +901,7 @@ struct ProviderRowView: View {
         )
         .onHover { hovering in isHovered = hovering }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(snapshot.name), \(statusLabel)\(isMuted ? ", muted" : "")\(ignoredCount == 0 ? "" : ", \(ignoredText)")\(historyDisplay.accessibilityText)")
+        .accessibilityLabel("\(snapshot.name), \(statusLabel)\(isMuted ? ", muted" : "")\(snapshot.userIgnoredCount == 0 ? "" : ", \(ignoredText)")\(historyDisplay.accessibilityText)")
         .accessibilityHint("Double-click to view details")
         .accessibilityIdentifier("service-row-\(catalogId ?? snapshot.name)")
         .accessibilityAction(named: isMuted ? "Unmute" : "Mute") { onToggleMute?() }

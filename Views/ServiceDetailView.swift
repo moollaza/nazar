@@ -28,7 +28,6 @@ struct ServiceDetailView: View {
     @State private var statusFilter: StatusFilter = .all
     @State private var hasSetDefaultFilter = false
     @State private var showsIgnored = HighlightProto.open
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var defaultFilter: StatusFilter {
         snapshot.components.contains(where: { $0.status != .operational }) ? .issuesOnly : .all
@@ -50,45 +49,22 @@ struct ServiceDetailView: View {
         return result
     }
 
-    private var headerIsNew: Bool {
-        !showsIgnored && snapshot.ignoredIncidents.contains { HighlightProto.isNew($0.id) && !snapshot.autoIgnoredIds.contains($0.id) }
+    /// Such as " · 1 ignored, 2 auto-ignored".
+    private var ignoredSummary: String {
+        let user = snapshot.userIgnoredCount, auto = snapshot.autoIgnoredIds.count
+        let parts = [user > 0 ? "\(user) ignored" : nil, auto > 0 ? "\(auto) auto-ignored" : nil].compactMap { $0 }
+        return parts.isEmpty ? "" : " · " + parts.joined(separator: ", ")
     }
 
     private var ignoredSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { showsIgnored.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Text("Ignored (\(snapshot.ignoredIncidents.count))")
-                        .font(.caption2)
-                        .textCase(.uppercase)
-                    if headerIsNew {
-                        Text("New update")
-                            .font(.caption2)
-                            .fontWeight(.medium)
-                            .foregroundStyle(Color.primary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .rotationEffect(.degrees(showsIgnored ? 0 : -90))
-                }
-                .foregroundStyle(headerIsNew ? Color(nsColor: .rowSecondary) : .secondary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 4)
-            .background(Color(nsColor: .systemBlue).opacity(headerIsNew ? HighlightProto.flash : 0))
-            .accessibilityValue(showsIgnored ? "Expanded" : "Collapsed")
-            .accessibilityIdentifier("ignored-incidents")
-
+            IgnoredHeader(count: snapshot.ignoredIncidents.count, newCount: snapshot.ignoredIncidents.filter { HighlightProto.isNew($0.id) && !snapshot.autoIgnoredIds.contains($0.id) }.count, isOpen: $showsIgnored)
             if showsIgnored {
-                incidentRows(snapshot.ignoredIncidents, ignored: true)
-                    .padding(.bottom, 4)
-                    .transition(.opacity)
+                VStack(alignment: .leading, spacing: 0) {
+                    incidentRows(snapshot.ignoredIncidents, ignored: true)
+                }
+                .padding(.bottom, 4)
+                .transition(.opacity)
             }
 
             Divider()
@@ -212,7 +188,7 @@ struct ServiceDetailView: View {
 
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     Text("Updated \(coarseTimeAgo(snapshot.lastUpdated, now: context.date))"
-                         + (snapshot.ignoredIncidents.isEmpty ? "" : " · \(snapshot.ignoredIncidents.count) ignored"))
+                         + ignoredSummary)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -454,11 +430,12 @@ struct IncidentRow: View {
                         // Expanded, the timeline's first entry shows this
                         // same time, so the meta row counts updates instead.
                         if isExpanded && !incident.updates.isEmpty {
-                            Text(incident.updates.count == 1 ? "1 update" : "\(incident.updates.count) updates")
+                            Text((isAutoIgnored ? "Auto-ignored · " : "")
+                                 + (incident.updates.count == 1 ? "1 update" : "\(incident.updates.count) updates"))
                                 .font(.caption2)
                                 .foregroundStyle(quiet)
                         } else if isAutoIgnored {
-                            Text("Auto-ignored, no update since \(date.formatted(date: .abbreviated, time: .omitted))")
+                            Text("Auto-ignored, no AWS update since \(incidentDay(date))")
                                 .font(.caption2)
                                 .foregroundStyle(quiet)
                         } else {
@@ -544,6 +521,52 @@ struct IncidentRow: View {
     }
 }
 
+/// Opens and closes the list of ignored incidents.
+private struct IgnoredHeader: View {
+    let count: Int
+    let newCount: Int
+    @Binding var isOpen: Bool
+    @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isNew: Bool { newCount > 0 && !isOpen }
+
+    var body: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { isOpen.toggle() }
+        } label: {
+            HStack(spacing: 6) {
+                Text("Ignored (\(count))")
+                    .font(.caption2)
+                    .textCase(.uppercase)
+                if isNew {
+                    Text(newCount == 1 ? "New update" : "New updates")
+                        .font(.caption2)
+                        .fontWeight(.medium)
+                        .foregroundStyle(Color.primary)
+                }
+                Spacer()
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .rotationEffect(.degrees(isOpen ? 0 : -90))
+            }
+            .foregroundStyle(isNew ? Color(nsColor: .rowSecondary) : .secondary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // Outside the button, so its focus ring clears the panel's edges.
+        .padding(.horizontal, 4)
+        .background(isHovered ? Color(nsColor: .quaternarySystemFill) : .clear)
+        .background(Color(nsColor: .systemBlue).opacity(isNew ? HighlightProto.flash : 0))
+        .onHover { isHovered = $0 }
+        .accessibilityLabel("Ignored, \(count) \(count == 1 ? "incident" : "incidents")")
+        .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+        .accessibilityIdentifier("ignored-incidents")
+    }
+}
+
 private struct IncidentTimestampText: View {
     let date: Date
     var color: Color = .secondary
@@ -555,6 +578,21 @@ private struct IncidentTimestampText: View {
                 .foregroundStyle(color)
         }
     }
+}
+
+/// "Sep 15", with the year when it isn't this one.
+func incidentDay(_ date: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
+    let isThisYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+    return formatted(date, isThisYear ? "MMMd" : "yMMMd", calendar: calendar, locale: locale)
+}
+
+private func formatted(_ date: Date, _ template: String, calendar: Calendar, locale: Locale) -> String {
+    let formatter = DateFormatter()
+    formatter.calendar = calendar
+    formatter.timeZone = calendar.timeZone
+    formatter.locale = locale
+    formatter.setLocalizedDateFormatFromTemplate(template)
+    return formatter.string(from: date)
 }
 
 /// Clock time plus elapsed time, so a long-running incident shows when each
@@ -570,12 +608,7 @@ func incidentTimestamp(_ date: Date, now: Date = Date(), calendar: Calendar = .c
     } else {
         template = "yMMMdjmm"
     }
-    let formatter = DateFormatter()
-    formatter.calendar = calendar
-    formatter.timeZone = calendar.timeZone
-    formatter.locale = locale
-    formatter.setLocalizedDateFormatFromTemplate(template)
-    let clock = formatter.string(from: date)
+    let clock = formatted(date, template, calendar: calendar, locale: locale)
     // Under a minute ahead is clock skew, not a plan.
     guard date.timeIntervalSince(now) < 60 else { return clock }
     return "\(clock) (\(coarseTimeAgo(date, now: now)))"

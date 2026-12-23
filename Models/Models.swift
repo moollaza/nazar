@@ -1210,7 +1210,11 @@ struct ProviderSnapshot: Identifiable {
     /// `incidentLimit`. Set by `applying`.
     private(set) var countedIncidents: [IncidentSnapshot] = []
 
-    /// The panel shows at most this many active incidents.
+    /// How many of the ignored incidents the user chose to ignore.
+    var userIgnoredCount: Int { ignoredIncidents.count - autoIgnoredIds.count }
+
+    /// The panel shows at most this many active incidents, plus any quiet ones
+    /// the user chose to count, so each can be ignored again.
     static let incidentLimit = 5
 
     var hasActiveIncidents: Bool { !activeIncidents.isEmpty }
@@ -1246,7 +1250,8 @@ struct ProviderSnapshot: Identifiable {
                 active.append(incident)
             }
         }
-        result.activeIncidents = Array(active.prefix(Self.incidentLimit))
+        result.activeIncidents = active.prefix(Self.incidentLimit)
+            + active.dropFirst(Self.incidentLimit).filter { incident in countedQuiet.contains { $0.matches(incident) } }
         result.countedIncidents = alertsOnNewIncidents ? active.filter { $0.impact != .operational } : []
         guard !result.ignoredIncidents.isEmpty else { return result }
         let componentMax = (components + unlistedComponents)

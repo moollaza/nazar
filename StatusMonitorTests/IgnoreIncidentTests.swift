@@ -1045,6 +1045,7 @@ final class HighlightShotsTests: XCTestCase {
         set(["c"], flash: 0.12, open: true); try render(two(), "3-open-one-new", to: dir)
         set([], open: true); try render(two(), "4-open-seen", to: dir)
         set(["c", "o"], open: true); try render(three(), "5-open-two-new", to: dir)
+        set(["c", "o"]); try render(three(), "7-closed-two-new", to: dir)
         set(["c"], flash: 0.12); try render(quiet(), "6-closed-no-active", to: dir)
     }
 }

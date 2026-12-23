@@ -58,6 +58,12 @@ final class NotificationServiceTests: XCTestCase {
         XCTAssertEqual(req.content.body, "Operational → Degraded")
     }
 
+    func testAnotherIncidentAtTheSameStatusShowsNoArrow() {
+        let req = make(from: .partialOutage, to: .partialOutage, incident: "Service disruption: Power Loss (us-east-1)")
+        XCTAssertEqual(req.content.title, "TestService: Partial Outage")
+        XCTAssertEqual(req.content.body, "Another incident: Service disruption: Power Loss (us-east-1)")
+    }
+
     func testBodyRecoveryShowsArrow() {
         let req = make(from: .majorOutage, to: .operational)
         XCTAssertEqual(req.content.body, "Major Outage → Operational")

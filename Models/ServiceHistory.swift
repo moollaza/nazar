@@ -18,6 +18,15 @@ enum HistorySeverity: Int, Comparable, Codable {
         }
     }
 
+    init(betterStack status: String) {
+        switch status {
+        case "operational": self = .clear
+        case "maintenance": self = .maintenance
+        case "downtime": self = .major
+        default: self = .minor
+        }
+    }
+
     /// Maps a live component status, for feeds that report an incident's
     /// impact as the status of the components it affects (Datadog).
     init?(componentStatus status: ComponentStatus) {
@@ -36,9 +45,18 @@ struct IncidentInterval: Equatable {
     /// Nil while the incident is still open.
     let end: Date?
     let severity: HistorySeverity
+    /// Start of the run of bad days this day is in, on pages that report by
+    /// day. The run counts as one issue.
+    var runStart: Date?
 }
 
 extension IncidentInterval {
+    /// An incident that is over. One posted only after the fact has no length,
+    /// so it gets a minute and its day still shows.
+    static func ended(start: Date, end: Date, severity: HistorySeverity) -> IncidentInterval {
+        IncidentInterval(start: start, end: max(end, start.addingTimeInterval(60)), severity: severity)
+    }
+
     /// Statuses after which an incident is over even if `resolved_at` is empty.
     static let closedStatuses: Set<String> = ["resolved", "postmortem", "completed"]
 
@@ -80,6 +98,55 @@ extension DatadogConfig {
     }
 }
 
+extension BetterStackIndex {
+    /// The worst of the page's resources on each day, or nil when the page
+    /// doesn't say how every one of the last 28 days went: a chart longer than
+    /// 90 days has one entry for several days, and a resource can be unmonitored.
+    func historyIntervals(now: Date, calendar: Calendar = .current) -> [IncidentInterval]? {
+        // The page's own calendar days, read as days here so they match its chart.
+        let today = calendar.startOfDay(for: now)
+        var dates: [String: Date] = [:]
+        var worst: [Date: [HistorySeverity: TimeInterval]] = [:]
+        for entry in (included ?? []).flatMap({ $0.attributes?.statusHistory?.days ?? [] }) where entry.status != "not_monitored" {
+            // The page can be in a time zone where tomorrow has begun.
+            guard let day = dates[entry.day] ?? entry.date(in: calendar).map({ min($0, today) }) else { continue }
+            dates[entry.day] = day
+            let severity = HistorySeverity(betterStack: entry.status)
+            // Resources can be down at once, so the longest counts, not the sum.
+            worst[day, default: [:]][severity] = max(worst[day]?[severity] ?? 0, (severity == .maintenance ? entry.maintenanceDuration : entry.downtimeDuration) ?? 0)
+        }
+
+        // Or in one where today has not.
+        if worst[today] == nil {
+            worst[today] = [HistorySeverity(betterStack: data.attributes.aggregateState): 0]
+        }
+        let known = (1..<ServiceHistory.dayCount).allSatisfy { ago in
+            calendar.date(byAdding: .day, value: -ago, to: today).map { worst[$0] != nil } == true
+        }
+        guard known else { return nil }
+
+        var runStart: Date?
+        return worst.keys.sorted().flatMap { day -> [IncidentInterval] in
+            let next = calendar.date(byAdding: .day, value: 1, to: day) ?? day
+            let levels = worst[day] ?? [:]
+            runStart = levels[.major] == nil && levels[.minor] == nil ? nil : runStart ?? day
+            return levels.filter { $0.key != .clear }.map { severity, duration in
+                IncidentInterval(start: day, end: min(day.addingTimeInterval(max(duration, 60)), next), severity: severity,
+                                 runStart: severity == .maintenance ? nil : runStart)
+            }
+        }
+    }
+}
+
+private extension BetterStackHistory.Day {
+    /// Start of the day, from "2026-12-20".
+    func date(in calendar: Calendar) -> Date? {
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])).map(calendar.startOfDay)
+    }
+}
+
 /// The last 28 days of one service, built from its incident intervals.
 struct ServiceHistory: Equatable {
     static let dayCount = 28
@@ -106,7 +173,7 @@ struct ServiceHistory: Equatable {
         let dayStarts = (0...Self.dayCount).map { calendar.date(byAdding: .day, value: $0, to: firstDay) ?? firstDay }
 
         // An open incident runs until now.
-        let closed = intervals.map { (start: $0.start, end: min($0.end ?? now, now), severity: $0.severity) }
+        let closed = intervals.map { (start: $0.start, end: min($0.end ?? now, now), severity: $0.severity, runStart: $0.runStart) }
             .filter { $0.end > $0.start }
 
         days = (0..<Self.dayCount).map { i in
@@ -118,8 +185,8 @@ struct ServiceHistory: Equatable {
 
         let incidents = closed.filter { $0.severity != .maintenance }
         let inStrip = incidents.filter { $0.end > firstDay }
-        issueCount = inStrip.count
-        lastIssue = inStrip.map(\.start).max()
+        issueCount = inStrip.filter { $0.runStart == nil }.count + Set(inStrip.compactMap(\.runStart)).count
+        lastIssue = inStrip.map { $0.runStart ?? $0.start }.max()
 
         // The percent uses a rolling window so it doesn't jump at midnight.
         // Overlapping incidents count once: merge before summing.

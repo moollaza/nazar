@@ -124,8 +124,9 @@ class RSSStatusParser: NSObject, XMLParserDelegate {
 struct RSSEventKey {
     let id: String
     var region: String?
+    var isAWS = false
     /// True when a later incident can have the same id.
-    var isReused = false
+    var isReused: Bool { isAWS }
 
     init(_ item: RSSItem, feed: String) {
         guard let guid = item.guid, !guid.isEmpty else {
@@ -134,7 +135,7 @@ struct RSSEventKey {
         }
         let awsPrefix = "https://status.aws.amazon.com/#"
         if guid.hasPrefix(awsPrefix) {
-            isReused = true
+            isAWS = true
             let key = guid.dropFirst(awsPrefix.count)
                 .replacingOccurrences(of: "_[0-9]+$", with: "", options: .regularExpression)
             id = key
@@ -152,15 +153,12 @@ struct RSSEventKey {
         }
     }
 
-    /// AWS says so in the title. Its updates can mention a resolved part of an
-    /// incident that is still open.
-    func saysEnded(_ item: RSSItem) -> Bool {
-        if isReused {
-            let title = item.title.lowercased()
-            return title.contains("resolved") || title.contains("operating normally")
-        }
-        return StatusManager.rssStatusHeuristic(title: item.title, description: item.description) == .operational
+    func status(of item: RSSItem) -> ComponentStatus {
+        isAWS ? AWSStatus.status(ofTitle: item.title)
+            : StatusManager.rssStatusHeuristic(title: item.title, description: item.description)
     }
+
+    func saysEnded(_ item: RSSItem) -> Bool { status(of: item) == .operational }
 
     /// `multipleservices-me-central-1` → `me-central-1`;
     /// `ec2-us-gov-west-1` → `us-gov-west-1`; `route53` → nil.

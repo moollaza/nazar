@@ -352,9 +352,13 @@ final class JourneyUITests: XCTestCase {
         XCTAssertTrue(update.waitForExistence(timeout: 5), "The space beside Ignore should toggle the row")
 
         ignore.click()
-        let stop = app.buttons["incident-stop-ignoring"]
-        XCTAssertTrue(stop.waitForExistence(timeout: 5), "Ignore should move the incident to Ignored")
+        let ignored = app.buttons["ignored-incidents"]
+        XCTAssertTrue(ignored.waitForExistence(timeout: 5), "Ignore should move the incident to Ignored")
         XCTAssertFalse(ignore.exists)
+        let stop = app.buttons["incident-stop-ignoring"]
+        XCTAssertFalse(stop.exists, "Ignored should start closed")
+        ignored.click()
+        XCTAssertTrue(stop.waitForExistence(timeout: 5), "Clicking Ignored should open it")
         stop.click()
         XCTAssertTrue(ignore.waitForExistence(timeout: 5), "Stop Ignoring should bring it back")
     }

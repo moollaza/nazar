@@ -30,6 +30,7 @@ Blocked and unreachable entries are still printed and still written to
 """
 
 import argparse
+import gzip
 import json
 import pathlib
 import ssl
@@ -85,6 +86,36 @@ APPLE_FEEDS = {
 SLACK_CURRENT = "https://slack-status.com/api/v2.0.0/current"
 
 
+# History files the app reads apart from an entry's status, by base_url. Keep in
+# step with Provider.historyFeed. AWS doesn't document its file.
+AWS_HISTORY = "https://history-events-us-east-1-prod.s3.amazonaws.com/historyevents.json"
+GOOGLE_CLOUD = "https://status.cloud.google.com"
+SLACK_HISTORY = "https://slack-status.com/api/v2.0.0/history"
+
+
+def history_problem(entry, get):
+    """What is wrong with the entry's separate history file, or None."""
+    base = entry["base_url"].rstrip("/")
+    if base == "https://status.aws.amazon.com/rss/all.rss":
+        history = get(AWS_HISTORY)
+        events = [e for group in history.values() for e in group] if isinstance(history, dict) else []
+        if not events or not all({"arn", "summary", "event_log"} <= e.keys() for e in events):
+            return "AWS history file has a new shape"
+        if not all({"status", "timestamp"} <= u.keys() for e in events for u in e["event_log"]):
+            return "AWS history updates have a new shape"
+    elif base.startswith(GOOGLE_CLOUD + "/"):
+        if not all({"begin", "affected_products"} <= i.keys() for i in get(GOOGLE_CLOUD + "/incidents.json")):
+            return "Google Cloud incidents.json has a new shape"
+        products = {p["id"] for p in get(GOOGLE_CLOUD + "/products.json")["products"]}
+        missing = [i for i in entry.get("component_ids", []) if i not in products]
+        if missing:
+            return f"component_ids not in Google Cloud products: {', '.join(missing)}"
+    elif entry["type"] == "slack":
+        if not all({"type", "status", "date_created"} <= i.keys() for i in get(SLACK_HISTORY)):
+            return "Slack history has a new shape"
+    return None
+
+
 def endpoint(entry):
     base = entry["base_url"].rstrip("/")
     if entry["type"] == "apple":
@@ -119,6 +150,16 @@ def check(entry, ctx, timeout=20):
             urllib.request.Request(endpoint(entry), headers=HEADERS), timeout=timeout, context=ctx
         )
         data = resp.read()
+
+        def get(url):
+            request = urllib.request.Request(url, headers={**HEADERS, "Accept-Encoding": "gzip"})
+            with urllib.request.urlopen(request, timeout=timeout, context=ctx) as r:
+                body = r.read()
+            return json.loads(gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body)
+
+        problem = history_problem(entry, get)
+        if problem:
+            return False, problem, KIND_MALFORMED
 
         # RSS/Atom entries serve a feed, not JSON.
         if entry["type"] == "rss":

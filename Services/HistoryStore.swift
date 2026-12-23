@@ -3,17 +3,21 @@ import os
 
 private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "StatusMonitor", category: "history")
 
-/// Incident history per provider, kept in memory only. Statuspage and
-/// incident.io history comes from `/api/v2/incidents.json`, fetched at most
-/// once an hour; Datadog history arrives with every poll of `config.json`.
+/// Incident history per provider, kept in memory only. A `HistoryFeed` is
+/// fetched at most once an hour; Datadog and Better Stack history arrives with
+/// every status poll.
 @Observable
 @MainActor
 final class HistoryStore {
     static let refreshInterval: TimeInterval = 3600
     static let maxResponseBytes = 5_000_000
+    /// History older than this is not shown: days since would look clear.
+    static let maxAge: TimeInterval = 2 * 86_400
 
     private(set) var intervals: [UUID: [IncidentInterval]] = [:]
     private var attemptedAt: [UUID: Date] = [:]
+    /// When the file behind each entry was current.
+    private var currentAt: [UUID: Date] = [:]
     /// Providers whose last fetch failed before any history arrived.
     private var failed: Set<UUID> = []
     /// The provider each entry was built for, so a move to another feed
@@ -21,22 +25,27 @@ final class HistoryStore {
     private var builtFor: [UUID: Provider] = [:]
 
     func history(for id: UUID, now: Date) -> ServiceHistory? {
-        intervals[id].map { ServiceHistory(intervals: $0, now: now) }
+        guard let intervals = intervals[id], let currentAt = currentAt[id],
+              now.timeIntervalSince(currentAt) <= Self.maxAge else { return nil }
+        return ServiceHistory(intervals: intervals, now: now)
     }
 
     /// True until the first fetch of a history feed ends.
     func isLoading(_ provider: Provider) -> Bool {
-        provider.historyURL != nil && intervals[provider.id] == nil && !failed.contains(provider.id)
+        provider.historyFeed != nil && intervals[provider.id] == nil && !failed.contains(provider.id)
     }
 
-    func record(_ newIntervals: [IncidentInterval], for provider: Provider) {
+    /// Nil when the page's history can't be read.
+    func record(_ newIntervals: [IncidentInterval]?, for provider: Provider, now: Date) {
         sync(provider)
         intervals[provider.id] = newIntervals
+        currentAt[provider.id] = now
     }
 
     func remove(_ id: UUID) {
         intervals.removeValue(forKey: id)
         attemptedAt.removeValue(forKey: id)
+        currentAt.removeValue(forKey: id)
         failed.remove(id)
         builtFor.removeValue(forKey: id)
     }
@@ -54,14 +63,15 @@ final class HistoryStore {
         isCurrent: @escaping @MainActor (Provider) -> Bool
     ) -> Task<Void, Never>? {
         sync(provider)
-        guard let url = provider.historyURL else { return nil }
+        guard let feed = provider.historyFeed else { return nil }
         if let last = attemptedAt[provider.id], now.timeIntervalSince(last) < Self.refreshInterval { return nil }
         attemptedAt[provider.id] = now
         return Task { [weak self] in
-            let fetched = await Self.fetch(url: url, session: session, name: provider.name, componentIds: provider.componentIds)
+            let fetched = await Self.fetch(feed, session: session, name: provider.name, now: now)
             guard let self, isCurrent(provider) else { return }
             if let fetched {
-                self.intervals[provider.id] = fetched
+                self.intervals[provider.id] = fetched.intervals
+                self.currentAt[provider.id] = fetched.currentAt
             } else if self.intervals[provider.id] == nil {
                 self.failed.insert(provider.id)
             }
@@ -76,11 +86,9 @@ final class HistoryStore {
         builtFor[provider.id] = provider
     }
 
-    /// With `componentIds`, keeps only incidents tagged with a followed
-    /// component, as `StatuspageSummary.scoped(to:)` does for live incidents.
-    private nonisolated static func fetch(url: URL, session: URLSession, name: String, componentIds: [String]?) async -> [IncidentInterval]? {
+    private nonisolated static func fetch(_ feed: HistoryFeed, session: URLSession, name: String, now: Date) async -> (intervals: [IncidentInterval], currentAt: Date)? {
         do {
-            let (data, response) = try await session.data(from: url)
+            let (data, response) = try await session.data(from: feed.url)
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                 let code = (response as? HTTPURLResponse)?.statusCode ?? -1
                 logger.warning("History fetch for \(name) returned HTTP \(code)")
@@ -90,13 +98,10 @@ final class HistoryStore {
                 logger.warning("History response too large for \(name): \(data.count) bytes")
                 return nil
             }
-            let list = try JSONDecoder().decode(StatuspageIncidentList.self, from: data)
-            var incidents = list.incidents
-            if let componentIds {
-                let listed = Set(componentIds)
-                incidents = incidents.filter { $0.components?.contains { $0.isFollowed(by: listed) } == true }
-            }
-            return incidents.compactMap(IncidentInterval.init(statuspage:))
+            // AWS rewrites its file every few minutes, so an old one means it
+            // moved. Other feeds can stay unchanged for as long as nothing breaks.
+            let written = feed == .aws ? http.value(forHTTPHeaderField: "Last-Modified").flatMap(StatusDate.parseHTTP) : nil
+            return (try feed.intervals(from: data, now: now), written ?? now)
         } catch {
             logger.warning("History fetch failed for \(name): \(error.localizedDescription)")
             return nil

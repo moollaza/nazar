@@ -42,6 +42,10 @@ final class IncidentTimestampTests: XCTestCase {
         XCTAssertTrue(text.contains("Dec 30"), text)
         XCTAssertTrue(text.contains("2025"), text)
         XCTAssertTrue(text.contains("11:15"), text)
+
+        let short = incidentTimestamp(date(2025, 12, 30, 23, 15), now: now, showsElapsed: false, calendar: calendar, locale: locale)
+        XCTAssertTrue(text.hasPrefix(short), short)
+        XCTAssertFalse(short.contains("("), short)
     }
 
     func testPlannedStartHasNoElapsedTime() {

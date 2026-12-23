@@ -1023,8 +1023,8 @@ final class HighlightShotsTests: XCTestCase {
         guard let path = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { throw XCTSkip("SHOTS_DIR not set") }
         let dir = URL(fileURLWithPath: path)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        func set(_ ids: Set<String>, flash: Double = 0, open: Bool = false) {
-            HighlightProto.ids = ids; HighlightProto.flash = flash; HighlightProto.open = open
+        func set(_ ids: Set<String>, open: Bool = false) {
+            HighlightProto.ids = ids; HighlightProto.open = open
         }
         defer { set([]) }
         let comps = [("api", "API", ComponentStatus.degradedPerformance), ("web", "Dashboard", .operational), ("cdn", "CDN", .degradedPerformance), ("dns", "DNS", .operational), ("img", "Images", .operational)]
@@ -1039,13 +1039,13 @@ final class HighlightShotsTests: XCTestCase {
         let healthyAPI = [ComponentSnapshot(id: "api", name: "API", status: .operational)] + comps.dropFirst()
         func quiet() -> some View { detail(snap("Cloudflare", .degradedPerformance, healthyAPI, [cdn, dns]).ignoring(["c", "d"]), "cloudflare") }
         func three() -> some View { detail(snap("Cloudflare", .degradedPerformance, comps, [active, cdn, dns, old]).ignoring(["c", "d", "o"]), "cloudflare") }
-        set([]); try render(two(), "0-closed-nothing-new", to: dir)
-        set(["c"], flash: 0.12); try render(two(), "1-closed-start", to: dir)
-        set(["c"]); try render(two(), "2-closed-after", to: dir)
-        set(["c"], flash: 0.12, open: true); try render(two(), "3-open-one-new", to: dir)
-        set([], open: true); try render(two(), "4-open-seen", to: dir)
-        set(["c", "o"], open: true); try render(three(), "5-open-two-new", to: dir)
-        set(["c", "o"]); try render(three(), "7-closed-two-new", to: dir)
-        set(["c"], flash: 0.12); try render(quiet(), "6-closed-no-active", to: dir)
+        for (name, label) in [("dot", false), ("dot-label", true)] {
+            HighlightProto.label = label
+            set(["c"]); try render(two(), "\(name)-closed", to: dir)
+            set(["c", "o"]); try render(three(), "\(name)-closed-two", to: dir)
+            set(["c"]); try render(quiet(), "\(name)-closed-quiet", to: dir)
+            set(["c"], open: true); try render(two(), "\(name)-open", to: dir)
+            set(["c", "o"], open: true); try render(three(), "\(name)-open-longest", to: dir)
+        }
     }
 }

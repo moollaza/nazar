@@ -4,7 +4,7 @@ import SwiftUI
 enum HighlightProto {
     nonisolated(unsafe) static var ids: Set<String> = []
     nonisolated(unsafe) static var all = ProcessInfo.processInfo.arguments.contains("-HLAll")
-    nonisolated(unsafe) static var flash = all ? 0.12 : 0.0
+    nonisolated(unsafe) static var label = !ProcessInfo.processInfo.arguments.contains("-HLDotOnly")
     nonisolated(unsafe) static var open = false
     static func isNew(_ id: String) -> Bool { all || ids.contains(id) }
 }
@@ -419,7 +419,8 @@ struct IncidentRow: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.caption2)
                         .hidden()
-                    if isNew {
+                    if isNew && HighlightProto.label {
+                        NewUpdateDot()
                         Text("New update")
                             .font(.caption2)
                             .fontWeight(.medium)
@@ -442,6 +443,7 @@ struct IncidentRow: View {
                             IncidentTimestampText(date: date, color: quiet)
                         }
                     }
+                    if isNew && !HighlightProto.label { NewUpdateDot() }
                     Spacer(minLength: 8)
                     if let onToggleIgnore {
                         Button(action: onToggleIgnore) {
@@ -522,6 +524,12 @@ struct IncidentRow: View {
 }
 
 /// Opens and closes the list of ignored incidents.
+private struct NewUpdateDot: View {
+    var body: some View {
+        Circle().fill(Color(nsColor: .systemBlue)).frame(width: 6, height: 6)
+    }
+}
+
 private struct IgnoredHeader: View {
     let count: Int
     let newCount: Int
@@ -539,7 +547,8 @@ private struct IgnoredHeader: View {
                 Text("Ignored (\(count))")
                     .font(.caption2)
                     .textCase(.uppercase)
-                if isNew {
+                if isNew { NewUpdateDot() }
+                if isNew && HighlightProto.label {
                     Text(newCount == 1 ? "New update" : "New updates")
                         .font(.caption2)
                         .fontWeight(.medium)
@@ -559,7 +568,6 @@ private struct IgnoredHeader: View {
         // Outside the button, so its focus ring clears the panel's edges.
         .padding(.horizontal, 4)
         .background(isHovered ? Color(nsColor: .quaternarySystemFill) : .clear)
-        .background(Color(nsColor: .systemBlue).opacity(isNew ? HighlightProto.flash : 0))
         .onHover { isHovered = $0 }
         .accessibilityLabel("Ignored, \(count) \(count == 1 ? "incident" : "incidents")")
         .accessibilityValue(isOpen ? "Expanded" : "Collapsed")

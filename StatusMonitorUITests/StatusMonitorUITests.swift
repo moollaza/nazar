@@ -386,16 +386,15 @@ final class JourneyUITests: XCTestCase {
         XCTAssertTrue(list.waitForExistence(timeout: 5))
         sleep(1)
         shoot("run-closed-\(mode)")
-        for i in 1...6 {
-            app.typeKey(.tab, modifierFlags: [])
-            usleep(300_000)
-            shoot("run-tab\(i)-\(mode)")
-        }
         list.click()
         sleep(1)
         shoot("run-open-\(mode)")
         app.terminate()
     }
-    func testAccessLight() { shots("light", []) }
-    func testAccessDark() { shots("dark", ["-UITestDark"]) }
+    func testAccess() {
+        shots("dot-light", ["-HLDotOnly"])
+        shots("dot-dark", ["-HLDotOnly", "-UITestDark"])
+        shots("dot-label-light", [])
+        shots("dot-label-dark", ["-UITestDark"])
+    }
 }

@@ -432,7 +432,7 @@ struct IncidentRow: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: toggleExpanded)
             .background(isHovered || (HighlightProto.hover && isNew) ? Color(nsColor: .quaternarySystemFill) : .clear)
-            .background((HighlightProto.neutral ? Color.primary : Color.accentColor).opacity(isNew ? HighlightProto.flash : 0))
+            .background((HighlightProto.neutral ? Color.primary : Color(nsColor: .systemBlue)).opacity(isNew && !isExpanded ? HighlightProto.flash : 0))
             .onHover { isHovered = $0 }
 
             // Expanded body: timeline if present, else latestUpdate

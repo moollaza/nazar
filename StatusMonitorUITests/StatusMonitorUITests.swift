@@ -118,6 +118,29 @@ final class StatusMonitorUITests: XCTestCase {
         XCTAssertTrue(addButton.isEnabled)
     }
 
+    func testCustomServiceTypeMenuFitsAndListsEveryType() {
+        let app = launchSettings(tab: "Services")
+        let window = app.windows["Nazar Settings"]
+        XCTAssertTrue(window.waitForExistence(timeout: 5))
+
+        window.buttons["Add Custom..."].click()
+
+        let sheet = app.sheets.firstMatch
+        let typeMenu = sheet.popUpButtons.firstMatch
+        XCTAssertTrue(typeMenu.waitForExistence(timeout: 2), "Type should be a pop-up menu")
+        XCTAssertTrue(sheet.frame.contains(typeMenu.frame),
+                      "Type menu \(typeMenu.frame) must stay inside the sheet \(sheet.frame)")
+
+        typeMenu.click()
+        let rss = typeMenu.menuItems["RSS or Atom feed"]
+        XCTAssertTrue(rss.waitForExistence(timeout: 2), "Type menu should open")
+        XCTAssertEqual(typeMenu.menuItems.allElementsBoundByIndex.map(\.title),
+                       ["Statuspage or incident.io", "Better Stack", "Instatus", "Datadog", "PagerDuty", "RSS or Atom feed"])
+        rss.click()
+        XCTAssertTrue(sheet.staticTexts["Enter the full address of the feed."].waitForExistence(timeout: 2),
+                      "The hint should follow the chosen type")
+    }
+
     func testHelpTabShowsVersionAndLinks() {
         let app = launchSettings(tab: "Help")
         let window = app.windows["Nazar Settings"]

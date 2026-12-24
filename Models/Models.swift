@@ -312,11 +312,11 @@ struct Provider: Identifiable, Codable, Equatable {
 
 enum ProviderType: String, Codable, CaseIterable {
     case statuspage   // Atlassian Statuspage JSON API
-    case rss          // Generic RSS/Atom feed
     case betterstack  // Better Stack status page JSON:API (index.json)
     case instatus     // Instatus status page JSON (summary.json)
     case datadog      // Datadog status page JSON (config.json)
     case pagerduty    // PagerDuty status page JSON (/api/impacted_services and siblings)
+    case rss          // Generic RSS/Atom feed
     case apple        // Apple System Status JSON feeds (fixed endpoints)
     case slack        // Slack status API (fixed endpoint)
 
@@ -325,6 +325,20 @@ enum ProviderType: String, Codable, CaseIterable {
         switch self {
         case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty: return true
         case .apple, .slack: return false
+        }
+    }
+
+    /// Name shown in the UI. The raw values are saved in user settings and the catalog, so they can't change.
+    var displayName: String {
+        switch self {
+        case .statuspage: return "Statuspage or incident.io"
+        case .betterstack: return "Better Stack"
+        case .instatus: return "Instatus"
+        case .datadog: return "Datadog"
+        case .pagerduty: return "PagerDuty"
+        case .rss: return "RSS or Atom feed"
+        case .apple: return "Apple System Status"
+        case .slack: return "Slack"
         }
     }
 }

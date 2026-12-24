@@ -362,4 +362,40 @@ final class JourneyUITests: XCTestCase {
         stop.click()
         XCTAssertTrue(ignore.waitForExistence(timeout: 5), "Stop Ignoring should bring it back")
     }
+
+    func testAnIgnoredIncidentThatChangesIsMarkedUntilItsListIsShown() {
+        let app = launchWithGitHubInPanel()
+        let row = githubRow(in: app)
+        func simulateAndOpen() {
+            row.rightClick()
+            app.menuItems["Simulate Major Outage"].click()
+            row.click()
+        }
+        simulateAndOpen()
+        let ignore = app.buttons["incident-ignore"]
+        XCTAssertTrue(ignore.waitForExistence(timeout: 5))
+        ignore.click()
+        let ignored = app.buttons["ignored-incidents"]
+        XCTAssertTrue(ignored.waitForExistence(timeout: 5))
+        XCTAssertEqual(ignored.value as? String, "Collapsed", "Nothing has changed yet")
+
+        // Simulating again gives the incident a new date.
+        app.buttons["detail-back"].click()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        simulateAndOpen()
+        XCTAssertTrue(ignored.waitForExistence(timeout: 5))
+        XCTAssertEqual(ignored.value as? String, "Collapsed, new update")
+
+        let title = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Simulated Major Outage' AND identifier == ''")).firstMatch
+        ignored.click()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String, "New update")
+
+        ignored.click()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(ignored.value as? String, "Collapsed", "The list was shown, so the update is seen")
+        ignored.click()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(title.value as? String, "New update")
+    }
 }

@@ -78,6 +78,7 @@ final class AWSStatusTests: XCTestCase {
         XCTAssertTrue(shown.isEmpty)
         XCTAssertEqual(ignored, ["multipleservices-me-central-1"])
         XCTAssertEqual(autoIgnored, ["multipleservices-me-central-1"])
+        XCTAssertEqual(manager.snapshots.first?.newUpdateIds, [])
     }
 
     func testStopIgnoringAQuietEventCountsItUntilItEnds() async throws {

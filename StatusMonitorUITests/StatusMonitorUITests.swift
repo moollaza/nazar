@@ -135,7 +135,7 @@ final class StatusMonitorUITests: XCTestCase {
         let rss = typeMenu.menuItems["RSS or Atom feed"]
         XCTAssertTrue(rss.waitForExistence(timeout: 2), "Type menu should open")
         XCTAssertEqual(typeMenu.menuItems.allElementsBoundByIndex.map(\.title),
-                       ["Statuspage or incident.io", "Better Stack", "Instatus", "Datadog", "PagerDuty", "RSS or Atom feed"])
+                       ["Statuspage or incident.io", "Better Stack", "Instatus", "Datadog", "PagerDuty", "Checkly", "RSS or Atom feed"])
         rss.click()
         XCTAssertTrue(sheet.staticTexts["Enter the full address of the feed."].waitForExistence(timeout: 2),
                       "The hint should follow the chosen type")

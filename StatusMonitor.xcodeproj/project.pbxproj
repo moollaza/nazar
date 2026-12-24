@@ -77,8 +77,11 @@
 		A99000000000000000000005 /* AppleSystemStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000004 /* AppleSystemStatusTests.swift */; };
 		A99000000000000000000007 /* AppleSystemStatusPollTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000006 /* AppleSystemStatusPollTests.swift */; };
 		A99000000000000000000012 /* SlackStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000011 /* SlackStatus.swift */; };
+		A99000000000000000000022 /* ChecklyStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000021 /* ChecklyStatus.swift */; };
 		A99000000000000000000013 /* SlackStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000011 /* SlackStatus.swift */; };
+		A99000000000000000000023 /* ChecklyStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000021 /* ChecklyStatus.swift */; };
 		A99000000000000000000015 /* SlackStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000014 /* SlackStatusTests.swift */; };
+		A99000000000000000000025 /* ChecklyStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000024 /* ChecklyStatusTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -158,7 +161,9 @@
 		A99000000000000000000004 /* AppleSystemStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSystemStatusTests.swift; sourceTree = "<group>"; };
 		A99000000000000000000006 /* AppleSystemStatusPollTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSystemStatusPollTests.swift; sourceTree = "<group>"; };
 		A99000000000000000000011 /* SlackStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlackStatus.swift; sourceTree = "<group>"; };
+		A99000000000000000000021 /* ChecklyStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChecklyStatus.swift; sourceTree = "<group>"; };
 		A99000000000000000000014 /* SlackStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlackStatusTests.swift; sourceTree = "<group>"; };
+		A99000000000000000000024 /* ChecklyStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChecklyStatusTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -257,6 +262,7 @@
 			children = (
 				A99000000000000000000001 /* AppleSystemStatus.swift */,
 				A99000000000000000000011 /* SlackStatus.swift */,
+				A99000000000000000000021 /* ChecklyStatus.swift */,
 				8673B2732F884C760063B14E /* NotificationService.swift */,
 				8673B2742F884C760063B14E /* RSSParser.swift */,
 				8673B2752F884C760063B14E /* StatusManager.swift */,
@@ -297,6 +303,7 @@
 				A99000000000000000000006 /* AppleSystemStatusPollTests.swift */,
 				A99000000000000000000004 /* AppleSystemStatusTests.swift */,
 				A99000000000000000000014 /* SlackStatusTests.swift */,
+				A99000000000000000000024 /* ChecklyStatusTests.swift */,
 				BB00000100000002000CATTF /* CatalogTests.swift */,
 				BB00000100000004000CODTF /* CodableTests.swift */,
 				BB00000100000006000CMPTF /* ComponentStatusTests.swift */,
@@ -507,6 +514,7 @@
 			files = (
 				A99000000000000000000003 /* AppleSystemStatus.swift in Sources */,
 				A99000000000000000000013 /* SlackStatus.swift in Sources */,
+				A99000000000000000000023 /* ChecklyStatus.swift in Sources */,
 				4C1842AAB7D45C745B187946 /* NotificationService.swift in Sources */,
 				FB7595698A5566C458096EBA /* DashboardView.swift in Sources */,
 				4DFDBC95E95C007BE71028AC /* SettingsView.swift in Sources */,
@@ -533,6 +541,7 @@
 			files = (
 				A99000000000000000000002 /* AppleSystemStatus.swift in Sources */,
 				A99000000000000000000012 /* SlackStatus.swift in Sources */,
+				A99000000000000000000022 /* ChecklyStatus.swift in Sources */,
 				8673B27C2F884C760063B14E /* NotificationService.swift in Sources */,
 				8673B27D2F884C760063B14E /* DashboardView.swift in Sources */,
 				8673B27E2F884C760063B14E /* SettingsView.swift in Sources */,
@@ -560,6 +569,7 @@
 				A99000000000000000000007 /* AppleSystemStatusPollTests.swift in Sources */,
 				A99000000000000000000005 /* AppleSystemStatusTests.swift in Sources */,
 				A99000000000000000000015 /* SlackStatusTests.swift in Sources */,
+				A99000000000000000000025 /* ChecklyStatusTests.swift in Sources */,
 				BB00000100000001000CATTF /* CatalogTests.swift in Sources */,
 				BB00000100000003000CODTF /* CodableTests.swift in Sources */,
 				BB00000100000005000CMPTF /* ComponentStatusTests.swift in Sources */,

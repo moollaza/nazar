@@ -262,7 +262,7 @@ struct Provider: Identifiable, Codable, Equatable {
         switch type {
         case .apple: return AppleSystemStatus.feedURL(for: baseURL) != nil
         case .slack: return SlackStatus.isStatusPage(baseURL)
-        case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty: return true
+        case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly: return true
         }
     }
 
@@ -281,6 +281,8 @@ struct Provider: Identifiable, Codable, Equatable {
             return URL(string: "\(baseURL)/config.json")
         case .pagerduty:
             return URL(string: "\(baseURL)/api/impacted_services")
+        case .checkly:
+            return URL(string: "\(baseURL)/api/v1/summary.json")
         case .apple:
             return AppleSystemStatus.feedURL(for: baseURL)
         case .slack:
@@ -297,7 +299,7 @@ struct Provider: Identifiable, Codable, Equatable {
         case .slack: return .slack
         case .rss where baseURL == AWSStatus.feedURL: return .aws
         case .rss where url.host == "status.cloud.google.com": return .googleCloud(productIds: componentIds)
-        case .rss, .betterstack, .instatus, .datadog, .pagerduty, .apple: return nil
+        case .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly, .apple: return nil
         }
     }
 
@@ -316,6 +318,7 @@ enum ProviderType: String, Codable, CaseIterable {
     case instatus     // Instatus status page JSON (summary.json)
     case datadog      // Datadog status page JSON (config.json)
     case pagerduty    // PagerDuty status page JSON (/api/impacted_services and siblings)
+    case checkly      // Checkly status page JSON (/api/v1/summary.json and components.json)
     case rss          // Generic RSS/Atom feed
     case apple        // Apple System Status JSON feeds (fixed endpoints)
     case slack        // Slack status API (fixed endpoint)
@@ -323,7 +326,7 @@ enum ProviderType: String, Codable, CaseIterable {
     /// Apple's and Slack's feeds are fixed endpoints, so users cannot point one at a custom URL.
     var acceptsCustomURL: Bool {
         switch self {
-        case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty: return true
+        case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly: return true
         case .apple, .slack: return false
         }
     }
@@ -336,6 +339,7 @@ enum ProviderType: String, Codable, CaseIterable {
         case .instatus: return "Instatus"
         case .datadog: return "Datadog"
         case .pagerduty: return "PagerDuty"
+        case .checkly: return "Checkly"
         case .rss: return "RSS or Atom feed"
         case .apple: return "Apple System Status"
         case .slack: return "Slack"

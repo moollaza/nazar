@@ -67,3 +67,6 @@ __pycache__/
 
 # Website build output
 dist/
+
+# Verify skill: local builds, run state, and evidence
+.verify/

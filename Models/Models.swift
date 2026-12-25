@@ -22,6 +22,23 @@ struct CatalogEntry: Identifiable, Codable, Equatable {
     /// The page's id in Status.io's API, for a `statusio` entry.
     var pageId: String? = nil
 
+    /// The part of AWS it covers. Nil when it isn't AWS.
+    var awsScope: AWSScope? { AWSScope(type: type, baseURL: baseURL, componentIds: componentIds) }
+
+    /// For an AWS entry, the line under its name: what it covers and what adding
+    /// it changes.
+    func awsSummary(monitored: [Provider], matching query: String = "") -> String? {
+        guard let awsScope else { return nil }
+        let provider = Provider(from: self)
+        if let all = monitored.first(where: { $0.covers(provider) }) { return "Included in \(all.name)" }
+        if awsScope == .everywhere, monitored.contains(where: { $0.awsScope == .everywhere }) {
+            return "\(awsScope.summary()). Untick to choose areas."
+        }
+        let areas = monitored.filter(provider.covers)
+        let replaced = areas.count == 1 ? areas[0].name : "your \(areas.count) AWS areas"
+        return awsScope.summary(matching: query) + (areas.isEmpty ? "" : ". Replaces \(replaced).")
+    }
+
     /// Has an id, a name and a URL this build can poll.
     var isUsable: Bool {
         !id.isEmpty && !name.isEmpty && Provider(from: self).hasValidURL
@@ -119,17 +136,17 @@ struct Catalog {
         guard !query.isEmpty else { return entries }
         let q = query.lowercased()
         // Score: 0 = name starts with query, 1 = name word starts with query,
-        // 2 = name contains query, 3 = URL contains query
+        // 2 = name contains query, 3 = URL or an AWS region contains query
         var scored: [(entry: CatalogEntry, score: Int)] = []
         for entry in entries {
             let name = entry.name.lowercased()
-            if name.hasPrefix(q) {
+            if name.hasPrefix(q) || entry.awsScope?.isShortName(q) == true {
                 scored.append((entry, 0))
             } else if name.components(separatedBy: .whitespaces).contains(where: { $0.hasPrefix(q) }) {
                 scored.append((entry, 1))
             } else if name.contains(q) {
                 scored.append((entry, 2))
-            } else if entry.baseURL.lowercased().contains(q) {
+            } else if entry.baseURL.lowercased().contains(q) || entry.awsScope?.hasRegion(matching: q) == true {
                 scored.append((entry, 3))
             }
         }
@@ -258,6 +275,23 @@ struct Provider: Identifiable, Codable, Equatable {
         type == other.type && pageId == other.pageId && watchesSameFeed(as: other)
     }
 
+    /// The part of AWS it covers. Nil when it isn't AWS.
+    var awsScope: AWSScope? { AWSScope(type: type, baseURL: baseURL, componentIds: componentIds) }
+
+    /// Keeps what the user chose in the entries this one replaces.
+    mutating func takeOver(_ others: [Provider]) {
+        isMuted = isMuted || others.allSatisfy(\.isMuted)
+        for other in others {
+            incidentIgnores += other.incidentIgnores.filter { new in !incidentIgnores.contains { $0.id == new.id } }
+            countedQuietIncidents += other.countedQuietIncidents.filter { new in !countedQuietIncidents.contains { $0.id == new.id } }
+        }
+    }
+
+    var isAWSArea: Bool { awsScope?.isArea == true }
+
+    /// True when this watches all of AWS and `other` is one of its areas.
+    func covers(_ other: Provider) -> Bool { awsScope == .everywhere && other.isAWSArea }
+
     var hasValidURL: Bool {
         guard let url = URL(string: baseURL),
               let scheme = url.scheme?.lowercased(),
@@ -270,6 +304,7 @@ struct Provider: Identifiable, Codable, Equatable {
         case .apple: return AppleSystemStatus.feedURL(for: baseURL) != nil
         case .slack: return SlackStatus.isStatusPage(baseURL)
         case .statusio: return pageId.flatMap(StatusIO.statusURL(pageId:)) != nil
+        case .aws: return awsScope != nil
         case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly: return true
         }
     }
@@ -297,6 +332,8 @@ struct Provider: Identifiable, Codable, Equatable {
             return SlackStatus.currentURL
         case .statusio:
             return pageId.flatMap(StatusIO.statusURL(pageId:))
+        case .aws:
+            return URL(string: AWSStatus.feedURL)
         }
     }
 
@@ -304,12 +341,12 @@ struct Provider: Identifiable, Codable, Equatable {
     /// status endpoint. Datadog's and Better Stack's status already carries it.
     var historyFeed: HistoryFeed? {
         guard hasValidURL, let url = URL(string: baseURL) else { return nil }
+        if let awsScope { return .aws(awsScope) }
         switch type {
         case .statuspage: return .statuspage(url.appendingPathComponent("api/v2/incidents.json"), componentIds: componentIds)
         case .slack: return .slack
-        case .rss where baseURL == AWSStatus.feedURL: return .aws
         case .rss where url.host == "status.cloud.google.com": return .googleCloud(productIds: componentIds)
-        case .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly, .apple, .statusio: return nil
+        case .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly, .apple, .statusio, .aws: return nil
         }
     }
 
@@ -317,8 +354,8 @@ struct Provider: Identifiable, Codable, Equatable {
     /// when the baseURL is not a valid https URL — prevents `file://`,
     /// `javascript:`, `x-apple.*` and other schemes from reaching NSWorkspace.
     var externalURL: URL? {
-        guard hasValidURL, let url = URL(string: baseURL) else { return nil }
-        return url
+        guard hasValidURL else { return nil }
+        return URL(string: awsScope == nil ? baseURL : AWSStatus.pageURL)
     }
 }
 
@@ -333,13 +370,14 @@ enum ProviderType: String, Codable, CaseIterable {
     case apple        // Apple System Status JSON feeds (fixed endpoints)
     case slack        // Slack status API (fixed endpoint)
     case statusio     // Status.io public API, by the catalog entry's page_id
+    case aws          // One area of AWS, by the catalog entry's component_ids (fixed endpoints)
 
-    /// Apple's and Slack's feeds are fixed endpoints, and a Status.io page's URL
+    /// Apple's, Slack's and AWS's feeds are fixed endpoints, and a Status.io page's URL
     /// doesn't say its API id, so users cannot point one at a custom URL.
     var acceptsCustomURL: Bool {
         switch self {
         case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly: return true
-        case .apple, .slack, .statusio: return false
+        case .apple, .slack, .statusio, .aws: return false
         }
     }
 
@@ -356,6 +394,7 @@ enum ProviderType: String, Codable, CaseIterable {
         case .apple: return "Apple System Status"
         case .slack: return "Slack"
         case .statusio: return "Status.io"
+        case .aws: return "AWS Health Dashboard"
         }
     }
 }

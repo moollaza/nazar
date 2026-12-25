@@ -42,6 +42,10 @@ class StatusManager {
     private var transitionTimes: [UUID: [Date]] = [:]
     private(set) var recovery: RecoveryTracker
     let historyStore = HistoryStore()
+    let awsServices = AWSServiceStore()
+    private var awsAnnouncements = AWSAnnouncements()
+    /// The areas that adding all of AWS replaced.
+    private var replacedAWSAreas: [Provider] = []
     private var sleepObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
 
@@ -225,10 +229,10 @@ class StatusManager {
     func clearRecovery(for id: UUID) { recovery.clear(for: id) }
 
     /// Reads the catalog again because the caller may hold an entry from
-    /// before the last refresh.
+    /// before the last refresh. All of AWS replaces the areas monitored so far.
     @discardableResult
     func addProvider(_ newProvider: Provider) -> Bool {
-        let provider = withCatalogFeed(newProvider)
+        var provider = withCatalogFeed(newProvider)
         guard provider.hasValidURL else {
             logger.error("Refused to add provider with invalid URL: \(provider.baseURL)")
             return false
@@ -237,6 +241,16 @@ class StatusManager {
             logger.warning("Refused to add duplicate provider: \(provider.baseURL)")
             return false
         }
+        guard !providers.contains(where: { $0.covers(provider) }) else {
+            logger.warning("Refused to add \(provider.name): all of AWS is monitored")
+            return false
+        }
+        let areas = providers.filter(provider.covers)
+        if !areas.isEmpty {
+            provider.takeOver(areas)
+            areas.forEach(removeProvider)
+        }
+        if provider.awsScope == .everywhere { replacedAWSAreas = areas }
         providers.append(provider)
         saveProviders()
         schedulePolling(for: provider)
@@ -267,6 +281,59 @@ class StatusManager {
     }
 
     func ignoreIncident(_ incidentId: String, for providerId: UUID) {
+        providersShowing(incidentId, with: providerId).forEach { ignore(incidentId, in: $0) }
+    }
+
+    func stopIgnoringIncident(_ incidentId: String, for providerId: UUID) {
+        providersShowing(incidentId, with: providerId).forEach { stopIgnoring(incidentId, in: $0) }
+    }
+
+    /// Records that the user has seen the latest update of each ignored incident
+    /// in `incidentIds`.
+    func markUpdatesSeen(_ incidentIds: Set<String>, for providerId: UUID) {
+        for id in incidentIds {
+            providersShowing(id, with: providerId).forEach { markUpdateSeen(id, in: $0) }
+        }
+    }
+
+    /// The ignores to keep after a poll. One of an AWS event that every area
+    /// lists holds in all of them, so an area that hasn't got it takes it over.
+    private func ignoresToKeep(_ ignores: [IncidentIgnore], for provider: Provider, on page: ProviderSnapshot) -> [IncidentIgnore] {
+        var kept = page.keeping(ignores)
+        guard provider.isAWSArea else { return kept }
+        let others = providers.filter { $0.isAWSArea && $0.id != provider.id }.flatMap(\.incidentIgnores)
+        for ignore in page.keeping(others.filter { !AWSServiceKey($0.id).isInOneArea }) where !kept.contains(where: { $0.id == ignore.id }) {
+            kept.append(ignore)
+        }
+        return kept
+    }
+
+    /// Once an ignored event got worse than what the user ignored, it counts in
+    /// every area, also in one that is polled only after it eased.
+    private func stopIgnoringInOtherAreas(_ dropped: [IncidentIgnore], as provider: Provider, on page: ProviderSnapshot) {
+        for ignore in dropped where !AWSServiceKey(ignore.id).isInOneArea && page.activeIncidents.contains(where: ignore.matches) {
+            for area in providers where area.isAWSArea && area.id != provider.id && area.incidentIgnores.contains(where: { $0.id == ignore.id }) {
+                updateIgnores(for: area.id) { $0.incidentIgnores.removeAll { $0.id == ignore.id } }
+            }
+        }
+    }
+
+    private var alertingAWSAreas: [AWSAnnouncements.Area] {
+        providers.filter { $0.isAWSArea && !$0.isMuted }.map { provider in
+            let open = snapshots.first { $0.id == provider.id }?.activeIncidents ?? []
+            return .init(provider: provider, hasRegionalIncident: open.contains { AWSServiceKey($0.id).isInOneArea })
+        }
+    }
+
+    /// Every AWS area lists an event that isn't in one of them, so what the user
+    /// does with it in one area holds for all of them.
+    private func providersShowing(_ incidentId: String, with providerId: UUID) -> [UUID] {
+        guard providers.first(where: { $0.id == providerId })?.isAWSArea == true,
+              !AWSServiceKey(incidentId).isInOneArea else { return [providerId] }
+        return providers.filter(\.isAWSArea).map(\.id)
+    }
+
+    private func ignore(_ incidentId: String, in providerId: UUID) {
         guard let page = parsedSnapshots[providerId],
               let incident = page.activeIncidents.first(where: { $0.id == incidentId }) else { return }
         updateIgnores(for: providerId) {
@@ -275,7 +342,7 @@ class StatusManager {
         }
     }
 
-    func stopIgnoringIncident(_ incidentId: String, for providerId: UUID) {
+    private func stopIgnoring(_ incidentId: String, in providerId: UUID) {
         let quiet = parsedSnapshots[providerId]?.activeIncidents.first { $0.id == incidentId && $0.isQuiet }
         updateIgnores(for: providerId) {
             $0.incidentIgnores.removeAll { $0.id == incidentId }
@@ -283,19 +350,17 @@ class StatusManager {
         }
     }
 
-    /// Records that the user has seen the latest update of each ignored incident
-    /// in `incidentIds`.
-    func markUpdatesSeen(_ incidentIds: Set<String>, for providerId: UUID) {
+    private func markUpdateSeen(_ incidentId: String, in providerId: UUID) {
         guard let idx = providers.firstIndex(where: { $0.id == providerId }),
               let page = parsedSnapshots[providerId],
               let snapIdx = snapshots.firstIndex(where: { $0.id == providerId }) else { return }
-        for incident in page.activeIncidents where incidentIds.contains(incident.id) {
+        for incident in page.activeIncidents where incident.id == incidentId {
             for index in providers[idx].incidentIgnores.indices where providers[idx].incidentIgnores[index].matches(incident) {
                 providers[idx].incidentIgnores[index].markSeen(incident)
             }
         }
         saveProviders()
-        snapshots[snapIdx].markUpdatesSeen(incidentIds)
+        snapshots[snapIdx].markUpdatesSeen([incidentId])
     }
 
     private func updateIgnores(for providerId: UUID, _ change: (inout Provider) -> Void) {
@@ -319,7 +384,25 @@ class StatusManager {
         onPollCycleComplete?()
     }
 
+    /// Undoes adding all of AWS in place of its areas.
+    func removeAllOfAWS(_ provider: Provider) {
+        let areas = replacedAWSAreas
+        removeProvider(provider)
+        // It took over their choices, and the user may have changed them since.
+        let isMuteKept = provider.isMuted == areas.allSatisfy(\.isMuted)
+        for var area in areas {
+            area.incidentIgnores = provider.incidentIgnores
+            area.countedQuietIncidents = provider.countedQuietIncidents
+            if !isMuteKept { area.isMuted = provider.isMuted }
+            addProvider(area)
+        }
+    }
+
+    /// After this, removing all of AWS brings no areas back.
+    func forgetReplacedAWSAreas() { replacedAWSAreas = [] }
+
     func removeProvider(_ provider: Provider) {
+        if provider.awsScope == .everywhere { replacedAWSAreas = [] }
         timers[provider.id]?.invalidate()
         timers.removeValue(forKey: provider.id)
         providers.removeAll { $0.id == provider.id }
@@ -536,9 +619,10 @@ class StatusManager {
                     logger.error("Checkly schema mismatch for \(provider.name): \(String(describing: error))")
                     updateSnapshot(for: provider, error: .formatNotRecognized)
                 }
-            case .rss:
+            case .rss, .aws:
                 do {
                     try parseRSS(data: data, provider: provider)
+                    if provider.awsScope != nil { refreshAWSServices(for: provider) }
                 } catch {
                     logger.error("RSS parse failed for \(provider.name): \(error.localizedDescription)")
                     updateSnapshot(for: provider, error: .feedNotParsed)
@@ -574,12 +658,28 @@ class StatusManager {
         return !current.pollsSameFeed(as: provider)
     }
 
+    // MARK: - AWS services
+
+    /// Reads AWS's service list and the services that open events affect. Both
+    /// run on their own, so the status never waits for them.
+    private func refreshAWSServices(for provider: Provider) {
+        let open = (parsedSnapshots[provider.id]?.activeIncidents ?? []).filter { !$0.hasEnded }.map { AWSServiceKey($0.id).id }
+        awsServices.refreshEvents(for: Set(open), session: session, now: now())
+        guard let list = awsServices.refreshList(session: session, now: now()) else { return }
+        Task { [weak self] in
+            // The first list has the services' proper names, for the titles.
+            guard await list.value, let self, !self.hasMoved(provider) else { return }
+            await self.poll(provider: provider, force: true)
+        }
+    }
+
     // MARK: - Incident history
 
     /// The last 28 days for `id`, or nil when its status page publishes no
     /// history Nazar can read (most RSS feeds, Instatus, Checkly, Status.io) or none has loaded yet.
     func history(for id: UUID) -> ServiceHistory? {
-        historyStore.history(for: id, now: now())
+        let live = snapshots.first { $0.id == id && $0.error == nil }
+        return historyStore.history(for: id, current: live.flatMap { HistorySeverity(componentStatus: $0.overallStatus) }, now: now())
     }
 
     /// GETs one status endpoint and returns its body only for a 2xx response
@@ -1176,7 +1276,7 @@ class StatusManager {
     /// Many feeds keep old items that never say they ended. The newest item is
     /// always believed. An older one counts as open only when the feed says so
     /// and its text rates it.
-    nonisolated static func rssIncidents(from items: [RSSItem], feed: String = "", now: Date = Date()) -> [IncidentSnapshot] {
+    nonisolated static func rssIncidents(from items: [RSSItem], feed: String = "", awsNames: [String: String] = [:], now: Date = Date()) -> [IncidentSnapshot] {
         struct Event {
             let id: String
             let key: RSSEventKey
@@ -1215,7 +1315,7 @@ class StatusManager {
             }
             return IncidentSnapshot(
                 id: event.id,
-                name: event.key.region.map { "\(latest.title) (\($0))" } ?? latest.title,
+                name: event.key.aws.map { AWSStatus.incidentName($0, title: latest.title, serviceName: awsNames[$0.id]) } ?? latest.title,
                 impact: status,
                 status: status.label,
                 latestUpdate: latest.description,
@@ -1234,7 +1334,9 @@ class StatusManager {
         let parser = RSSStatusParser(data: data)
         let items = Self.newestFirst(try parser.parse())
 
-        let incidents = Self.rssIncidents(from: items, feed: provider.baseURL, now: now())
+        let scope = provider.awsScope
+        let incidents = Self.rssIncidents(from: items, feed: provider.baseURL, awsNames: awsServices.shortNames, now: now())
+            .filter { scope?.includes(incidentId: $0.id) ?? true }
 
         let snapshot = ProviderSnapshot(
             id: provider.id,
@@ -1262,7 +1364,7 @@ class StatusManager {
         // `parsed` holds every open incident, so an ignore that matches none of
         // them is for one that ended.
         let ignores = providers[currentIdx].incidentIgnores
-        let kept = isSimulated ? ignores : parsed.keeping(ignores)
+        let kept = isSimulated ? ignores : ignoresToKeep(ignores, for: providers[currentIdx], on: parsed)
         let countedQuiet = providers[currentIdx].countedQuietIncidents
         let keptQuiet = isSimulated ? countedQuiet : countedQuiet.compactMap { choice in
             parsed.activeIncidents.first { choice.matches($0) && !$0.hasEnded }.map(CountedQuietIncident.init)
@@ -1273,6 +1375,9 @@ class StatusManager {
             saveProviders()
         }
         let current = providers[currentIdx]
+        if current.isAWSArea {
+            stopIgnoringInOtherAreas(ignores.filter { old in !kept.contains { $0.id == old.id } }, as: current, on: parsed)
+        }
         parsedSnapshots[provider.id] = parsed
         let snapshot = parsed.applying(kept, countedQuiet: keptQuiet)
 
@@ -1294,19 +1399,25 @@ class StatusManager {
         let wentQuiet = previousStatus.map { snapshot.overallStatus < $0 } == true && !worst.isEmpty
             && worst.allSatisfy { old in parsed.activeIncidents.contains { $0.isQuiet && $0.continues(old) } }
 
+        let awsChanges = current.isAWSArea && !isSimulated ? AWSAnnouncements.changes(from: earlier, to: counted, in: parsed) : []
+        let told = awsAnnouncements.hear(awsChanges, in: current.id)
+        let untold = awsChanges.filter { !told.contains($0.id) }
+        let news = current.isAWSArea && !isSimulated ? AWSAnnouncements.news(in: untold) : newIncidents
+        // With nothing open, the feed item that ended names the recovery.
+        let ended = parsed.activeIncidents.filter { $0.hasEnded && $0.impact == .operational }
+        let named = news.first ?? untold.first?.incident ?? snapshot.activeIncidents.first
+            ?? ended.first { shownBefore.contains($0.id) } ?? ended.first
         // Notify on status change (not on first poll, skip if muted).
         // Read mute from the current provider, not the captured one.
         if !current.isMuted, let prev = previousStatus,
-           !newIncidents.isEmpty || (prev != snapshot.overallStatus && !wentQuiet) {
-            // With nothing open, the feed item that ended names the recovery.
-            let ended = parsed.activeIncidents.filter { $0.hasEnded && $0.impact == .operational }
-            let named = newIncidents.first ?? snapshot.activeIncidents.first
-                ?? ended.first { shownBefore.contains($0.id) } ?? ended.first
-            let more = newIncidents.count > 1 ? " (+\(newIncidents.count - 1) more)" : ""
+           newIncidents.contains(where: { !told.contains($0.id) }) || (prev != snapshot.overallStatus && !wentQuiet),
+           let sender = awsAnnouncements.sender(for: awsChanges, told: told, naming: named?.id, in: current,
+                                                isBetter: snapshot.overallStatus < prev, among: alertingAWSAreas) {
+            let more = news.count > 1 ? " (+\(news.count - 1) more)" : ""
             let changeCount = prev == snapshot.overallStatus ? 1 : recordTransition(for: provider.id)
             notifier.notify(
-                providerId: current.id,
-                provider: current.name,
+                providerId: sender.id,
+                provider: sender.name,
                 from: prev,
                 to: snapshot.overallStatus,
                 incident: named.map { $0.name + more },

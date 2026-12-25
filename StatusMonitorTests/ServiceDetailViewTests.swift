@@ -42,3 +42,24 @@ final class ServiceDetailViewTests: XCTestCase {
         return nil
     }
 }
+
+final class AWSPinnedRegionTests: XCTestCase {
+    /// Rows 23 points tall, scrolled up by `offset` under a search bar that ends
+    /// at 40. The first is the region's own row.
+    private func pinned(offset: CGFloat) -> AWSPinnedRegion? {
+        AWSPinnedRegion([AWSVisibleRow(regionId: nil, minY: 0, maxY: 40)] + (0...3).map { row in
+            let top = 40 + CGFloat(row) * 23 - offset
+            return AWSVisibleRow(regionId: "us-east-1", isRegionRow: row == 0, minY: top, maxY: top + 23)
+        })
+    }
+
+    func testTheRegionStaysInViewWhileItsServicesAreUnderTheSearch() {
+        XCTAssertNil(pinned(offset: 0), "Its own row is in view")
+        XCTAssertEqual(pinned(offset: 1)?.id, "us-east-1", "From the first point, or it would slide away and jump back")
+        XCTAssertEqual(pinned(offset: 23)?.id, "us-east-1")
+        XCTAssertEqual(pinned(offset: 60)?.push, 0)
+        XCTAssertEqual(pinned(offset: 79)?.push, -10, "The end of the list pushes it up")
+        XCTAssertNil(pinned(offset: 92))
+        XCTAssertNil(AWSPinnedRegion([]))
+    }
+}

@@ -279,6 +279,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let hostingView = NSHostingView(
             rootView: DashboardView(onOpenSettings: { [weak self] tab in
                 self?.openSettings(tab: tab)
+            }, onSearchCatalog: { [weak self] text in
+                self?.openSettings(tab: .catalog, catalogSearch: text)
             })
             .environment(statusManager)
             .environment(statusManager.catalogStore)
@@ -314,7 +316,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Settings Window
 
-    func openSettings(tab: SettingsTab = .services) {
+    func openSettings(tab: SettingsTab = .services, catalogSearch: String = "") {
+        SettingsInitialTab.catalogSearch = catalogSearch
         // The panel floats at pop-up-menu level and only closes on clicks
         // outside the app, so left open it would sit on top of Settings.
         panel?.close()

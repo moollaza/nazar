@@ -917,10 +917,10 @@ final class IgnoreIncidentTests: XCTestCase {
         let incidents = StatusManager.rssIncidents(from: items)
 
         XCTAssertEqual(incidents.map(\.id), ["multipleservices-me-central-1", "multipleservices-me-south-1", "ec2-us-gov-west-1"])
-        XCTAssertEqual(incidents[0].name, "Service disruption: Increased Error Rates (me-central-1)")
+        XCTAssertEqual(incidents[0].name, "Multiple services in UAE: Increased Error Rates")
         XCTAssertEqual(incidents[0].updates.count, 2)
         XCTAssertEqual(incidents[0].latestUpdate, "Update on the UAE (me-central-1) Region.")
-        XCTAssertEqual(incidents[2].name, "Resolved: Increased API Error Rates (us-gov-west-1)")
+        XCTAssertEqual(incidents[2].name, "EC2 in GovCloud (US-West): Increased API Error Rates")
         XCTAssertEqual(incidents[2].impact, .operational)
         XCTAssertEqual(incidents.map(\.hasEnded), [false, false, true])
     }
@@ -946,7 +946,7 @@ final class IgnoreIncidentTests: XCTestCase {
         // The app was closed while it was resolved, so only the new one is seen.
         let later = shown([december, resolved, june]).applying([ignore])
         XCTAssertEqual(later.activeIncidents.map(\.id), ["ec2-us-east-1"])
-        XCTAssertEqual(later.activeIncidents[0].name, "Service disruption: Power Loss (us-east-1)")
+        XCTAssertEqual(later.activeIncidents[0].name, "EC2 in N. Virginia: Power Loss")
         XCTAssertTrue(later.ignoredIncidents.isEmpty, "A new incident in the same region is not ignored")
     }
 

@@ -229,6 +229,45 @@ final class JourneyUITests: XCTestCase {
         return app
     }
 
+    func testAllOfAWSReplacesItsAreasAndUntickingItBringsThemBack() {
+        let app = launch(["-UITestOpenSettingsAt", "Catalog"])
+        let settings = app.windows["Nazar Settings"]
+        let search = settings.textFields["catalog-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.click()
+        search.typeText("aws")
+        let all = settings.checkBoxes["catalog-toggle-aws"], europe = settings.checkBoxes["catalog-toggle-aws-eu"]
+        let asia = settings.checkBoxes["catalog-toggle-aws-ap"]
+        XCTAssertTrue(europe.waitForExistence(timeout: 5))
+        europe.click()
+        XCTAssertEqual(europe.value as? Int, 1)
+        XCTAssertTrue(asia.isEnabled)
+
+        all.click()
+        XCTAssertEqual(all.value as? Int, 1)
+        for area in [europe, asia] {
+            XCTAssertEqual(area.value as? Int, 1, "All of AWS includes the area")
+            XCTAssertFalse(area.isEnabled)
+        }
+
+        all.click()
+        XCTAssertEqual(all.value as? Int, 0)
+        XCTAssertTrue(europe.isEnabled)
+        XCTAssertEqual(europe.value as? Int, 1, "The replaced area should be back")
+        XCTAssertEqual(asia.value as? Int, 0)
+
+        all.click()
+        settings.buttons[XCUIIdentifierCloseWindow].click()
+        app.statusItems.firstMatch.click()
+        let filter = app.textFields["dashboard-filter"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+        filter.click()
+        filter.typeText("virginia")
+        app.buttons["Choose areas in Settings…"].click()
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertEqual(search.value as? String, "aws", "Settings should open at the areas")
+    }
+
     func testFirstRunOpensOnboardingPanelAndBrowseCatalogOpensSettings() {
         let app = launch(["-UITestFirstRun"])
 

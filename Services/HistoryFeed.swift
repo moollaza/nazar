@@ -5,7 +5,7 @@ enum HistoryFeed: Equatable {
     /// With `componentIds`, only incidents tagged with a followed component
     /// count, as `StatuspageSummary.scoped(to:)` does for live incidents.
     case statuspage(URL, componentIds: [String]?)
-    case aws
+    case aws(AWSScope)
     case googleCloud(productIds: [String]?)
     case slack
 
@@ -27,8 +27,8 @@ enum HistoryFeed: Equatable {
                 incidents = incidents.filter { $0.components?.contains { $0.isFollowed(by: listed) } == true }
             }
             return incidents.compactMap(IncidentInterval.init(statuspage:))
-        case .aws:
-            return try AWSHistory.decode(data).intervals(now: now)
+        case .aws(let scope):
+            return try AWSHistory.decode(data).intervals(in: scope, now: now)
         case .googleCloud(let productIds):
             var incidents = try decoder.decode([GoogleCloudIncident].self, from: data)
             if let listed = productIds.map(Set.init) {

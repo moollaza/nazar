@@ -11,6 +11,8 @@ struct ServiceDetailView: View {
     var statusPageURL: URL?
     /// True when the last check failed in a way that points at the catalog entry.
     var canReport = false
+    /// Set for an AWS entry, which has a list of services by region.
+    var awsBoard: AWSServiceBoard?
     var onIgnoreIncident: (String) -> Void = { _ in }
     var onStopIgnoringIncident: (String) -> Void = { _ in }
     var onSeeUpdates: (Set<String>) -> Void = { _ in }
@@ -23,6 +25,8 @@ struct ServiceDetailView: View {
     /// The ignored incidents marked "New update" while their list is open.
     /// Showing one marks it as seen, so the snapshot no longer has it.
     @State private var markedIds: Set<String> = []
+    @State private var awsSearch = AWSServiceSearch()
+    @State private var pinnedRegion: AWSPinnedRegion?
 
     private var defaultFilter: StatusFilter {
         snapshot.components.contains(where: { $0.status != .operational }) ? .issuesOnly : .all
@@ -203,7 +207,7 @@ struct ServiceDetailView: View {
             // items (e.g. Zoom) pushed the back button off the panel and
             // trapped the user until they force-quit the app.
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                     // Active incidents, then the ignored ones, closed until asked for
                     if snapshot.hasActiveIncidents || !snapshot.ignoredIncidents.isEmpty {
                         activeSection
@@ -213,41 +217,10 @@ struct ServiceDetailView: View {
                     }
 
                     // Search + filter bar
-                    if !snapshot.components.isEmpty {
-                        HStack(spacing: 8) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "magnifyingglass")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.secondary)
-                                TextField("Filter components...", text: $searchText)
-                                    .textFieldStyle(.plain)
-                                    .font(.system(size: 12))
-                                if !searchText.isEmpty {
-                                    Button(action: { searchText = "" }) {
-                                        Image(systemName: "xmark.circle.fill")
-                                            .font(.system(size: 10))
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(Color(nsColor: .controlBackgroundColor))
-                            .cornerRadius(6)
-
-                            Picker("Filter", selection: $statusFilter) {
-                                ForEach(StatusFilter.allCases, id: \.self) { filter in
-                                    Text(filter.rawValue).tag(filter)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .controlSize(.small)
-                            .fixedSize()
-                            .labelsHidden()
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                    if let awsBoard, snapshot.unreadableError == nil {
+                        AWSServicesSection(board: awsBoard, search: $awsSearch, pinnedRegion: pinnedRegion)
+                    } else if !snapshot.components.isEmpty {
+                        DetailFilterBar(prompt: "Filter components...", text: $searchText, filter: $statusFilter)
 
                         Divider()
 
@@ -314,6 +287,8 @@ struct ServiceDetailView: View {
                     }
                 }
             }
+            .coordinateSpace(.named(AWSVisibleRow.space))
+            .onPreferenceChange(AWSVisibleRow.Key.self) { pinnedRegion = AWSPinnedRegion($0) }
         }
         .onAppear {
             if !hasSetDefaultFilter {
@@ -326,7 +301,11 @@ struct ServiceDetailView: View {
             showsIgnored = false
             statusFilter = defaultFilter
             searchText = ""
+            awsSearch = AWSServiceSearch()
             hasSetDefaultFilter = true
+        }
+        .onChange(of: awsBoard?.regionsThatOpen ?? []) { old, _ in
+            if let awsBoard { awsSearch.keepOpen(old, in: awsBoard) }
         }
         .onChange(of: IgnoredList(serviceId: snapshot.id, isOpen: showsIgnored, newIds: snapshot.newUpdateIds)) { old, list in
             guard list.isOpen else { return markedIds = [] }
@@ -344,6 +323,52 @@ struct ServiceDetailView: View {
         let serviceId: UUID
         let isOpen: Bool
         let newIds: Set<String>
+    }
+}
+
+// MARK: - Filter Bar
+
+struct DetailFilterBar: View {
+    let prompt: String
+    @Binding var text: String
+    @Binding var filter: StatusFilter
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                TextField(prompt, text: $text)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .accessibilityIdentifier("detail-filter")
+                if !text.isEmpty {
+                    Button(action: { text = "" }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(Color(nsColor: .controlBackgroundColor))
+            .cornerRadius(6)
+
+            Picker("Filter", selection: $filter) {
+                ForEach(StatusFilter.allCases, id: \.self) { filter in
+                    Text(filter.rawValue).tag(filter)
+                }
+            }
+            .pickerStyle(.segmented)
+            .controlSize(.small)
+            .fixedSize()
+            .labelsHidden()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
     }
 }
 
@@ -574,7 +599,7 @@ private struct IgnoredHeader: View {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { isOpen.toggle() }
         } label: {
             HStack(spacing: 6) {
-                Text("Ignored (\(count))")
+                Text("Ignored Incidents (\(count))")
                     .font(.caption2)
                     .textCase(.uppercase)
                 if showsNewUpdate { NewUpdateLabel(count: newCount) }
@@ -593,7 +618,7 @@ private struct IgnoredHeader: View {
         .padding(.horizontal, 4)
         .background(isHovered ? Color(nsColor: .quaternarySystemFill) : .clear)
         .onHover { isHovered = $0 }
-        .accessibilityLabel("Ignored, \(count) \(count == 1 ? "incident" : "incidents")")
+        .accessibilityLabel("Ignored Incidents, \(count)")
         .accessibilityValue(isOpen ? "Expanded" : !showsNewUpdate ? "Collapsed" : newCount == 1 ? "Collapsed, new update" : "Collapsed, new updates")
         .accessibilityIdentifier("ignored-incidents")
     }

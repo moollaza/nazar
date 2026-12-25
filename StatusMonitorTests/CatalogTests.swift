@@ -98,7 +98,7 @@ final class CatalogTests: XCTestCase {
         for entry in Catalog.bundled.entries {
             guard let ids = entry.componentIds else { continue }
             let feed = Provider(from: entry).historyFeed
-            XCTAssertTrue(entry.type == .statuspage || feed == .googleCloud(productIds: ids), "\(entry.id): nothing reads its component_ids")
+            XCTAssertTrue(entry.type == .statuspage || entry.awsScope?.isArea == true || feed == .googleCloud(productIds: ids), "\(entry.id): nothing reads its component_ids")
             XCTAssertFalse(ids.isEmpty, "\(entry.id): an empty component_ids follows nothing; omit the key instead")
         }
     }

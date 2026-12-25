@@ -123,8 +123,9 @@ class RSSStatusParser: NSObject, XMLParserDelegate {
 ///   the `[Product]` its title starts with.
 struct RSSEventKey {
     let id: String
-    var region: String?
-    let isAWS: Bool
+    /// Set on an item of AWS's feed.
+    let aws: AWSServiceKey?
+    var isAWS: Bool { aws != nil }
     /// True when a later incident can have the same id.
     var isReused: Bool { isAWS }
     /// True when the feed gives each incident a severity: AWS in the title, xAI
@@ -136,10 +137,11 @@ struct RSSEventKey {
     init(_ item: RSSItem, feed: String) {
         let isXAI = URL(string: feed)?.host == "status.x.ai"
         let awsPrefix = "https://status.aws.amazon.com/#"
-        isAWS = item.guid?.hasPrefix(awsPrefix) == true
+        let isAWS = item.guid?.hasPrefix(awsPrefix) == true
         statesSeverity = isAWS || isXAI
         postsEveryEnd = isAWS
         guard let guid = item.guid, !guid.isEmpty else {
+            aws = nil
             id = [item.title, item.pubDate?.ISO8601Format()].compactMap { $0 }.joined(separator: " ")
             return
         }
@@ -147,9 +149,12 @@ struct RSSEventKey {
             let key = guid.dropFirst(awsPrefix.count)
                 .replacingOccurrences(of: "_[0-9]+$", with: "", options: .regularExpression)
             id = key
-            region = Self.awsRegion(in: key)
-        } else if guid.hasPrefix("tag:status.cloud.google.com,"), let dot = guid.lastIndex(of: "."),
-                  let feed = guid.range(of: ":feed:"), dot > feed.upperBound {
+            aws = AWSServiceKey(key)
+            return
+        }
+        aws = nil
+        if guid.hasPrefix("tag:status.cloud.google.com,"), let dot = guid.lastIndex(of: "."),
+           let feed = guid.range(of: ":feed:"), dot > feed.upperBound {
             id = String(guid[..<dot])
             postsEveryEnd = true
         } else if let incident = guid.range(of: "^/[0-9]+(?=/[0-9]+$)", options: .regularExpression) {
@@ -170,15 +175,5 @@ struct RSSEventKey {
 
     func saysOpen(_ item: RSSItem) -> Bool {
         !saysEnded(item) && (postsEveryEnd || StatusManager.rssStatesOpen(item.description) == true)
-    }
-
-    /// `multipleservices-me-central-1` → `me-central-1`;
-    /// `ec2-us-gov-west-1` → `us-gov-west-1`; `route53` → nil.
-    private static func awsRegion(in key: String) -> String? {
-        let parts = key.split(separator: "-")
-        guard parts.count >= 4, parts.last?.allSatisfy(\.isNumber) == true else { return nil }
-        let length = parts[parts.count - 3] == "gov" ? 4 : 3
-        guard parts.count > length else { return nil }
-        return parts.suffix(length).joined(separator: "-")
     }
 }

@@ -1,0 +1,114 @@
+name: Release
+run-name: ${{ inputs.tag && format('Release {0}', inputs.tag) || 'Release dry run' }}
+
+# Builds, signs, notarizes and publishes the macOS app with scripts/release.sh.
+# The signing secrets belong to the `release` environment, which needs the
+# maintainer's approval and admits only the main branch.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the draft release to publish. Leave empty for a dry run of main.
+        required: false
+        type: string
+
+permissions: {}
+
+# Two runs for one tag could mix one's DMG with the other's appcast.
+concurrency:
+  group: release-${{ inputs.tag }}
+
+jobs:
+  release:
+    permissions:
+      contents: write # draft releases are only visible with write access
+    environment: release
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      # The same Xcode major as earlier releases: a different SDK changes how
+      # the app looks.
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The full ref name, because a tag named `origin/main` would win over the
+      # short one.
+      - name: Refuse a commit that is not on main
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo "::error::$(git rev-parse HEAD) is not on main."
+            exit 1
+          fi
+
+      # Pinned by checksum because it runs next to the signing keys.
+      - name: Install create-dmg
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/create-dmg.tar.gz"
+          curl -fsSL -o "$archive" https://github.com/create-dmg/create-dmg/archive/refs/tags/v1.3.0.tar.gz
+          echo "c50d2bc97c3d6292642bac55f530d247eaf4bf65ee605f26b4caf339383e381c  $archive" | shasum -a 256 -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/create-dmg-1.3.0" >> "$GITHUB_PATH"
+
+      - name: Load signing secrets
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in DEVELOPER_ID_P12 DEVELOPER_ID_P12_PASSWORD NOTARY_KEY \
+              NOTARY_KEY_ID NOTARY_ISSUER_ID SPARKLE_ED_PRIVATE_KEY; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::The release environment has no $name secret."
+              missing=1
+            fi
+          done
+          # macOS bash 3.2 ignores a failed [[ ]] under set -e.
+          [[ "$missing" -eq 0 ]] || exit 1
+
+          umask 077
+          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          printf '%s\n' "$SPARKLE_ED_PRIVATE_KEY" > "$RUNNER_TEMP/sparkle.key"
+
+          p12="$RUNNER_TEMP/developer-id.p12"
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          keychain_password=$(openssl rand -hex 24)
+          printf '%s' "$DEVELOPER_ID_P12" | base64 --decode > "$p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          # No options: no auto-lock, on sleep or after a timeout.
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$p12" -k "$keychain" -f pkcs12 \
+            -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$p12"
+
+      - name: Build and publish
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          NOTARY_KEY_FILE: ${{ runner.temp }}/notary.p8
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          SPARKLE_KEY_FILE: ${{ runner.temp }}/sparkle.key
+        run: |
+          set -euo pipefail
+          if [[ -z "$TAG" ]]; then
+            scripts/release.sh --dry-run
+          else
+            scripts/release.sh
+          fi

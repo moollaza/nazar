@@ -64,9 +64,9 @@ Releases are semi-automated via [release-please](https://github.com/googleapis/r
 
 1. When commits with `feat:` or `fix:` land on `main`, the **Release PR** is opened/updated automatically with the bumped version + a generated `CHANGELOG.md`.
 2. Merging the Release PR creates a git tag + a draft GitHub release.
-3. A maintainer runs `scripts/release.sh` from the tag. It builds the notarized DMG, uploads it with the appcast, and publishes the draft. See README "Releasing".
+3. A maintainer approves the "Release" run in GitHub Actions. It runs `scripts/release.sh`, which builds the notarized DMG, uploads it with the appcast, and publishes the draft. See README "Releasing".
 
-The DMG build step runs locally (not in CI) because notarization needs the Developer ID cert + Keychain credentials, which aren't stored in GitHub.
+The signing credentials are secrets of the `release` environment, so a run gets them only after that approval.
 
 ## Issue Reporting
 

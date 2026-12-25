@@ -120,9 +120,9 @@ Every change a user can see gets a design review before it is shown for approval
 ## Deployment
 
 - **Website**: Workers Builds deploys the `nazar-site` Worker (`wrangler.jsonc`) on push to `main` and uploads a preview version for each PR branch -> https://usenazar.com/. `_headers` and `_redirects` in `website/` work as they did on Pages. The old `nazar-ewj.pages.dev` host 301s to usenazar.com through an account Bulk Redirect.
-- **App**: release-please opens a Release PR; merging it creates the tag + a *draft* GitHub release. The maintainer then runs `scripts/release.sh` locally from the tag; it builds `Nazar.dmg` and `appcast.xml`, uploads both, and publishes the draft. Signing credentials and the Sparkle EdDSA private key stay in the local Keychain, never CI. Details: README "Releasing".
+- **App**: release-please opens a Release PR; merging it creates the tag + a *draft* GitHub release and starts `.github/workflows/release.yml`. After the maintainer approves that run, `scripts/release.sh` builds `Nazar.dmg` and `appcast.xml` from the tag, uploads both, and publishes the draft. The signing credentials and the Sparkle EdDSA private key are secrets of the `release` environment (maintainer approval, `main` only); the script also runs on a Mac with the Keychain. Details: README "Releasing".
 - **Updates**: the DMG build polls `https://usenazar.com/appcast.xml`, which `website/_redirects` 302s to the newest release's `appcast.xml` asset. Sparkle checks daily without asking first (`SUEnableAutomaticChecks`).
-- **Download**: every website Download button links `https://usenazar.com/download`, which 302s to the newest release's `Nazar.dmg` (`scripts/check-download-redirect.py` keeps the two names in sync).
+- **Download**: every website Download button links `https://usenazar.com/download`, which 302s to the newest release's `Nazar.dmg` (`scripts/check-download-redirect.py` checks both redirects).
 
 ## Status Page Support
 

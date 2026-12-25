@@ -11,8 +11,9 @@
 SPARKLE_FEED_URL = https:/$()/usenazar.com/appcast.xml
 
 // Public half of the EdDSA (ed25519) key pair. Safe to commit — it is what
-// the app verifies downloads against. The private key lives only in the
-// maintainer's Keychain (see README "Releasing").
+// the app verifies downloads against. The private key lives in the
+// maintainer's Keychain and in the `release` environment's secrets on GitHub
+// (see README "Releasing").
 SPARKLE_PUBLIC_EDKEY = 3+LbBzfWZiwEhpuadWIZXG7irKkkqqOjnPmGGklyWnM=
 
 // Sparkle keys are custom, so they can't be expressed as INFOPLIST_KEY_*

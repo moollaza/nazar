@@ -16,12 +16,19 @@
 # Usage:
 #   scripts/release.sh                         # build, notarize, DMG, upload, publish
 #   KEYCHAIN_PROFILE=Notary scripts/release.sh # use a custom Keychain profile
+#   scripts/release.sh --dry-run               # sign, notarize, staple, appcast: no upload
 #   scripts/release.sh --skip-notarize         # local test build: no Apple round-trip, no upload
 #
 # Sparkle appcast signing needs the EdDSA private key in the Keychain under
 # `sparkle-ed-private-key`, reachable through the `secret` wrapper. The key is
-# only ever piped into generate_appcast — never assigned, printed, or written
-# to disk. See README "Releasing" for the one-time setup.
+# only ever piped into generate_appcast — never assigned or printed, and this
+# script never writes it to disk. See README "Releasing" for the one-time setup.
+#
+# Without a login Keychain (.github/workflows/release.yml), pass the keys as
+# files instead:
+#   SPARKLE_KEY_FILE  Sparkle EdDSA private key; replaces `secret`
+#   NOTARY_KEY_FILE   App Store Connect API key (.p8); replaces the profile,
+#                     and needs NOTARY_KEY_ID and NOTARY_ISSUER_ID
 #
 # Output: build/release/Nazar.dmg   (notarized + stapled)
 #         build/release/appcast.xml (signed)
@@ -52,10 +59,27 @@ xcconfig_value() {
     sed -nE "s|^[[:space:]]*$1[[:space:]]*=[[:space:]]*([^/[:space:]]+).*|\1|p" "$VERSION_XCCONFIG" | head -1
 }
 
-SKIP_NOTARIZE=0
-if [[ "${1:-}" == "--skip-notarize" ]]; then
-    SKIP_NOTARIZE=1
-fi
+# The Sparkle private key, on stdout. Only ever piped into generate_appcast.
+sparkle_key() {
+    if [[ -n "${SPARKLE_KEY_FILE:-}" ]]; then
+        cat "$SPARKLE_KEY_FILE"
+    else
+        secret get "$SPARKLE_KEY_NAME"
+    fi
+}
+
+NOTARIZE=1
+PUBLISH=1
+for arg in "$@"; do
+    case "$arg" in
+        --dry-run) PUBLISH=0; TEST_FLAG="$arg" ;;
+        --skip-notarize) NOTARIZE=0; PUBLISH=0; TEST_FLAG="$arg" ;;
+        *)
+            echo "✗ Unknown argument: $arg (expected --dry-run or --skip-notarize)"
+            exit 1
+            ;;
+    esac
+done
 
 # Ensure we're at the repo root.
 cd "$(dirname "$0")/.."
@@ -80,8 +104,8 @@ fi
 # A matching xcconfig isn't enough: main between releases still reads the old
 # version, so building there ships unreleased commits under the last tag.
 if [[ -n "$TAG_VERSION" && "$(git rev-parse HEAD)" != "$(git rev-list -n1 "v$TAG_VERSION")" ]]; then
-    if [[ "$SKIP_NOTARIZE" -eq 1 ]]; then
-        echo "⚠ HEAD is not the v$TAG_VERSION commit — test build only (--skip-notarize)"
+    if [[ "$PUBLISH" -eq 0 ]]; then
+        echo "⚠ HEAD is not the v$TAG_VERSION commit — test build only ($TEST_FLAG)"
     else
         echo "✗ HEAD is not the v$TAG_VERSION commit."
         echo "  Run this from the tag commit: \`git checkout v$TAG_VERSION\`."
@@ -117,16 +141,29 @@ echo "════════════════════════�
 echo
 echo "▶ 0/8  Preflight…"
 
-if ! command -v secret >/dev/null 2>&1; then
-    echo "✗ \`secret\` wrapper not found — it reads the Sparkle signing key from the Keychain."
-    exit 1
-fi
-if ! secret has "$SPARKLE_KEY_NAME" >/dev/null 2>&1; then
-    echo "✗ Keychain has no \`$SPARKLE_KEY_NAME\` — the appcast can't be signed."
-    echo "  See README \"Releasing\" for the one-time key setup."
-    exit 1
+if [[ -n "${SPARKLE_KEY_FILE:-}" ]]; then
+    if [[ ! -s "$SPARKLE_KEY_FILE" ]]; then
+        echo "✗ SPARKLE_KEY_FILE is missing or empty — the appcast can't be signed."
+        exit 1
+    fi
+else
+    if ! command -v secret >/dev/null 2>&1; then
+        echo "✗ \`secret\` wrapper not found — it reads the Sparkle signing key from the Keychain."
+        exit 1
+    fi
+    if ! secret has "$SPARKLE_KEY_NAME" >/dev/null 2>&1; then
+        echo "✗ Keychain has no \`$SPARKLE_KEY_NAME\` — the appcast can't be signed."
+        echo "  See README \"Releasing\" for the one-time key setup."
+        exit 1
+    fi
 fi
 echo "  ✓ Sparkle signing key present"
+
+if [[ -n "${NOTARY_KEY_FILE:-}" ]]; then
+    NOTARY_AUTH=(--key "$NOTARY_KEY_FILE" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
+else
+    NOTARY_AUTH=(--keychain-profile "$KEYCHAIN_PROFILE")
+fi
 
 if ! command -v create-dmg >/dev/null 2>&1; then
     echo "✗ \`create-dmg\` not found — it lays out the DMG window. Run \`brew install create-dmg\`."
@@ -141,13 +178,13 @@ echo "  ✓ create-dmg present"
 HAVE_RELEASE=0
 if IS_DRAFT=$(gh release view "v$VERSION" --repo "$REPO" --json isDraft --jq .isDraft 2>/dev/null); then
     HAVE_RELEASE=1
-    if [[ "$IS_DRAFT" != "true" && "$SKIP_NOTARIZE" -eq 0 ]]; then
+    if [[ "$IS_DRAFT" != "true" && "$PUBLISH" -eq 1 ]]; then
         echo "✗ GitHub release v$VERSION is already published. This script only publishes drafts."
         exit 1
     fi
     echo "  ✓ GitHub release v$VERSION exists (draft: $IS_DRAFT)"
-elif [[ "$SKIP_NOTARIZE" -eq 1 ]]; then
-    echo "  ⚠ No GitHub release v$VERSION — using placeholder release notes (--skip-notarize)"
+elif [[ "$PUBLISH" -eq 0 ]]; then
+    echo "  ⚠ No GitHub release v$VERSION — using placeholder release notes ($TEST_FLAG)"
 else
     echo "✗ No GitHub release v$VERSION — merge the release-please PR first."
     exit 1
@@ -221,7 +258,7 @@ spctl --assess --type execute --verbose "$APP_PATH" || \
 # the ticket goes with the DMG they discard, not with the .app that
 # lives on. An unstapled .app works (Gatekeeper phones home), but fails
 # on a user who is offline on first launch — common for remote workers.
-if [[ "$SKIP_NOTARIZE" -eq 1 ]]; then
+if [[ "$NOTARIZE" -eq 0 ]]; then
     echo
     echo "▶ 3/8  Skipping .app notarization (--skip-notarize)"
 else
@@ -230,7 +267,7 @@ else
     APP_ZIP="$OUTPUT_DIR/Nazar.app.zip"
     ditto -c -k --keepParent "$APP_PATH" "$APP_ZIP"
     xcrun notarytool submit "$APP_ZIP" \
-        --keychain-profile "$KEYCHAIN_PROFILE" \
+        "${NOTARY_AUTH[@]}" \
         --wait
     rm -f "$APP_ZIP"
 
@@ -254,7 +291,7 @@ codesign --force --sign "$SIGNING_IDENTITY" --timestamp "$DMG_PATH"
 # Separately notarize the DMG itself so Gatekeeper is happy when the
 # user double-clicks the downloaded .dmg (before they've even copied
 # the .app anywhere).
-if [[ "$SKIP_NOTARIZE" -eq 1 ]]; then
+if [[ "$NOTARIZE" -eq 0 ]]; then
     echo
     echo "▶ 5/8  Skipping DMG notarization (--skip-notarize)"
     echo "▶ 6/8  Skipping DMG stapling (--skip-notarize)"
@@ -262,7 +299,7 @@ else
     echo
     echo "▶ 5/8  Notarizing the DMG (second notary submission)…"
     xcrun notarytool submit "$DMG_PATH" \
-        --keychain-profile "$KEYCHAIN_PROFILE" \
+        "${NOTARY_AUTH[@]}" \
         --wait
 
     echo
@@ -297,8 +334,7 @@ else
     echo "Dry run — no release notes." > "$NOTES_PATH"
 fi
 
-# The key is piped, never assigned to a variable or written to disk.
-secret get "$SPARKLE_KEY_NAME" | "$SPARKLE_BIN/generate_appcast" \
+sparkle_key | "$SPARKLE_BIN/generate_appcast" \
     --ed-key-file - \
     --download-url-prefix "https://github.com/$REPO/releases/download/v$VERSION/" \
     --link "https://usenazar.com" \
@@ -330,14 +366,19 @@ do
 done
 echo "  ✓ appcast.xml: 1 item, v$VERSION (build $BUILD), signed"
 
-if [[ "$SKIP_NOTARIZE" -eq 1 ]]; then
+if [[ "$PUBLISH" -eq 0 ]]; then
     echo
     echo "═══════════════════════════════════════════════════════════"
     echo "  ✓ Test build: $DMG_PATH"
     echo "  ✓ Appcast:    $APPCAST_PATH"
     echo
-    echo "  ⚠ --skip-notarize: this DMG is not notarized and this appcast"
-    echo "    describes it. Nothing was uploaded. Do NOT upload either."
+    if [[ "$NOTARIZE" -eq 0 ]]; then
+        echo "  ⚠ --skip-notarize: this DMG is not notarized and this appcast"
+        echo "    describes it. Nothing was uploaded. Do NOT upload either."
+    else
+        echo "  ⚠ --dry-run: the DMG is notarized and the appcast is signed."
+        echo "    Nothing was uploaded or published."
+    fi
     echo "═══════════════════════════════════════════════════════════"
     exit 0
 fi
@@ -347,27 +388,38 @@ fi
 # button and the update feed never point at a release without them.
 echo
 echo "▶ 8/8  Uploading to v$VERSION and publishing…"
+# --latest would move the Download button and the feed back to an older version.
+LIVE=$(gh release view --repo "$REPO" --json tagName --jq .tagName)
+if [[ "$(printf '%s\n' "$LIVE" "v$VERSION" | sort -V | tail -n1)" != "v$VERSION" ]]; then
+    echo "✗ $LIVE is already published and newer than v$VERSION. Nothing was uploaded."
+    exit 1
+fi
 # --clobber lets a re-run replace files from an earlier, interrupted run.
 gh release upload "v$VERSION" "$DMG_PATH" "$APPCAST_PATH" --repo "$REPO" --clobber
-gh release edit "v$VERSION" --repo "$REPO" --draft=false --latest
+# --target main: GitHub refuses to let GITHUB_TOKEN publish a release whose
+# target commit differs from the default branch in .github/workflows/. The tag
+# already exists, so the target is only used for that check.
+gh release edit "v$VERSION" --repo "$REPO" --draft=false --latest --target main
 
-# Fetch both files the way users and installed copies do, and compare bytes.
-# GitHub can take a few seconds to move releases/latest to the new release.
+# Fetch both files from where usenazar.com redirects users and installed
+# copies, and compare bytes. Not through usenazar.com, because Cloudflare's bot
+# protection answers 403 to GitHub's runners; check-download-redirect.py covers
+# the redirects. GitHub can take a few seconds to move releases/latest.
+LATEST="https://github.com/$REPO/releases/latest/download"
 serves() { curl -fsSL "$1" | cmp -s - "$2"; }
 for attempt in 1 2 3 4 5 6; do
-    serves "https://usenazar.com/appcast.xml" "$APPCAST_PATH" \
-        && serves "https://usenazar.com/download" "$DMG_PATH" \
+    serves "$LATEST/appcast.xml" "$APPCAST_PATH" \
+        && serves "$LATEST/$DMG_NAME" "$DMG_PATH" \
         && break
     if (( attempt == 6 )); then
-        echo "✗ v$VERSION is published, but usenazar.com/appcast.xml or"
-        echo "  usenazar.com/download does not serve the files built here."
-        echo "  Check the release assets and website/_redirects. Don't re-run"
-        echo "  this script: fix the assets with \`gh release upload --clobber\`."
+        echo "✗ v$VERSION is published, but $LATEST"
+        echo "  does not serve the files built here. Check the release assets."
+        echo "  Don't re-run this script. To replace them, see README \"Releasing\"."
         exit 1
     fi
     sleep 10
 done
-echo "  ✓ usenazar.com/download and usenazar.com/appcast.xml serve v$VERSION"
+echo "  ✓ The latest-release links serve v$VERSION"
 
 echo
 echo "═══════════════════════════════════════════════════════════"

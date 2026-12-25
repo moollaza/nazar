@@ -60,9 +60,6 @@ jobs:
       # These guards are cheap and are exactly what a catalog-data PR needs
       # checked, so they run unconditionally - only the expensive Playwright
       # steps below are gated.
-      - name: Verify website catalog is current
-        run: cmp Resources/catalog.json website/catalog.json
-
       # Fails when service-homepages.json lists an id the catalog no longer has.
       - name: Verify the site builds
         run: npm run build:site
@@ -94,7 +91,7 @@ jobs:
           echo "$files"
           # Anything NOT matched here can move a screenshot (fail-safe: unknown
           # paths run Argos rather than silently skipping it).
-          visual_files=$(printf '%s\n' "$files" | grep -vE '^(Resources/catalog\.json|website/catalog\.json)$' || true)
+          visual_files=$(printf '%s\n' "$files" | grep -vE '^Resources/catalog\.json$' || true)
           if [ -n "$visual_files" ]; then
             echo "visual=true" >> "$GITHUB_OUTPUT"
           else

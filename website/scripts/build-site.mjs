@@ -1,7 +1,7 @@
-// Builds the deployable site into dist/: compiles Tailwind, writes the first
-// catalog page into index.html for crawlers that skip JavaScript, and
-// generates the /services/ directory. Workers Builds runs this through the
-// `build.command` in wrangler.jsonc.
+// Builds the deployable site into dist/: copies in the app's catalog, compiles
+// Tailwind, writes the first catalog page into index.html for crawlers that
+// skip JavaScript, and generates the /services/ directory. Workers Builds runs
+// this through the `build.command` in wrangler.jsonc.
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SITE = `${ROOT}website/`;
 const OUT = `${ROOT}dist/`;
+const CATALOG = `${ROOT}Resources/catalog.json`;
 const DESKTOP_PAGE_SIZE = 30;
 const MOBILE_PAGE_SIZE = 12;
 
@@ -21,13 +22,14 @@ cpSync(SITE, OUT, {
   recursive: true,
   filter: (src) => !/\/website\/(scripts|tests|site\.src\.css|\.gitignore|\.nojekyll)$/.test(src),
 });
+cpSync(CATALOG, `${OUT}catalog.json`);
 
 execFileSync(`${ROOT}node_modules/.bin/tailwindcss`, ['-i', `${SITE}site.src.css`, '-o', `${OUT}site.css`, '--minify'], {
   cwd: SITE,
   stdio: ['ignore', 'ignore', 'inherit'],
 });
 
-const catalog = JSON.parse(readFileSync(`${SITE}catalog.json`, 'utf8')).sort((a, b) => a.name.localeCompare(b.name));
+const catalog = JSON.parse(readFileSync(CATALOG, 'utf8')).sort((a, b) => a.name.localeCompare(b.name));
 
 // The page script renders the same markup from catalog.json on load; the class
 // strings come from it so the two cannot drift.

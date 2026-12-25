@@ -116,7 +116,7 @@ struct ServicesSettingsView: View {
                     .font(.headline)
                 Text("(\(manager.providers.count))")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                 Spacer()
                 Button("Browse Catalog") { onAddServices?() }
                     .controlSize(.small)
@@ -129,10 +129,10 @@ struct ServicesSettingsView: View {
                 VStack(spacing: 12) {
                     Text("No services added")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                     Text("Browse the catalog to find services to monitor.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                     Button("Add Services") {
                         onAddServices?()
                     }
@@ -148,7 +148,7 @@ struct ServicesSettingsView: View {
                                 .font(.system(.body, weight: .medium))
                             Text(provider.baseURL)
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
@@ -164,7 +164,7 @@ struct ServicesSettingsView: View {
                         } label: {
                             Text(intervalLabel(for: provider.pollIntervalSeconds))
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                         }
                         .menuStyle(.borderlessButton)
                         .fixedSize()
@@ -176,7 +176,7 @@ struct ServicesSettingsView: View {
                             manager.toggleMute(for: provider)
                         } label: {
                             Image(systemName: provider.isMuted ? "speaker.slash.fill" : "speaker.wave.2")
-                                .foregroundStyle(provider.isMuted ? .orange : .secondary)
+                                .foregroundStyle(provider.isMuted ? Color(nsColor: ComponentStatus.partialOutage.textColor) : .secondaryText)
                                 .font(.system(size: 12))
                         }
                         .buttonStyle(.plain)
@@ -189,7 +189,7 @@ struct ServicesSettingsView: View {
                             providerToRemove = provider
                         } label: {
                             Image(systemName: "trash")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                                 .font(.system(size: 11))
                         }
                         .buttonStyle(.plain)
@@ -263,10 +263,20 @@ struct AddCustomServiceView: View {
                 .font(.headline)
 
             Form {
-                TextField("Name", text: $name, prompt: Text("My Service"))
+                LabeledContent("Name") {
+                    TextField("Name", text: $name, prompt: Text("My Service"))
+                        .labelsHidden()
+                        .accessibilityIdentifier("custom-service-name")
+                        .outlinedTextField()
+                }
 
-                // `verbatim`, because SwiftUI turns a URL in a literal into a blue link.
-                TextField("URL", text: $url, prompt: Text(verbatim: type == .rss ? "https://status.example.com/history.rss" : "https://status.example.com"))
+                LabeledContent("URL") {
+                    // `verbatim`, because SwiftUI turns a URL in a literal into a blue link.
+                    TextField("URL", text: $url, prompt: Text(verbatim: type == .rss ? "https://status.example.com/history.rss" : "https://status.example.com"))
+                        .labelsHidden()
+                        .accessibilityIdentifier("custom-service-url")
+                        .outlinedTextField()
+                }
 
                 Picker("Type", selection: $type) {
                     ForEach(ProviderType.allCases.filter(\.acceptsCustomURL), id: \.self) { t in
@@ -285,7 +295,7 @@ struct AddCustomServiceView: View {
                         }
                     } else {
                         Text(type == .rss ? "Enter the full address of the feed." : "Enter the main address of the status page.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.secondaryText)
                     }
                 }
                 .font(.caption)
@@ -294,10 +304,10 @@ struct AddCustomServiceView: View {
                     .font(.caption)
             }
             .formStyle(.columns)
-            .textFieldStyle(.roundedBorder)
 
             HStack {
                 Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button("Add") {
                     manager.addProvider(candidate)
@@ -308,6 +318,7 @@ struct AddCustomServiceView: View {
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
                 .disabled(!canSubmit)
             }
         }
@@ -373,38 +384,22 @@ struct CatalogSettingsView: View {
                     .font(.headline)
                 Text("(\(catalog.entries.count) available)")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                 Spacer()
                 Text("\(monitoredIds.count) monitoring")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
             }
             .padding()
 
             // Search
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                TextField("Search services...", text: $searchText)
-                    .accessibilityIdentifier("catalog-search")
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                if !searchText.isEmpty {
-                    Button(action: { searchText = "" }) {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Color(nsColor: .controlBackgroundColor))
-            .cornerRadius(6)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
+            SearchField(prompt: "Search services…", text: $searchText, identifier: "catalog-search")
+                .padding(.leading, 8)
+                .padding(.trailing, 3)
+                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+                .modifier(FieldOutline())
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
 
             // Category picker
             if searchText.isEmpty {
@@ -437,12 +432,12 @@ struct CatalogSettingsView: View {
                     Spacer()
                     Image(systemName: "laptopcomputer")
                         .font(.system(size: 32))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                     Text("Find services from your installed apps")
                         .font(.headline)
                     Text("Scans app names in /Applications to match against the catalog.\nNo data leaves your device.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                         .multilineTextAlignment(.center)
                     Button("Scan Apps") {
                         generateSuggestions()
@@ -465,12 +460,12 @@ struct CatalogSettingsView: View {
                             HStack {
                                 Text("Based on apps in /Applications. Nothing leaves your device.")
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.secondaryText)
                                 Spacer()
                                 Button("Rescan") { generateSuggestions() }
                                     .font(.caption2)
                                     .buttonStyle(.plain)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.secondaryText)
                             }
                         }
 
@@ -478,13 +473,13 @@ struct CatalogSettingsView: View {
                             Section {
                                 Text("No suggestions found. Try adding more apps or browse the catalog.")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.secondaryText)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 8)
                             }
                         }
                     } else {
-                        Section(searchText.isEmpty && selectedCategory == nil ? "All Services" : "") {
+                        Section {
                             ForEach(displayedEntries) { entry in
                                 catalogToggle(for: entry)
                             }
@@ -493,8 +488,13 @@ struct CatalogSettingsView: View {
                                     visibleCount += Self.pageSize
                                 }
                                 .frame(maxWidth: .infinity)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                                 .padding(.vertical, 4)
+                            }
+                        } header: {
+                            if searchText.isEmpty && selectedCategory == nil {
+                                Text("All Services")
+                                    .foregroundStyle(.secondaryText)
                             }
                         }
                     }
@@ -530,11 +530,11 @@ struct CatalogSettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.name)
                         .font(.body)
-                        .foregroundStyle(isIncluded ? .secondary : .primary)
+                        .foregroundStyle(isIncluded ? Color.secondaryText : .primary)
                     if let detail = entry.awsSummary(monitored: manager.providers, matching: searchText) ?? URL(string: entry.baseURL)?.host {
                         Text(detail)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.secondaryText)
                     }
                 }
             }
@@ -547,7 +547,7 @@ struct CatalogSettingsView: View {
             if selectedCategory == nil {
                 Text(entry.category)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
             }
         }
     }
@@ -585,10 +585,11 @@ struct PreferencesSettingsView: View {
                 Toggle(isOn: $showIncidentFree) {
                     Text("Incident-free %")
                     Text("Share of the last 28 days with no open incident")
+                        .foregroundStyle(.secondaryText)
                 }
                 Text("Shown for services whose status page publishes its incident history.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
             }
 
             #if !MAS
@@ -620,7 +621,7 @@ struct PreferencesSettingsView: View {
                     Toggle("Send notifications on status changes", isOn: $notificationsEnabled)
                     Text("You'll be notified when a monitored service's status changes.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                 }
             }
         }
@@ -657,10 +658,10 @@ struct HelpSettingsView: View {
                         .fontWeight(.semibold)
                     Text("Version \(appVersion)")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                     Text("Made by MoollApps")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                 }
                 Spacer()
                 #if !MAS
@@ -674,7 +675,7 @@ struct HelpSettingsView: View {
                 .font(.headline)
             Text("Nazar polls public status pages on a configurable interval and shows you the current status of the services you depend on. When a status changes, you get a notification.")
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
 
             Divider()
 
@@ -684,6 +685,7 @@ struct HelpSettingsView: View {
                 Link("Request a Feature", destination: URL(string: "https://github.com/moollaza/nazar/issues/new?template=feature_request.yml")!)
             }
             .font(.body)
+            .foregroundStyle(Color(nsColor: .accessibleLink))
 
             Spacer()
         }

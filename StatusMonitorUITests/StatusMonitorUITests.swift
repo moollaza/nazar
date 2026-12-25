@@ -118,6 +118,33 @@ final class StatusMonitorUITests: XCTestCase {
         XCTAssertTrue(addButton.isEnabled)
     }
 
+    func testCustomServiceSheetTakesEscapeAndReturn() {
+        let app = launchSettings(tab: "Services")
+        let window = app.windows["Nazar Settings"]
+        XCTAssertTrue(window.waitForExistence(timeout: 5))
+        let addCustomButton = window.buttons["Add Custom..."]
+        let sheet = app.sheets.firstMatch
+
+        addCustomButton.click()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Escape should cancel the sheet")
+
+        addCustomButton.click()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        // Suggesting the service would open a browser.
+        sheet.checkBoxes.firstMatch.click()
+        let nameField = app.textFields.element(boundBy: 0)
+        nameField.click()
+        nameField.typeText("Example")
+        let urlField = app.textFields.element(boundBy: 1)
+        urlField.click()
+        urlField.typeText("https://status.example.com")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Return should add the service")
+        XCTAssertTrue(window.staticTexts["Example"].waitForExistence(timeout: 5), "The new service should be listed")
+    }
+
     func testCustomServiceTypeMenuFitsAndListsEveryType() {
         let app = launchSettings(tab: "Services")
         let window = app.windows["Nazar Settings"]
@@ -343,14 +370,36 @@ final class JourneyUITests: XCTestCase {
         filter.typeKey(.delete, modifierFlags: [])
         XCTAssertTrue(row.waitForExistence(timeout: 5), "Clearing the filter should bring the row back")
 
+        app.typeText("zzz")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Escape should clear the filter and leave the panel open")
+        app.typeText("zzz")
+        app.buttons["Clear"].click()
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Clear should empty the filter")
+        app.typeText("git")
+        XCTAssertEqual(filter.value as? String, "git", "The filter should keep focus after Clear")
+        filter.typeKey(.escape, modifierFlags: [])
+
         app.menuButtons["Settings and more"].click()
         app.menuItems["Refresh Now"].click()
 
         row.click()
         XCTAssertTrue(app.buttons["detail-view-status-page"].waitForExistence(timeout: 5),
                       "Clicking a row should open its detail view")
+        // Shown only when the status page has loaded.
+        let detailFilter = app.textFields["detail-filter"]
+        if detailFilter.waitForExistence(timeout: 30) {
+            detailFilter.click()
+            app.typeText("zzz")
+            app.typeKey(.escape, modifierFlags: [])
+            XCTAssertEqual(detailFilter.value as? String, "", "Escape should clear the detail filter")
+        }
         app.buttons["detail-back"].click()
         XCTAssertTrue(row.waitForExistence(timeout: 5), "Back should return to the list")
+
+        filter.click()
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(filter.waitForNonExistence(timeout: 5), "Escape in an empty filter should close the panel")
     }
 
     func testReportWrongInfoIsInGearAndRowMenus() {

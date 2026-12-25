@@ -100,8 +100,8 @@ context_menu() {
 }
 custom() {
   ax press "Add Custom..."; ax wait "Add Custom Service"
-  ax focus "My Service"; ax type "Example"
-  ax focus "https://status.example.com"; ax type "http://www.cloudflarestatus.com"
+  ax focus custom-service-name; ax type "Example"
+  ax focus custom-service-url; ax type "http://www.cloudflarestatus.com"
   ax wait "URL must be a valid https:// address with a host"
   ax find "Add" | tee /dev/stderr | grep -q disabled
   shot custom-reject

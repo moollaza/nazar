@@ -541,8 +541,8 @@ final class AWSAreaTests: XCTestCase {
         return AWSServiceBoard(scope: provider.awsScope!, snapshot: snapshot(id)!, list: manager.awsServices.list, affected: manager.awsServices.affected)
     }
 
-    private func waitForServices() async {
-        for _ in 0..<200 where manager.awsServices.list == .loading { try? await Task.sleep(nanoseconds: 10_000_000) }
+    private func waitForServices(until isReady: () -> Bool = { true }) async {
+        for _ in 0..<500 where manager.awsServices.list == .loading || !isReady() { try? await Task.sleep(nanoseconds: 10_000_000) }
         try? await Task.sleep(nanoseconds: 50_000_000)
     }
 
@@ -561,7 +561,9 @@ final class AWSAreaTests: XCTestCase {
         ]), 200))
         watch("aws-na", "aws-me")
         await poll([virginia, bahrain, front])
-        await waitForServices()
+        await waitForServices {
+            !manager.awsServices.affected.isEmpty && snapshot("aws-na")?.activeIncidents.first?.name.hasPrefix("CloudFront") == true
+        }
 
         XCTAssertEqual(snapshot("aws-na")?.activeIncidents.map(\.name), ["CloudFront: Increased Error Rates", "EC2 in N. Virginia: Increased Error Rates"],
                        "The first list gives the titles AWS's own names")

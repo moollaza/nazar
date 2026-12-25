@@ -10,7 +10,7 @@ Nazar lives in the menu bar. Clicking its icon opens a floating panel listing th
 - `dash-toggle` a left click on the menu bar icon opens the panel, and a second click or Escape closes it. **[scripted]**
 - `dash-list` each monitored service is one row (`service-row-<catalogId>`) labelled `<Name>, <Status>`, and the footer shows `All operational` or a count such as `1 issue`.
 - `dash-filter` typing in `Filter or add a service…` (`dashboard-filter`) narrows the rows; Escape clears the text. **[scripted]**
-- `dash-detail` clicking a row opens its detail view (`detail-view-status-page`, `Filter components...`); `detail-back` returns. **[scripted]**
+- `dash-detail` clicking a row opens its detail view (`detail-view-status-page`, `detail-filter`); `detail-back` returns. **[scripted]**
 - `dash-refresh` `Settings and more` > `Refresh Now` (or Cmd-R while the panel is open) polls again. **[scripted]**
 
 ## How to get to it (user POV)

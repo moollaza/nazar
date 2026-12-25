@@ -500,7 +500,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             .version: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1",
             .credits: NSAttributedString(
                 string: "Made by MoollApps\nhttps://usenazar.com\nhttps://github.com/moollaza/nazar",
-                attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]
+                attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryText]
             ),
         ])
     }

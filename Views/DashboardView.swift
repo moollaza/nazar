@@ -160,10 +160,8 @@ struct DashboardView: View {
         VStack(spacing: 0) {
             header
 
-            // The field's 8pt inner padding plus this 8pt outer padding puts
-            // the magnifying glass on the same 16pt line as the header text.
             searchField
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 16)
                 .padding(.bottom, 8)
 
             Divider()
@@ -179,7 +177,7 @@ struct DashboardView: View {
                     ProgressView()
                     Text("Loading status pages...")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -238,12 +236,14 @@ struct DashboardView: View {
         } label: {
             Image(systemName: "arrow.up.arrow.down")
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .frame(width: 24, height: 24)
         .help(sortOrder == .severity ? "Sorted by status, issues first" : "Sorted by name (A–Z)")
         .accessibilityLabel("Sort")
     }
@@ -281,12 +281,14 @@ struct DashboardView: View {
         } label: {
             Image(systemName: "gearshape")
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .frame(width: 24, height: 24)
         .help("Settings and more")
         .accessibilityLabel("Settings and more")
     }
@@ -294,37 +296,7 @@ struct DashboardView: View {
     // MARK: - Search
 
     private var searchField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-            TextField("Filter or add a service…", text: $searchText)
-                .accessibilityIdentifier("dashboard-filter")
-                .textFieldStyle(.plain)
-                .font(.system(size: 12))
-                // The field takes focus when the panel opens, so it gets Escape
-                // before the panel does. Clear the text first, then close.
-                .onExitCommand {
-                    if searchText.isEmpty {
-                        NSApp.windows.first { $0 is FloatingPanel }?.close()
-                    } else {
-                        searchText = ""
-                    }
-                }
-            if !searchText.isEmpty {
-                Button(action: { searchText = "" }) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Clear")
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        SearchField(prompt: "Filter or add a service…", text: $searchText, identifier: "dashboard-filter")
     }
 
     // MARK: - Footer
@@ -349,7 +321,7 @@ struct DashboardView: View {
                 } else {
                     Text("All operational")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                 }
             }
             Spacer()
@@ -360,7 +332,7 @@ struct DashboardView: View {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     Text("Updated \(coarseTimeAgo(lastUpdate, now: context.date))")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                 }
             }
         }
@@ -458,7 +430,7 @@ struct DashboardView: View {
                              ? "No services with issues match “\(query)”"
                              : "No monitored service matches “\(query)”")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.secondaryText)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 8)
@@ -476,7 +448,7 @@ struct DashboardView: View {
                     if let covering {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("\(covering.name) includes every AWS area.")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                             Button("Choose areas in Settings…") { onSearchCatalog?("aws") }
                                 .buttonStyle(.plain)
                                 .foregroundStyle(Color(nsColor: .accessibleLink))
@@ -513,7 +485,7 @@ struct DashboardView: View {
                 } else if showIssuesOnly && snapshots.isEmpty {
                     Text("No issues right now.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 24)
                 }
@@ -692,7 +664,7 @@ struct OnboardingPicker: View {
                     .font(.headline)
                 Text("Pick what you rely on. Nazar flags outages in your menu bar.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
             }
         }
         .padding(.horizontal, 16)
@@ -706,11 +678,11 @@ struct OnboardingPicker: View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(title.uppercased())
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
             if let note {
                 Text("· \(note)")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondaryText)
             }
             Spacer()
             trailing()
@@ -732,7 +704,7 @@ struct OnboardingPicker: View {
                 Spacer()
                 Text(entry.category)
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondaryText)
                     .lineLimit(1)
             }
             .frame(height: 20)
@@ -765,7 +737,7 @@ struct SectionHeader: View {
                 .tracking(0.5)
             Spacer()
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.secondaryText)
         .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 4)
@@ -789,7 +761,7 @@ struct CatalogAddRow: View {
                     .lineLimit(1)
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .lineLimit(1)
             }
             Spacer()
@@ -895,21 +867,21 @@ struct ProviderRowView: View {
                     Text(shortest).lineLimit(1)
                 }
                 .font(.caption2)
-                .foregroundStyle(Color(nsColor: .rowSecondary))
+                .foregroundStyle(.secondaryText)
                 .layoutPriority(-1)
             }
 
             if isMuted {
                 Image(systemName: "speaker.slash.fill")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .help("Notifications muted")
             }
 
             if snapshot.userIgnoredCount > 0 {
                 Text("\(snapshot.userIgnoredCount) ignored")
                     .font(.caption2)
-                    .foregroundStyle(Color(nsColor: .rowSecondary))
+                    .foregroundStyle(.secondaryText)
                     .fixedSize()
                     .help(ignoredText)
             }
@@ -940,7 +912,7 @@ struct ProviderRowView: View {
             case .operational:
                 Text("Operational")
                     .font(.system(size: 11))
-                    .foregroundStyle(Color(nsColor: .rowSecondary))
+                    .foregroundStyle(.secondaryText)
                     .fixedSize()
             case .issue(let status):
                 StatusBadge(label: status.label, status: status)
@@ -948,7 +920,7 @@ struct ProviderRowView: View {
 
             Image(systemName: "chevron.right")
                 .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
         }
         .frame(height: RowLayout.height(for: historyDisplay))
         .padding(.horizontal, 16)
@@ -1106,7 +1078,7 @@ struct HoverButton: View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: fontSize, weight: .medium))
-                .foregroundStyle(isActive ? activeColor : .secondary)
+                .foregroundStyle(isActive ? activeColor : .secondaryText)
                 .frame(width: 24, height: 24)
                 .background(
                     RoundedRectangle(cornerRadius: 4)

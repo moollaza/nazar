@@ -97,7 +97,7 @@ struct HistoryNameColumn<Name: View>: View {
             twoLines {
                 Text("No history")
                     .font(.system(size: 10))
-                    .foregroundStyle(Color(nsColor: .rowSecondary))
+                    .foregroundStyle(.secondaryText)
                     .fixedSize()
                     .help("Past incidents aren't available for this service")
             }
@@ -123,7 +123,7 @@ struct IncidentFreeText: View {
         Text(history.incidentFreeText)
             .font(.system(size: 10))
             .monospacedDigit()
-            .foregroundStyle(Color(nsColor: .rowSecondary))
+            .foregroundStyle(.secondaryText)
             .fixedSize()
             .help(history.incidentFreeSummary)
     }

@@ -90,9 +90,9 @@ Stable handles in this app, read from the source. Identifiers (`ax` matches them
 - Service row: identifier `service-row-<catalogId>` (for example `service-row-github`), label `<Name>, <Status>` plus `, muted` and the 28-day history summary when they apply. Match the label with `--contains` (`GitHub, Major Outage`). Right-click it for `View Details`, `Open Status Page`, `Copy Status Page URL`, `Report Wrong Service Info…`, `Mute Notifications`, `Remove <Name>…`, and in Debug `Simulate Degraded`, `Simulate Major Outage`, `Reset to Operational`.
 - Empty dashboard: `Welcome to Nazar`, one checkbox per suggested service, `Select None`, `Watch <N> Services`, and `onboarding-browse`.
 - Settings window title `Nazar Settings`; sidebar items `Services`, `Catalog`, `Preferences`, `Feedback`, `Help` (static text: `click`, not `press`). Opening Settings closes the panel.
-- Services tab: `Browse Catalog`, `Add Custom...`; custom sheet fields, by placeholder, `My Service` and `https://status.example.com`, a type menu, buttons `Cancel`, `Add`; bad URL message `URL must be a valid https:// address with a host`.
+- Services tab: `Browse Catalog`, `Add Custom...`; custom sheet fields `custom-service-name` and `custom-service-url`, a type menu, buttons `Cancel`, `Add`; bad URL message `URL must be a valid https:// address with a host`.
 - Catalog tab: header `Service Catalog`, `<N> monitoring`; field `catalog-search`; one `AXCheckBox` per service, identifier `catalog-toggle-<catalog id>`, value `0`/`1`; `Scan Apps`.
-- Detail view: `detail-back`, `detail-view-status-page`, `Filter components...`.
+- Detail view: `detail-back`, `detail-view-status-page`, `detail-filter`.
 - `Check for Updates…` is in the gear menu, in Settings (`Preferences` and `Help`), and in the menu bar icon's right-click menu.
 
 Prefer `wait` over `sleep`. The panel and Settings animate in; status values arrive after a network poll.

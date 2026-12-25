@@ -16,9 +16,12 @@
 //   ax click <pid> <label> [--contains]       real left click at the element's center
 //   ax focus <pid> <label> [--contains]       give a field keyboard focus without clicking
 //   ax rightclick <pid> <label> [--contains]  real right click at the element's center
-//   ax statusitem <pid> [--right]    click Nazar's menu bar icon
+//   ax statusitem <pid> [--right|--hover]   click Nazar's menu bar icon, or point at it
+//   ax hover <pid> <label> [--contains]     move the pointer onto the element
 //   ax type <pid> <text>             type into the focused element
 //   ax key <pid> <escape|return|tab|cmd-a|cmd-r|cmd-w>
+//
+// With AX_SLOW=1 the pointer glides and typing is slow enough to follow on video.
 
 import AppKit
 import ApplicationServices
@@ -105,6 +108,23 @@ func describe(_ el: AXUIElement) -> String {
     return "\(role) \(ls)\(f)\(en)"
 }
 
+let slow = ProcessInfo.processInfo.environment["AX_SLOW"] == "1"
+
+func movePointer(to end: CGPoint) {
+    func post(_ p: CGPoint) {
+        CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: .mouseMoved,
+                mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
+    }
+    if slow, let start = CGEvent(source: nil)?.location {
+        for i in 1..<40 {
+            let t = Double(i) / 40, k = t * t * (3 - 2 * t)
+            post(CGPoint(x: start.x + (end.x - start.x) * k, y: start.y + (end.y - start.y) * k))
+            usleep(15_000)
+        }
+    }
+    post(end)
+}
+
 func mouse(_ point: CGPoint, right: Bool) {
     let down: CGEventType = right ? .rightMouseDown : .leftMouseDown
     let up: CGEventType = right ? .rightMouseUp : .leftMouseUp
@@ -116,8 +136,8 @@ func mouse(_ point: CGPoint, right: Bool) {
         e?.setIntegerValueField(.mouseEventClickState, value: 1)
         e?.post(tap: .cghidEventTap)
     }
-    post(.mouseMoved)
-    usleep(200_000)
+    movePointer(to: point)
+    usleep(slow ? 350_000 : 200_000)
     post(down)
     usleep(50_000)
     post(up)
@@ -302,8 +322,14 @@ case "click", "rightclick":
     clickCenter(el, pid: pid_t(args[2])!, right: args[1] == "rightclick")
     print("\(args[1]) \(describe(el))")
 
+case "hover":
+    let el = requireElement(args)
+    guard let f = frame(el) else { die("element has no frame: \(describe(el))") }
+    movePointer(to: CGPoint(x: f.midX, y: f.midY))
+    print("hover \(describe(el))")
+
 case "statusitem":
-    guard args.count >= 3 else { die("usage: ax statusitem <pid> [--right]") }
+    guard args.count >= 3 else { die("usage: ax statusitem <pid> [--right|--hover]") }
     // AXExtrasMenuBar comes and goes from one read to the next; retry for 5 s.
     var found: AXUIElement?
     for _ in 0..<20 {
@@ -316,7 +342,12 @@ case "statusitem":
     }
     // A real click, not AXPress: the app routes left/right through NSApp.currentEvent.
     // No raise: activating the app first would change what the click does.
-    clickCenter(item, pid: pid_t(args[2])!, right: args.contains("--right"), raise: false, menuBar: true)
+    if args.contains("--hover") {
+        guard let f = frame(item) else { die("the menu bar item has no frame") }
+        movePointer(to: CGPoint(x: f.midX, y: f.midY))
+    } else {
+        clickCenter(item, pid: pid_t(args[2])!, right: args.contains("--right"), raise: false, menuBar: true)
+    }
     print("statusitem \(describe(item))")
 
 case "type":
@@ -330,7 +361,7 @@ case "type":
             e?.keyboardSetUnicodeString(stringLength: 1, unicodeString: &c)
             e?.post(tap: .cghidEventTap)
         }
-        usleep(15_000)
+        usleep(slow ? 130_000 : 15_000)
     }
     print("typed \(args[3].count) chars")
 

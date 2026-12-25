@@ -14,8 +14,9 @@
 #   evidence              print this run's evidence directory
 set -euo pipefail
 
-ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
-SKILL="$ROOT/.claude/skills/verify"
+SKILL="$(cd "$(dirname "$0")/.." && pwd)"
+# NAZAR_ROOT builds and drives another checkout with these scripts.
+ROOT="${NAZAR_ROOT:-$(git -C "$SKILL" rev-parse --show-toplevel)}"
 STATE="$ROOT/.verify"
 RUN="$STATE/run"
 BID="com.moollapps.StatusMonitor.verify"

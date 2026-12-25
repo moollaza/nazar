@@ -80,6 +80,7 @@ This project uses the compound engineering skill suite:
 - Plans live in `docs/plans/`
 - Keep commits short and factual
 - Fix a problem you spot in the PR you are working on, unless it is completely unrelated to the change. Give an unrelated one its own PR or GitHub issue
+- A PR that changes how the app looks or behaves needs a before/after usage video in its Artifacts tab (named `usage-video`) and a test copy to try. The `Preview` workflow makes both: see "Show a change to a person" in the `verify` skill. Film in light mode. Add dark only when the PR changes colours. Catalog data edits are exempt
 - Before merging a PR whose `argos/website` check reports changes, review that build with the Argos MCP. Take the finished build whose head SHA is the PR's head (`getBuild`), open every changed snapshot from `listBuildDiffs` (base, head and diff images), and diff the base and head `.aria.yml` files. Give each snapshot one verdict against the PR's stated intent: intended, regression, or noise. Submit the result with `createReview`: `APPROVE` when every snapshot is intended, otherwise `REJECT`, fix the cause, and review the new build. A new push needs a new review. List the verdicts in the PR description.
 
 ## Issue Tracking

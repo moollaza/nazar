@@ -249,6 +249,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Menu bar item
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         updateMenuBarIcon(for: .operational)
+        #if DEBUG
+        // A test copy of a PR runs beside the installed app.
+        if Bundle.main.bundleIdentifier?.hasSuffix(".test") == true {
+            statusItem.button?.imagePosition = .imageLeading
+            statusItem.button?.title = " test"
+        }
+        #endif
 
         // At launch the status item's window is still settling into the menu
         // bar; a panel positioned before it lands opens far below the icon.

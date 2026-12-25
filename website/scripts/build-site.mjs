@@ -45,7 +45,7 @@ for (const s of catalog) counts[s.category] = (counts[s.category] || 0) + 1;
 const categories = Object.entries(counts).sort((a, b) => b[1] - a[1]);
 
 const chips = categories
-  .map(([c, n]) => `<button type="button" data-category="${esc(c)}" class="${CHIP_CLASS}" aria-pressed="false">${esc(c)} <span class="ml-1 opacity-60">${n}</span></button>`)
+  .map(([c, n]) => `<button type="button" data-category="${esc(c)}" class="${CHIP_CLASS}" aria-pressed="false">${esc(c)} <span class="ml-1 opacity-80">${n}</span></button>`)
   .join('');
 const cards = catalog
   .slice(0, DESKTOP_PAGE_SIZE)

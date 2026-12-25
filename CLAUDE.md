@@ -8,7 +8,8 @@ macOS menu bar app that watches the services users depend on and alerts on outag
 - **Architecture**: Menu bar accessory (`LSUIElement=true`), no Dock icon, floating NSPanel (not NSPopover)
 - **Persistence**: `UserDefaults` for provider list and preferences
 - **Network**: `URLSession` for polling; sandboxed (`com.apple.security.network.client`)
-- **Website**: Static HTML + Tailwind CSS v4, built by `npm run build:site` into `dist/` (never commit it) and served by a Cloudflare Worker with static assets at https://usenazar.com/. The build compiles `site.css`, writes the first catalog page into `index.html` for crawlers that skip JavaScript, and generates `/services/`.
+- **Website**: Static HTML + Tailwind CSS v4, built by `npm run build:site` into `dist/` (never commit it) and served by a Cloudflare Worker with static assets at https://usenazar.com/. The build compiles `site.css`, writes the first catalog page into `index.html` for crawlers that skip JavaScript, generates `/services/`, and adds PostHog and Fathom to every page.
+- **Website analytics**: every page uses both PostHog and Fathom. The build adds them from `website/scripts/analytics.partial.html`, so never put the tags in a page. Give new buttons and links worth counting a `data-fathom-event`, which reports to both
 - **License**: Apache-2.0
 
 ## Repo Layout

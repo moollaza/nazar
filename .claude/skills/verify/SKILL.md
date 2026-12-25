@@ -130,6 +130,44 @@ $S/nazar-app.sh clean    # quit + wipe the verify bundle's saved state; evidence
 
 Run `clean` after every run, failed ones included. To reclaim disk, `rm -rf .verify/DerivedData` (keeps evidence).
 
+## Show a change to a person
+
+A PR that changes how the app looks or behaves comes with two things to try or watch: a **test copy** of the app and a **usage video**, before and after. The `Preview` workflow makes both on GitHub's Macs:
+
+```bash
+gh workflow run preview.yml --ref <branch> -f film=outage-and-mute
+```
+
+The branch must contain `preview.yml`. If it was cut before that file was on `main`, merge `main` in first.
+
+| Input | Use |
+|---|---|
+| `film` | A script in [`film/films/`](film/films). Leave it out for a test copy only. |
+| `looks` | `light` by default. Use `light dark` only when the PR changes colours. |
+| `base` | What "before" shows. By default, the commit where the branch left `main`. |
+| `with` | Other PR branches to merge in, for one test copy of several PRs. A conflict fails the run and names the files. |
+
+**Pick or write the film.** Film only what the PR changes, in under a minute. Reuse a film when it shows the change, or add one to `film/films/`: a `film` function made of `scene <crop> "<caption>"` lines and `ax` steps, with `end_scene` before steps to leave out, and a `prepare` function for setup that stays out of the video. Both versions run the same film, so write captions that are true of both. A step that fails in the new version fails the run. In the old version it is logged as `MISS` in `film-before`, because the control may not exist there.
+
+**Check the video before you share it.** Look at a frame from each scene (`ffmpeg -ss <s> -i <video> -frames:v 1 frame.png`), and compare the `.txt` files in `film-before` and `film-after`: they hold the words each scene had on screen.
+
+**Publish the video** to the PR's Artifacts tab, after the last push, because a push hides it. This needs a signed-in `gh` with the `github/gh-pr-artifact` extension:
+
+```bash
+gh run download <run> --name usage-video --dir <folder> && cd <folder>
+gh pr-artifact publish <PR-URL> --name usage-video --body-file report.md --attach <film>-light.mp4
+```
+
+`report.md` says what to look for, with each video as `![Before and after](<film>-light.mp4)`.
+
+**Install the test copy** on the Mac of the person who will try it:
+
+```bash
+$S/test-copy.sh install <run>
+```
+
+It puts `Nazar Test.app` in `~/Applications` and never touches the installed Nazar. The copy has its own services and settings and says "test" beside its menu bar icon. It is a Debug build, so the `Simulate` items work, updates and the hosted catalog are off, and it needs Apple silicon. If Nazar Test is open, the install stops; ask the person to quit it.
+
 ## Website
 
 ```bash

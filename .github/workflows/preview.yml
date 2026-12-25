@@ -1,0 +1,131 @@
+name: Preview
+
+# Builds a copy of a branch to try by hand, and films it before and after.
+#   gh workflow run preview.yml --ref <branch> -f film=outage-and-mute
+# How to use the results: .claude/skills/verify/SKILL.md, "Show a change to a person".
+#
+# Inputs reach each script through env:, never interpolated into a run: step.
+
+on:
+  workflow_dispatch:
+    inputs:
+      film:
+        description: A script in .claude/skills/verify/film/films (empty = test copy only)
+        default: ""
+      looks:
+        description: Film in light, or in "light dark" when colours change
+        type: choice
+        options: [light, dark, light dark]
+        default: light
+      base:
+        description: Commit or branch to film as "before" (empty = where the branch left main)
+        default: ""
+      with:
+        description: Other branches to merge in first, separated by spaces
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FILM: ${{ inputs.film }}
+  LOOKS: ${{ inputs.looks }}
+  BASE: ${{ inputs.base }}
+  WITH: ${{ inputs.with }}
+
+jobs:
+  test-copy:
+    name: Test copy
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - &checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          fetch-depth: 0
+      - &merge
+        name: Merge the other branches
+        if: env.WITH != ''
+        run: |
+          set -euo pipefail
+          git config user.name preview
+          git config user.email preview@localhost
+          for branch in $WITH; do
+            git fetch -q origin "refs/heads/$branch"
+            git merge -q --no-edit FETCH_HEAD || { echo "::error::$branch does not merge cleanly"; git diff --name-only --diff-filter=U; exit 1; }
+          done
+      - run: .claude/skills/verify/scripts/test-copy.sh build "$RUNNER_TEMP/out"
+      - run: .claude/skills/verify/scripts/test-copy.sh check "$RUNNER_TEMP/out/Nazar-Test.zip"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nazar-test
+          path: ${{ runner.temp }}/out
+          retention-days: 30
+
+  film:
+    name: Film (${{ matrix.side }})
+    if: inputs.film != ''
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        side: [before, after]
+    env:
+      SIDE: ${{ matrix.side }}
+    steps:
+      - *checkout
+      - *merge
+      # After the merge, so that "before" has every main commit that "after" has.
+      - name: Check out the old version
+        if: matrix.side == 'before'
+        run: |
+          set -euo pipefail
+          base=$(git rev-parse --verify -q "${BASE:+origin/$BASE}" || git rev-parse --verify "${BASE:-$(git merge-base origin/main HEAD)}")
+          git worktree add -q --detach "$RUNNER_TEMP/before" "$base"
+          git log -1 --oneline "$base"
+          echo "NAZAR_ROOT=$RUNNER_TEMP/before" >> "$GITHUB_ENV"
+      - run: .claude/skills/verify/film/film.sh setup
+      # The old version may lack a control that the new one has, so only "after" must run clean.
+      - name: Film
+        run: |
+          failed=0
+          for look in $LOOKS; do
+            .claude/skills/verify/film/film.sh shoot "$FILM" "$look" "$RUNNER_TEMP/film" || failed=1
+          done
+          [ "$SIDE" = before ] || exit $failed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: film-${{ matrix.side }}
+          path: ${{ runner.temp }}/film
+          retention-days: 7
+
+  video:
+    name: Before/after video
+    needs: film
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: film-*
+          path: film
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-inter > /dev/null
+      - name: Join the takes
+        run: |
+          set -euo pipefail
+          mkdir out
+          for look in $LOOKS; do
+            .claude/skills/verify/film/compose.py film/film-{before,after}/"$FILM-$look".mp4 "out/$FILM-$look.mp4"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: usage-video
+          path: out
+          retention-days: 30

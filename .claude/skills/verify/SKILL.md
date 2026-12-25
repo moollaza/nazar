@@ -50,7 +50,7 @@ Ready means the app logged `App launch complete`. `launch` waits for that line (
 
 `launch -- <args>` passes launch arguments. `-UITestOpenSettingsAt <Services|Catalog|Preferences|Feedback|Help>` opens Settings on a tab. It is a shortcut for setup only. A proof of how a user reaches Settings must click the gear or the context menu.
 
-Debug build, on purpose: it has the `Simulate Degraded` / `Simulate Major Outage` row actions, the only way to produce an outage on demand. Side effect: Sparkle never starts in Debug, so `Check for Updates…` is disabled. Update behavior needs a Release build; see [features/app-updates.md](features/app-updates.md).
+Debug build, on purpose: it has the `Simulate Degraded` / `Simulate Major Outage` row actions, the only way to produce an outage on demand. Side effect: Sparkle never starts in Debug, so `Check for Updates…` is disabled. Update behavior needs a release; see [features/app-updates.md](features/app-updates.md).
 
 ### Doctor
 
@@ -73,7 +73,7 @@ $S/nazar-app.sh ax statusitem              # left-click the menu bar icon: toggl
 $S/nazar-app.sh ax statusitem --right      # right-click: context menu (About Nazar, Check for Updates…, Settings…, Send Feedback…, Quit Nazar)
 $S/nazar-app.sh ax wait "Settings and more" --timeout 5   # the panel is open
 $S/nazar-app.sh ax dump                    # whole AX tree: role, labels, center point, size, [disabled]
-$S/nazar-app.sh ax press "Settings and more" # AXPress, or a real click if the element has none; opens the gear menu
+$S/nazar-app.sh ax press "Settings and more" # AXPress, or a real click if no match has one; opens the gear menu
 $S/nazar-app.sh ax click "Catalog"                 # real click; refuses if another window covers the point
 $S/nazar-app.sh ax focus "catalog-search"         # keyboard focus without a click
 $S/nazar-app.sh ax type "GitHub"
@@ -81,18 +81,19 @@ $S/nazar-app.sh ax press "catalog-toggle-github"   # catalog checkbox
 $S/nazar-app.sh ax rightclick "service-row-github"
 $S/nazar-app.sh ax gone "Clear" --timeout 5       # wait until nothing matches
 $S/nazar-app.sh ax key escape              # escape | return | tab | cmd-a | cmd-r | cmd-w
+$S/nazar-app.sh ax notice "GitHub: Major Outage"   # press a notification; add Allow to press that button
 $S/nazar-app.sh ax windows                 # on-screen windows of the app
 ```
 
 Stable handles in this app, read from the source. Identifiers (`ax` matches them like labels) are the most stable; the same ones drive the XCUITests in `StatusMonitorUITests`.
 
-- Dashboard panel: `Sort` and the gear menu `Settings and more` with `Refresh Now`, `Add Custom Status Page…`, `Browse Catalog`, `Suggest a Service…`, `Report Wrong Service Info…`, `Settings…`, `Check for Updates…`, `Send Feedback…`, `Quit Nazar`. Filter field `dashboard-filter`, focused when the panel opens; Escape clears its text, then closes the panel. Footer `All operational`, or a count such as `1 issue`. To prove the panel is open, wait for `Settings and more`, never `Nazar` (that matches the application element).
-- Service row: identifier `service-row-<catalogId>` (for example `service-row-github`), label `<Name>, <Status>` plus `, muted` and the 28-day history summary when they apply. Match the label with `--contains` (`GitHub, Major Outage`). Right-click it for `View Details`, `Open Status Page`, `Copy Status Page URL`, `Report Wrong Service Info…`, `Mute Notifications`, `Remove <Name>…`, and in Debug `Simulate Degraded`, `Simulate Major Outage`, `Reset to Operational`.
-- Empty dashboard: `Welcome to Nazar`, one checkbox per suggested service, `Select None`, `Watch <N> Services`, and `onboarding-browse`.
+- Dashboard panel: `Show issues only` / `Show all services`, `Sort` (`Status (Issues First)`, `Name (A–Z)`), and the gear menu `Settings and more` with `Refresh Now`, `Add Custom Status Page…`, `Browse Catalog`, `Suggest a Service…`, `Report Wrong Service Info…`, `Settings…`, `Check for Updates…`, `Send Feedback…`, `Quit Nazar`. Filter field `dashboard-filter`, focused when the panel opens; Escape clears its text, then closes the panel. The field also offers catalog services: `Add <Name>, <category>`. Footer `All operational`, or a count such as `1 issue`. To prove the panel is open, wait for `Settings and more`, never `Nazar` (that matches the application element).
+- Service row: identifier `service-row-<catalogId>` (for example `service-row-github`; a custom service has its name instead of the id), label `<Name>, <Status>`, then the affected region, `, muted`, ignored incidents, and the 28-day history summary when they apply. Match the label with `--contains` (`GitHub, Major Outage`). Right-click it for `View Details`, `Open Status Page`, `Copy Status Page URL`, `Report Wrong Service Info…`, `Mute Notifications` or `Unmute Notifications`, `Clear Recovered` after a recovery, `Remove <Name>…` (asks in the footer), and in Debug `Simulate Degraded`, `Simulate Major Outage`, `Reset to Operational`.
+- Empty dashboard: `Welcome to Nazar`, one checkbox per suggested service, `Select None`, `Watch <N> Services` (`Watch 1 Service` for one), and `onboarding-browse`.
 - Settings window title `Nazar Settings`; sidebar items `Services`, `Catalog`, `Preferences`, `Feedback`, `Help` (static text: `click`, not `press`). Opening Settings closes the panel.
 - Services tab: `Browse Catalog`, `Add Custom...`; custom sheet fields `custom-service-name` and `custom-service-url`, a type menu, buttons `Cancel`, `Add`; bad URL message `URL must be a valid https:// address with a host`.
-- Catalog tab: header `Service Catalog`, `<N> monitoring`; field `catalog-search`; one `AXCheckBox` per service, identifier `catalog-toggle-<catalog id>`, value `0`/`1`; `Scan Apps`.
-- Detail view: `detail-back`, `detail-view-status-page`, `detail-filter`.
+- Catalog tab: header `Service Catalog`, `<N> monitoring`; field `catalog-search`; one `AXCheckBox` per service, identifier `catalog-toggle-<catalog id>`, value `0`/`1`. With an empty search, a category menu (`All Categories (<N>)`); its `Suggested for You` has `Scan Apps`.
+- Detail view: `detail-back`, `detail-view-status-page`, `detail-filter`, `incident-ignore`, `ignored-incidents`; AWS areas have `aws-region-<code>`.
 - `Check for Updates…` is in the gear menu, in Settings (`Preferences` and `Help`), and in the menu bar icon's right-click menu.
 
 Prefer `wait` over `sleep`. The panel and Settings animate in; status values arrive after a network poll.
@@ -196,4 +197,4 @@ The local server does not apply `_headers`, `_redirects`, or clean URLs (`/priva
 
 ## Feature map
 
-[features/README.md](features/README.md) indexes one file per user-facing feature. When you prove a feature, drive every entry point its file lists. When the app changes, keep the map honest with `/maintain-verification-skill`.
+[features/README.md](features/README.md) indexes one file per user-facing feature. When you prove a feature, drive every entry point its file lists. A PR that changes a feature updates its file here in the same PR. `/maintain-verification-skill` audits the whole map.

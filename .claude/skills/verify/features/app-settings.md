@@ -1,0 +1,35 @@
+# Settings: services, preferences, feedback, help
+
+The Settings window has five sidebar tabs. This file covers what [app-catalog.md](app-catalog.md) and [app-custom-service.md](app-custom-service.md) leave out: managing the monitored services, the preferences, the feedback form, and the help page.
+
+## Sub-features
+
+- `set-services` the `Services` tab lists each monitored service with its poll interval (`30s`, `1m`, `2m`, `5m`, `15m`), a mute button, and a remove button that asks first. **[scripted]**
+- `set-preferences` turning off `28-day strip` removes the history bars from the dashboard rows, and turning it on brings them back. **[scripted]**
+- `set-incident-free` `Incident-free %` (off by default) adds the percentage to the rows.
+- `set-login` `Launch at Login` registers the app as a login item.
+- `set-notify` `Send notifications on status changes` stops outage notifications. When Nazar has no permission, a warning and `Open Notification Settings` take its place.
+- `set-feedback` `Submit` stays disabled until there is a title. It then opens a filled-in GitHub issue in the browser and shows `Thanks for your feedback!`. **[scripted]**, except pressing `Submit`
+- `set-help` the version, `How It Works`, and links to the repository and the issue forms. The `upd-menu` journey opens the tab, but does not check the version or press the links.
+
+## How to get to it (user POV)
+
+- Dashboard panel > `Settings and more` > `Settings…`, or the menu bar icon's right-click menu > `Settings…`. Both open `Services`.
+- `Send Feedback…` in either menu opens `Feedback`.
+
+## Driving it with nazar-app.sh
+
+Preconditions:
+
+- Baseline, with one service monitored whose page publishes history (GitHub, through [app-catalog.md](app-catalog.md)).
+
+- **History bars.** Run `ax click "Preferences"`, `ax press "28-day strip"`, `ax key cmd-w`, and open the panel. `ax gone "in 28 days" --contains` passes. Turn it on again and the text is back in the row's label.
+- **Services.** Run `ax press "Mute"`, `ax wait "Unmute"`, `ax press "Unmute"`. Run `ax press "1m"`, `ax press "5m"`, `ax gone "1m"`. Run `ax press "Remove service"`, `ax wait "Remove Service"`, `ax press "Remove"`, `ax wait "No services added"`. `shot set-services`.
+- **Feedback.** Run `ax click "Feedback"`. `ax find "Submit"` shows `[disabled]`. Run `ax focus "Title"`, `ax type "Test"`, and `[disabled]` is gone. `Submit` opens the browser, so press it only on a GitHub Actions Mac.
+- **Help.** Run `ax click "Help"`, `ax wait "How It Works"`, `ax find "Version " --contains`.
+
+## Gotchas
+
+- After `ax press "5m"`, `ax wait "5m"` also matches the menu item while the menu closes. Wait for the old value to go.
+- `set-login` changes the login items of the Mac that runs it. Do not press it on a person's Mac.
+- The permission is read when the tab opens. After it changes, leave the tab and come back.

@@ -133,7 +133,7 @@ Run `clean` after every run, failed ones included. To reclaim disk, `rm -rf .ver
 ## Website
 
 ```bash
-$S/web.sh up        # npm run build:site, then serve (run it again after each edit) dist/ on 127.0.0.1:4174 (4173 is the Playwright suite's)
+$S/web.sh up        # npm run build:site, then serve dist/ on 127.0.0.1:4174 (4173 is the Playwright suite's); run it again after each edit
 $S/web.sh doctor    # 200 on /, catalog.json parses, our PID, dist/ newer than the source
 node $S/web-drive.cjs <name> <path> [steps...] [--mobile]
 $S/web.sh down

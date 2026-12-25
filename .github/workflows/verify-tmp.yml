@@ -16,13 +16,15 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
       - run: .claude/skills/verify/scripts/nazar-app.sh build
       - run: .claude/skills/verify/scripts/app-journeys.sh
-      - if: always()
+      # For readers that can open the log but not download artifacts.
+      - name: Print window screenshots as base64
+        if: always()
         run: |
-          set +e
-          set +e
-          for f in .verify/evidence/*/{FAIL*,cat-dashboard,custom-reject}.ax.txt; do echo "=== $f"; grep -v " 0x0" "$f" | head -60; done
-          for f in .verify/evidence/*/{FAIL*,cat-persist}.screen.png; do sips -Z 900 -s format jpeg -s formatOptions 40 "$f" --out /tmp/x.jpg >/dev/null; echo "IMG $(basename "$f") $(base64 -i /tmp/x.jpg | tr -d '\n')"; done
-          for u in appcast.xml download; do curl -sI "https://usenazar.com/$u" | grep -iE '^(HTTP|location)'; done
+          for f in .verify/evidence/*/*.win*.png; do
+            [ -e "$f" ] || continue
+            sips -Z 1000 -s format jpeg -s formatOptions 60 "$f" --out "$RUNNER_TEMP/x.jpg" >/dev/null
+            echo "SHOT $(basename "$f" .png).jpg $(base64 -i "$RUNNER_TEMP/x.jpg" | tr -d '\n')"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

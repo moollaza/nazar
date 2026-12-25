@@ -106,6 +106,8 @@ custom() {
   shot custom-reject
   ax key cmd-a; ax type "https://www.cloudflarestatus.com"
   ax gone "URL must be a valid https:// address with a host"
+  # On by default: Add would open a GitHub issue form in the browser.
+  ax press "Suggest this service for the built-in catalog"
   ax press "Add"
   ax gone "Add Custom Service"
   ax key cmd-w
@@ -118,7 +120,7 @@ catalog_remove() {
   ax wait "Service Catalog"
   ax focus catalog-search; ax key cmd-a; ax type "GitHub"
   ax press catalog-toggle-github
-  ax wait "1 monitoring"
+  ax wait "0 monitoring"
   ax key cmd-w
   open_panel
   ax gone service-row-github

@@ -25,7 +25,7 @@ Read [features/README.md](features/README.md), then the feature file for what yo
 The driver moves the real mouse and types on the real keyboard, so do not run it on a person's desktop by default. Use a GitHub Actions Mac:
 
 1. Copy `$S/runner.yml` to `.github/workflows/verify-tmp.yml`, set `branches` to your branch, and push.
-2. Read the `PASS`/`FAIL` lines in the job log and download the `verify-*` artifacts (screenshots and AX trees).
+2. Read the `PASS`/`FAIL` lines in the job log and download the `verify-*` artifacts (screenshots and AX trees). If artifacts cannot be downloaded, the log has each window screenshot as a `SHOT <file> <base64>` line: `sed 's/^[^ ]* //' job.log | grep '^SHOT ' | while read -r _ f b; do echo "$b" | base64 -d > "$f"; done`.
 3. Delete the workflow file before the PR merges.
 
 It runs `build`, then [`app-journeys.sh`](scripts/app-journeys.sh), on macOS 26 (`macos-latest`) and macOS 27 (`xcode-27`). To prove a new journey, add a function and a `check` line to that script.

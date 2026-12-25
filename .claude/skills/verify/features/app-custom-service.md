@@ -23,11 +23,12 @@ Preconditions:
 
 - **Open.** Run `ax press "Add Custom..."`, `ax wait "Add Custom Service"`.
 - **Reject http.** Run `ax focus "My Service"`, `ax type "Example"`, `ax focus "https://status.example.com"`, `ax type "http://status.example.com"`. `ax wait "URL must be a valid https:// address with a host"` passes and `ax find "Add"` shows `[disabled]`. `shot custom-reject`.
-- **Accept https.** Run `ax key cmd-a` and type a real page, for example `https://www.githubstatus.com`. The message disappears and `Add` is enabled. Press `Add`. `log "Added provider"` shows a line; the row `service-row-<name>` appears with a status within 30 s.
+- **Accept https.** Run `ax key cmd-a` and type a real page, for example `https://www.githubstatus.com`. The message disappears and `Add` is enabled. Run `ax press "Suggest this service for the built-in catalog"` to untick it, then `ax press "Add"`. `log "Added provider"` shows a line; the row `service-row-<name>` appears with a status within 30 s.
 - **Cancel.** Reopen the sheet, type a name, press `Cancel`. The Services count is unchanged.
 
 ## Gotchas
 
+- `Suggest this service for the built-in catalog` starts ticked. With it on, `Add` also opens a GitHub issue form in the default browser.
 - `status.example.com` is not a real status page. Use it only for validation; adding it yields `Unavailable`.
 - Find the fields by placeholder. `Name` and `URL` also match the labels beside them.
 - A URL already in the list is refused silently in the UI; check the log for `Refused to add duplicate provider`.

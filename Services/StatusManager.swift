@@ -167,6 +167,7 @@ class StatusManager {
         provider.baseURL = current.baseURL
         provider.type = current.type
         provider.componentIds = current.componentIds
+        provider.pageId = current.pageId
         return provider
     }
 
@@ -463,6 +464,14 @@ class StatusManager {
                     logger.error("Slack schema mismatch for \(provider.name): \(String(describing: error))")
                     updateSnapshot(for: provider, error: .formatNotRecognized)
                 }
+            case .statusio:
+                do {
+                    let snapshot = try StatusIO.snapshot(from: data, provider: provider, now: now())
+                    applySnapshot(snapshot, for: provider)
+                } catch {
+                    logger.error("Status.io schema mismatch for \(provider.name): \(String(describing: error))")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
+                }
             case .statuspage:
                 do {
                     try parseStatuspage(data: data, provider: provider)
@@ -568,7 +577,7 @@ class StatusManager {
     // MARK: - Incident history
 
     /// The last 28 days for `id`, or nil when its status page publishes no
-    /// history Nazar can read (most RSS feeds, Instatus, Checkly) or none has loaded yet.
+    /// history Nazar can read (most RSS feeds, Instatus, Checkly, Status.io) or none has loaded yet.
     func history(for id: UUID) -> ServiceHistory? {
         historyStore.history(for: id, now: now())
     }
@@ -730,7 +739,9 @@ class StatusManager {
             )
         }
 
-        let maintenances = (summary.activeMaintenances ?? []).map { maint -> IncidentSnapshot in
+        // Instatus lists maintenance here weeks before it starts.
+        let started = (summary.activeMaintenances ?? []).filter { $0.status?.uppercased() != "NOTSTARTEDYET" }
+        let maintenances = started.map { maint -> IncidentSnapshot in
             IncidentSnapshot(
                 id: maint.id,
                 name: maint.name,

@@ -13,6 +13,7 @@ on:
 permissions:
   contents: write       # create tags/releases and commit CHANGELOG
   pull-requests: write  # open/update the release PR
+  actions: write        # start release.yml for a new release
 
 jobs:
   release-please:
@@ -34,18 +35,17 @@ jobs:
       # The release is a draft (release-please-config.json `draft`) so nothing
       # public points at it before release.sh uploads the DMG and appcast.
       # GitHub tags a draft only on publish, so `force-tag-creation` tags it
-      # now: release.sh runs from the tag, and release-please finds the last
-      # release by it.
+      # now: release.yml builds from the tag, and release-please finds the
+      # last release by it.
       #
-      # Leave a breadcrumb on the release summary so a maintainer knows the
-      # release is still a draft. release-please can't build/notarize the app
-      # here (needs the Developer ID cert + Keychain profile), so release.sh
-      # builds, uploads, and publishes it locally.
-      - name: Note next-steps when a release is cut
-        if: ${{ steps.release.outputs.release_created == 'true' }}
+      # release.yml builds, uploads and publishes, after the maintainer
+      # approves the run. `!cancelled()`: release-please can cut the release and
+      # then fail on the next release PR.
+      - name: Start the Release run for the new tag
+        if: ${{ !cancelled() && steps.release.outputs.release_created == 'true' }}
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag_name }}
         run: |
-          echo "::notice::Draft release $TAG created. Build, upload, and publish it locally with:"
-          echo "::notice::  git fetch --tags && git checkout $TAG"
-          echo "::notice::  scripts/release.sh"
+          set -euo pipefail
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$TAG"

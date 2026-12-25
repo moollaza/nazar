@@ -76,7 +76,7 @@ jobs:
       - name: Check catalog names
         run: python3 scripts/check-catalog-names.py
 
-      - name: Check the /download redirect matches the release DMG name
+      - name: Check the /download and /appcast.xml redirects match the release files
         run: python3 scripts/check-download-redirect.py
 
   build-and-test:

@@ -6,7 +6,7 @@ const { argosScreenshot } = require('@argos-ci/playwright');
 // The page renders counts and the first grid page from catalog.json, so the
 // screenshot tests serve this frozen copy. Catalog edits then move no pixels.
 // Refresh it only with a deliberate baseline change:
-//   cp website/catalog.json website/tests/fixture-catalog.json
+//   cp Resources/catalog.json website/tests/fixture-catalog.json
 const FIXTURE = path.join(__dirname, 'fixture-catalog.json');
 
 // The built index.html ships the first catalog page prerendered from the real

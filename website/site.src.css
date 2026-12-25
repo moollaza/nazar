@@ -8,7 +8,7 @@
   --color-border-subtle: light-dark(#e5e5ea, #26263a);
   --color-accent: light-dark(#4f46e5, #818cf8);
   --color-accent-hover: light-dark(#4338ca, #a5b4fc);
-  --color-on-accent: #ffffff;
+  --color-on-accent: light-dark(#ffffff, #0a0a0f);
   --color-text-primary: light-dark(#111113, #f0f0f5);
   --color-text-secondary: light-dark(#4a4a52, #b0b0c8);
   --color-text-tertiary: light-dark(#6b6b77, #8a8aa4);

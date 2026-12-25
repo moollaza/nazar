@@ -77,6 +77,7 @@ This project uses the compound engineering skill suite:
 - Requirements docs live in `docs/brainstorms/`
 - Plans live in `docs/plans/`
 - Keep commits short and factual
+- Fix a problem you spot in the PR you are working on, unless it is completely unrelated to the change. Give an unrelated one its own PR or GitHub issue
 - Before merging a PR whose `argos/website` check reports changes, review that build with the Argos MCP. Take the finished build whose head SHA is the PR's head (`getBuild`), open every changed snapshot from `listBuildDiffs` (base, head and diff images), and diff the base and head `.aria.yml` files. Give each snapshot one verdict against the PR's stated intent: intended, regression, or noise. Submit the result with `createReview`: `APPROVE` when every snapshot is intended, otherwise `REJECT`, fix the cause, and review the new build. A new push needs a new review. List the verdicts in the PR description.
 
 ## Issue Tracking
@@ -113,7 +114,7 @@ Every change a user can see gets a design review before it is shown for approval
 - Judge against the current app and macOS conventions (Apple HIG for menu bar extras, menus, and SF Symbols): system text styles, semantic colors, standard control sizes. Where the app differs on purpose, such as fixed text sizes in the panel or colors chosen for contrast, match the app. Keep titles clear of extra controls. Align new elements to the existing columns, spacing, and icon sizes.
 - Every action has a visible control in the panel, a detail view, or Settings: a button, a link, a clickable row, or an item in a menu with a visible button, such as the gear menu. Frequent actions on one service or incident go on its row or in its detail view. Right-click and hover are only shortcuts (HIG, Context menus: "Always make context menu items available in the main interface, too").
 - For a new interaction, render two or three options side by side and review each one. Only the chosen option must pass.
-- The reviewer gives one verdict per screen, state, and theme: `ok`, or `issue` with what is wrong, where, and the fix. Any `issue` that the change causes or makes worse blocks. Fix it, render again, and review again. A problem already on `main` does not block, but needs a GitHub issue.
+- The reviewer gives one verdict per screen, state, and theme: `ok`, or `issue` with what is wrong, where, and the fix. Any `issue` that the change causes or makes worse blocks. Fix it, render again, and review again. Fix a problem already on `main` in the same PR too, unless it is completely unrelated to the change. An unrelated one does not block, but needs its own PR or GitHub issue.
 - List the final verdicts (screen, state, theme, result) in the PR description, next to the before/after images.
 
 ## Deployment

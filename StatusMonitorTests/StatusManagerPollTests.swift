@@ -210,6 +210,27 @@ final class StatusManagerPollTests: XCTestCase {
         XCTAssertNotNil(manager.snapshots[0].error)
     }
 
+    func testLastUpdatedIsSetOnlyByASuccessfulCheck() async throws {
+        let url = URL(string: "https://status.example.com/api/v2/summary.json")!
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy())
+        let provider = Provider(name: "Cloud", baseURL: "https://status.example.com")
+        manager.providers = [provider]
+
+        StubURLProtocol.register(url: url, response: (Data(), 503))
+        for _ in 1...2 {
+            await manager.poll(provider: provider, force: true)
+            XCTAssertNil(manager.snapshots[0].lastUpdated, "Never read, so never updated")
+        }
+
+        StubURLProtocol.register(url: url, response: (operationalJSON, 200))
+        await manager.poll(provider: provider, force: true)
+        let read = try XCTUnwrap(manager.snapshots[0].lastUpdated)
+
+        StubURLProtocol.register(url: url, response: (Data(), 503))
+        await manager.poll(provider: provider, force: true)
+        XCTAssertEqual(manager.snapshots[0].lastUpdated, read)
+    }
+
     // MARK: - Invalid URL
 
     func testPollInvalidURLSetsError() async {
@@ -311,6 +332,26 @@ final class StatusManagerPollTests: XCTestCase {
     }
 
     /// Latitude.sh's incident.io page sends its updates without an `id`.
+    func testPollStatuspageListsEveryIncidentWorstFirst() async {
+        let impacts = ["minor", "minor", "major", "minor", "minor", "minor", "critical", "major"]
+        let incidents = impacts.enumerated().map { i, impact in
+            #"{"id": "i\#(i)", "name": "Incident \#(i)", "status": "investigating", "impact": "\#(impact)", "updated_at": "2026-12-22T12:00:00Z", "incident_updates": []}"#
+        }.joined(separator: ",")
+        let json = #"{"page": {"id": "p", "name": "P", "url": "https://status.example.com"}, "status": {"indicator": "critical", "description": ""}, "components": [], "incidents": [\#(incidents)], "scheduled_maintenances": []}"#
+        let spy = NotificationSpy()
+        let manager = StatusManager(session: makeSession(), notifier: spy)
+        let provider = Provider(name: "P", baseURL: "https://status.example.com")
+        manager.providers = [provider]
+        let url = URL(string: "https://status.example.com/api/v2/summary.json")!
+        StubURLProtocol.register(url: url, response: (operationalJSON, 200))
+        await manager.poll(provider: provider)
+        StubURLProtocol.register(url: url, response: (Data(json.utf8), 200))
+        await manager.poll(provider: provider)
+
+        XCTAssertEqual(manager.snapshots.first?.activeIncidents.map(\.id), ["i6", "i2", "i7", "i0", "i1", "i3", "i4", "i5"])
+        XCTAssertEqual(spy.calls.last?.incident, "Incident 6")
+    }
+
     func testPollStatuspageReadsUpdatesWithoutAnId() async throws {
         let json = #"""
         {
@@ -696,9 +737,9 @@ final class StatusManagerPollTests: XCTestCase {
     }
     // MARK: - RSS item order
 
-    /// Some feeds list items oldest first (Slack's does). The overall status
-    /// must come from the newest item, not the first one in the file.
-    func testRSSStatusComesFromNewestItemWhateverTheFeedOrder() async {
+    /// Some feeds list items oldest first. The newest item is the one believed,
+    /// not the first one in the file.
+    func testRSSFindsTheNewestItemWhateverTheFeedOrder() async {
         let feed = #"""
         <?xml version="1.0" encoding="UTF-8"?>
         <rss version="2.0"><channel><title>Example</title>
@@ -718,7 +759,105 @@ final class StatusManagerPollTests: XCTestCase {
         await manager.poll(provider: provider)
 
         XCTAssertEqual(manager.snapshots.first?.overallStatus, .operational)
-        XCTAssertEqual(manager.snapshots.first?.activeIncidents.map(\.id), ["new", "mid", "old"])
+        XCTAssertEqual(manager.snapshots.first?.activeIncidents.map(\.id), [])
+    }
+
+    // MARK: - RSS open incidents
+
+    private struct FeedItem {
+        let title: String
+        var text = ""
+        let daysAgo: Double
+    }
+
+    /// The snapshot after one poll of a feed with `items`.
+    private func snapshot(ofFeed items: [FeedItem]) async -> ProviderSnapshot? {
+        let clock = Date(timeIntervalSince1970: 1_798_000_000)
+        let xml = items.enumerated().map { index, item in
+            "<entry><title>\(item.title)</title><id>\(index)</id><updated>\(clock.addingTimeInterval(-item.daysAgo * 86_400).ISO8601Format())</updated><summary>\(item.text)</summary></entry>"
+        }.joined()
+        let url = URL(string: "https://status.example.com/feed.atom")!
+        StubURLProtocol.register(url: url, response: (Data("<feed>\(xml)</feed>".utf8), 200))
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy(), defaults: freshDefaults(), now: { clock })
+        manager.snapshots = []
+        let provider = Provider(name: "Example", baseURL: url.absoluteString, type: .rss)
+        manager.providers = [provider]
+        await manager.poll(provider: provider)
+        return manager.snapshots.first
+    }
+
+    func testRSSOlderOpenIncidentCountsWhenANewerOneIsResolved() async {
+        // The markup is from xAI's and MiniMax's feeds.
+        for status in ["&lt;h3&gt;Status: IDENTIFIED&lt;/h3&gt;", "&lt;strong&gt;Status:&lt;/strong&gt; Investigating"] {
+            let snapshot = await snapshot(ofFeed: [
+                FeedItem(title: "Login errors", text: "Status: Resolved", daysAgo: 0.1),
+                FeedItem(title: "Uploads partially unavailable", text: status, daysAgo: 0.5),
+            ])
+            XCTAssertEqual(snapshot?.overallStatus, .partialOutage, status)
+            XCTAssertEqual(snapshot?.activeIncidents.map(\.name), ["Uploads partially unavailable"], "A resolved incident is not active")
+        }
+    }
+
+    func testRSSListsTheWorstOpenIncidentFirst() async {
+        let snapshot = await snapshot(ofFeed: [
+            FeedItem(title: "Slow uploads", text: "Status: Investigating. Degraded performance.", daysAgo: 0.1),
+            FeedItem(title: "Login errors", text: "Status: Investigating. Major outage.", daysAgo: 0.5),
+        ])
+        XCTAssertEqual(snapshot?.overallStatus, .majorOutage)
+        XCTAssertEqual(snapshot?.activeIncidents.map(\.name), ["Login errors", "Slow uploads"])
+    }
+
+    func testRSSStatusLineIsBelievedOverTheText() async {
+        let open = await snapshot(ofFeed: [
+            FeedItem(title: "Degraded performance on chat", text: "Status: Monitoring. We will post again once this is resolved.", daysAgo: 0.1),
+        ])
+        XCTAssertEqual(open?.overallStatus, .degradedPerformance)
+        let vague = await snapshot(ofFeed: [
+            FeedItem(title: "Login errors", text: "Status: Resolved", daysAgo: 0.1),
+            FeedItem(title: "Increased latency", text: "Status: Monitoring. A fix is in place.", daysAgo: 0.5),
+        ])
+        XCTAssertEqual(vague?.overallStatus, .degradedPerformance)
+        let ended = await snapshot(ofFeed: [FeedItem(title: "Database upgrade", text: "Status: Complete", daysAgo: 0.1)])
+        XCTAssertEqual(ended?.overallStatus, .operational)
+    }
+
+    /// Feeds keep old items that never say they ended.
+    func testRSSOlderItemsThatAreNotStatedOpenDoNotCount() async {
+        for leftover in [
+            FeedItem(title: "Critical security patching", text: "Work starts at 9 PM.", daysAgo: 1),
+            // Some feeds post one item per update, each under its own id.
+            FeedItem(title: "Investigating: Major API outage", daysAgo: 0.2),
+            // CloudSigma leaves finished maintenance on this status.
+            FeedItem(title: "Storage cluster maintenance", text: "Status: Monitoring. We are planning an upgrade.", daysAgo: 1),
+        ] {
+            let snapshot = await snapshot(ofFeed: [FeedItem(title: "Resolved: API errors", daysAgo: 0.1), leftover])
+            XCTAssertEqual(snapshot?.overallStatus, .operational, leftover.title)
+            XCTAssertEqual(snapshot?.activeIncidents.map(\.name), [], leftover.title)
+        }
+    }
+
+    func testRSSRecoveryIsNamedAfterTheIncidentThatEnded() async {
+        let url = URL(string: "https://status.example.com/feed.atom")!
+        let spy = NotificationSpy()
+        let manager = StatusManager(session: makeSession(), notifier: spy, defaults: freshDefaults())
+        let provider = Provider(name: "Example", baseURL: url.absoluteString, type: .rss)
+        manager.providers = [provider]
+        for status in ["Investigating", "Resolved"] {
+            let xml = "<feed><entry><title>Login errors</title><id>new</id><updated>2026-12-20T10:00:00Z</updated><summary>Status: Resolved</summary></entry>"
+                + "<entry><title>Slow uploads</title><id>old</id><updated>2026-12-19T10:00:00Z</updated><summary>Status: \(status)</summary></entry></feed>"
+            StubURLProtocol.register(url: url, response: (Data(xml.utf8), 200))
+            await manager.poll(provider: provider, force: true)
+        }
+        XCTAssertEqual(spy.calls.map(\.to), [.operational])
+        XCTAssertEqual(spy.calls.map(\.incident), ["Slow uploads"])
+    }
+
+    func testRSSNewestItemCountsHoweverOldOrVague() async {
+        let old = await snapshot(ofFeed: [FeedItem(title: "Major outage", daysAgo: 90)])
+        XCTAssertEqual(old?.overallStatus, .majorOutage)
+        let vague = await snapshot(ofFeed: [FeedItem(title: "Onboarding access is disabled", daysAgo: 1)])
+        XCTAssertEqual(vague?.overallStatus, .unknown)
+        XCTAssertEqual(vague?.activeIncidents.count, 1)
     }
 }
 

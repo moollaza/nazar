@@ -198,14 +198,14 @@ final class AppleSystemStatusTests: XCTestCase {
         XCTAssertEqual(snapshot.activeIncidents.first?.name, "Shared, Other: Outage")
     }
 
-    func testSeverityIsComputedBeforeIncidentLimitAndSortingIsDeterministic() throws {
+    func testWorstIncidentComesFirstThenTheNewest() throws {
         var events = (0..<5).map { event("Issue", id: "\($0)", start: 1_700_000_000_000 + Double($0) * 1_000) }
         events.append(event("Outage", id: "sixth"))
         let snapshot = try parse(feed([service(events: events)])).applying([])
         XCTAssertEqual(snapshot.overallStatus, .majorOutage)
-        XCTAssertEqual(snapshot.activeIncidents.count, 5)
+        XCTAssertEqual(snapshot.activeIncidents.count, 6)
         XCTAssertEqual(snapshot.activeIncidents.first?.impact, .majorOutage)
-        XCTAssertEqual(snapshot.activeIncidents.dropFirst().map(\.updatedAt), (1...4).reversed().map { Date(timeIntervalSince1970: 1_700_000_000 + Double($0)) })
+        XCTAssertEqual(snapshot.activeIncidents.dropFirst().map(\.updatedAt), (0...4).reversed().map { Date(timeIntervalSince1970: 1_700_000_000 + Double($0)) })
     }
 
     func testUnusableFeedsThrow() {

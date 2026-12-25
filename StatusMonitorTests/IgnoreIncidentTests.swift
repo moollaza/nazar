@@ -252,35 +252,18 @@ final class IgnoreIncidentTests: XCTestCase {
         XCTAssertEqual(hidden(.majorOutage, mild).applying([ignore].compactMap { $0 }).overallStatus, .majorOutage)
     }
 
-    func testIgnoredIncidentsDoNotUseUpTheIncidentLimit() async {
+    func testEveryOpenIncidentIsListed() async {
         let manager = StatusManager(session: makeSession(), notifier: Spy(), defaults: freshDefaults())
         let provider = Provider(name: "Cloud", baseURL: "https://status.example.com")
         manager.providers = [provider]
-        let uae = #"{"id": "i-uae", "name": "UAE region unavailable", "status": "identified", "impact": "major", "updated_at": "2026-09-15T10:00:00Z", "incident_updates": [], "components": [{"id": "uae"}]}"#
-        let newer = (1...ProviderSnapshot.incidentLimit + 1).map { n in
-            #"{"id": "n\#(n)", "name": "Issue \#(n)", "status": "investigating", "impact": "none", "updated_at": "2026-12-19T10:00:00Z", "incident_updates": []}"#
-        }.joined(separator: ",")
-        let component = #"{"id": "uae", "name": "UAE", "status": "major_outage"}"#
-        StubURLProtocol.register(url: summaryURL, response: (summary(components: component, incidents: uae), 200))
+        let ids = (1...14).map { "i\($0)" }
+        StubURLProtocol.register(url: summaryURL, response: (summary(components: component("api", "major_outage"), incidents: ids.map { incidentJSON($0, "major", ["api"]) }.joined(separator: ",")), 200))
         await manager.poll(provider: provider)
-        manager.ignoreIncident("i-uae", for: provider.id)
+        XCTAssertEqual(manager.snapshots[0].activeIncidents.map(\.id), ids)
 
-        // Newer incidents push the ignored one past the limit. It stays
-        // ignored and still doesn't count.
-        StubURLProtocol.register(url: summaryURL, response: (summary(components: component, incidents: newer + "," + uae), 200))
-        await manager.poll(provider: provider)
-        XCTAssertEqual(manager.snapshots[0].overallStatus, .operational)
-        XCTAssertEqual(manager.snapshots[0].ignoredIncidents.map(\.id), ["i-uae"])
-        XCTAssertEqual(manager.snapshots[0].activeIncidents.count, ProviderSnapshot.incidentLimit)
-
-        // Ignoring one of the newer ones makes room for the one that was cut.
-        manager.ignoreIncident("n1", for: provider.id)
-        XCTAssertEqual(manager.snapshots[0].activeIncidents.map(\.id), ["n2", "n3", "n4", "n5", "n6"])
-
-        // Gone from a page that still has many incidents: forgotten.
-        StubURLProtocol.register(url: summaryURL, response: (summary(components: component, incidents: newer), 200))
-        await manager.poll(provider: provider)
-        XCTAssertEqual(manager.providers[0].incidentIgnores.map(\.id), ["n1"])
+        manager.ignoreIncident("i14", for: provider.id)
+        XCTAssertEqual(manager.snapshots[0].activeIncidents.map(\.id), ids.dropLast())
+        XCTAssertEqual(manager.snapshots[0].ignoredIncidents.map(\.id), ["i14"])
     }
 
     func testComponentAnActiveIncidentAlsoListsStillCounts() {
@@ -515,12 +498,12 @@ final class IgnoreIncidentTests: XCTestCase {
     }
 
     func testStoppingAnIgnoreRestoresTheStatusBeforeIt() {
-        let feed = page([:], [incident("new", .degradedPerformance, posted: 200), incident("old", .majorOutage, posted: 100)], rollup: .newestIncident)
-        let ignores = feed.ignoring(feed.activeIncidents[0], with: [])
+        let feed = page([:], [incident("mild", .degradedPerformance, posted: 200), incident("bad", .majorOutage, posted: 100)], rollup: .incidents)
+        let ignores = feed.ignoring(feed.activeIncidents[1], with: [])
         XCTAssertEqual(feed.applying(ignores).overallStatus, .degradedPerformance)
-        let both = feed.ignoring(feed.activeIncidents[1], with: ignores)
+        let both = feed.ignoring(feed.activeIncidents[0], with: ignores)
         XCTAssertEqual(feed.applying(both).overallStatus, .operational)
-        XCTAssertEqual(feed.applying(both.filter { $0.id == "new" }).overallStatus, .degradedPerformance)
+        XCTAssertEqual(feed.applying(both.filter { $0.id == "bad" }).overallStatus, .degradedPerformance)
     }
 
     /// Datadog, PagerDuty and Better Stack stop listing a recovered component.
@@ -602,11 +585,9 @@ final class IgnoreIncidentTests: XCTestCase {
     }
 
     func testIgnoredSlackAndFeedIncidentsComeBackWhenTheyGetWorse() {
-        for rollup in [IncidentRollup.incidents, .newestIncident] {
-            let before = page([:], [incident("a", .degradedPerformance, posted: 100)], rollup: rollup)
-            let later = page([:], [incident("a", .majorOutage, posted: 200)], rollup: rollup)
-            XCTAssertEqual(status(in: before, then: later), .majorOutage)
-        }
+        let before = page([:], [incident("a", .degradedPerformance, posted: 100)], rollup: .incidents)
+        let later = page([:], [incident("a", .majorOutage, posted: 200)], rollup: .incidents)
+        XCTAssertEqual(status(in: before, then: later), .majorOutage)
     }
 
     func testComponentThatBreaksWithNoIncidentCountsBesideAnIgnoredOne() async {
@@ -748,49 +729,23 @@ final class IgnoreIncidentTests: XCTestCase {
 
     // MARK: - Feeds
 
-    func testRSSIgnoreKeepsNewestItemRule() {
-        // Newest event resolved; an older event never got a resolved item.
-        let snapshot = ProviderSnapshot(
-            id: UUID(), name: "Feed", overallStatus: .operational, components: [],
-            activeIncidents: [
-                incident("new", .operational, posted: 300), incident("mid", .degradedPerformance, posted: 200), incident("old", .majorOutage, posted: 100),
-            ],
-            lastUpdated: Date(), error: nil, rollup: .newestIncident)
-        XCTAssertEqual(snapshot.ignoring(["mid"]).overallStatus, .operational)
-        XCTAssertEqual(snapshot.ignoring(["new"]).overallStatus, .operational, "Ignoring must not raise the status")
-    }
-
-    func testRSSIgnoringNewestDoesNotPromoteAWorseOldItem() {
-        let feed = page([:], [incident("new", .degradedPerformance, posted: 200), incident("old", .partialOutage, posted: 100)], rollup: .newestIncident)
-        XCTAssertEqual(feed.ignoring(["new"]).overallStatus, .degradedPerformance)
-        XCTAssertEqual(feed.ignoring(["new", "old"]).overallStatus, .operational)
-    }
-
     /// A feed as it was when the user ignored `a`, then as `later`.
     private func feedStatus(_ before: [IncidentSnapshot], then later: [IncidentSnapshot]) -> ComponentStatus {
-        status(in: page([:], before, rollup: .newestIncident), then: page([:], later, rollup: .newestIncident))
+        status(in: page([:], before, rollup: .incidents), then: page([:], later, rollup: .incidents))
+    }
+
+    func testRSSIgnoringOneIncidentLeavesTheOtherOpenOnes() {
+        let feed = page([:], [incident("new", .degradedPerformance, posted: 200), incident("old", .partialOutage, posted: 100)], rollup: .incidents)
+        XCTAssertEqual(feed.ignoring(["new"]).overallStatus, .partialOutage)
+        XCTAssertEqual(feed.ignoring(["old"]).overallStatus, .degradedPerformance)
+        XCTAssertEqual(feed.ignoring(["new", "old"]).overallStatus, .operational)
     }
 
     func testRSSUpdateToAnIgnoredIncidentCountsOnlyWhenWorse() {
         let a = incident("a", .partialOutage, posted: 100)
         let outage = incident("b", .majorOutage, posted: 200)
         XCTAssertEqual(feedStatus([a], then: [outage, a]), .majorOutage)
-        // The ignored one posts again and is now the newest.
-        XCTAssertEqual(feedStatus([a], then: [incident("a", .partialOutage, posted: 300), outage]), .majorOutage)
-
-        // It gets worse while an older item it was hiding is still listed.
-        let mild = incident("a", .degradedPerformance, posted: 100)
-        let older = incident("old", .partialOutage, posted: 50)
-        XCTAssertEqual(feedStatus([mild, older], then: [incident("a", .majorOutage, posted: 300), older]), .majorOutage)
-    }
-
-    func testRSSHiddenIncidentCountsInFullOnceItIsTheNewest() throws {
-        let mild = incident("a", .degradedPerformance, posted: 100), old = incident("old", .majorOutage, posted: 50)
-        let before = page([:], [mild, old], rollup: .newestIncident)
-        let ignore = IncidentIgnore(mild, in: before)
-        XCTAssertEqual(before.applying([ignore]).overallStatus, .degradedPerformance)
-        let bumped = page([:], [incident("old", .majorOutage, posted: 200), mild], rollup: .newestIncident)
-        XCTAssertEqual(bumped.applying([try XCTUnwrap(ignore.updated(for: bumped))]).overallStatus, .majorOutage)
+        XCTAssertEqual(feedStatus([a], then: [incident("a", .partialOutage, posted: 300)]), .operational)
     }
 
     func testRSSNewOrWorseItemCountsInFullWhateverItsDate() {
@@ -980,18 +935,17 @@ final class IgnoreIncidentTests: XCTestCase {
         let resolved = awsItem("Service is operating normally: Increased Error Rates", 200)
         let december = awsItem("Service disruption: Power Loss", 300)
 
-        func shown(_ items: [RSSItem]) -> ProviderSnapshot { page([:], StatusManager.rssIncidents(from: items, now: Date(timeIntervalSince1970: 400)), rollup: .newestIncident) }
+        func shown(_ items: [RSSItem]) -> ProviderSnapshot { page([:], StatusManager.rssIncidents(from: items, now: Date(timeIntervalSince1970: 400)), rollup: .incidents) }
         let ignore = IncidentIgnore(try XCTUnwrap(shown([june]).activeIncidents.first), in: shown([june]))
         XCTAssertEqual(shown([june]).applying([ignore]).overallStatus, .operational)
 
         let closed = shown([resolved, june]).applying([ignore])
-        XCTAssertEqual(closed.activeIncidents.map(\.id), ["ec2-us-east-1"], "Ended, so nothing is left to ignore")
+        XCTAssertTrue(closed.activeIncidents.isEmpty, "Ended, so it is neither open nor ignored")
         XCTAssertTrue(closed.ignoredIncidents.isEmpty)
-        XCTAssertEqual(closed.activeIncidents[0].impact, .operational)
 
         // The app was closed while it was resolved, so only the new one is seen.
         let later = shown([december, resolved, june]).applying([ignore])
-        XCTAssertEqual(later.activeIncidents.map(\.id), ["ec2-us-east-1", "ec2-us-east-1#1"])
+        XCTAssertEqual(later.activeIncidents.map(\.id), ["ec2-us-east-1"])
         XCTAssertEqual(later.activeIncidents[0].name, "Service disruption: Power Loss (us-east-1)")
         XCTAssertTrue(later.ignoredIncidents.isEmpty, "A new incident in the same region is not ignored")
     }
@@ -1014,7 +968,7 @@ final class IgnoreIncidentTests: XCTestCase {
     }
 
     func testAWSIgnoreDoesNotCarryOverOnceItsPostsLeaveTheFeed() throws {
-        func shown(_ items: [RSSItem]) -> ProviderSnapshot { page([:], StatusManager.rssIncidents(from: items), rollup: .newestIncident) }
+        func shown(_ items: [RSSItem]) -> ProviderSnapshot { page([:], StatusManager.rssIncidents(from: items), rollup: .incidents) }
         let june = [awsItem("Service disruption: Increased Error Rates", 200), awsItem("Service disruption: Increased Error Rates", 100)]
         let before = shown(june)
         let ignore = IncidentIgnore(before.activeIncidents[0], in: before)
@@ -1038,6 +992,8 @@ final class IgnoreIncidentTests: XCTestCase {
         }
         XCTAssertEqual(StatusManager.rssIncidents(from: [update("abc.2", "UPDATE: Networking errors"), update("abc.1", "Networking errors")]).map(\.id),
                        ["tag:status.cloud.google.com,2026:feed:abc"])
+        let resolvedAfter = [update("def.1", "RESOLVED: Storage errors"), update("abc.1", "Networking degraded")]
+        XCTAssertEqual(StatusManager.rssIncidents(from: resolvedAfter).map(\.hasEnded), [true, false], "Google Cloud posts every end")
         let trimble = ["/744598/1687683", "/744598/1687399", "/744553/1687334"].map { RSSItem(title: $0, description: "", guid: $0) }
         XCTAssertEqual(StatusManager.rssIncidents(from: trimble).map(\.id), ["/744598", "/744553"])
     }

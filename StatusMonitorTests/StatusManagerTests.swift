@@ -236,6 +236,15 @@ final class PollErrorTests: XCTestCase {
         }
     }
 
+    func testOnlyAMissingConnectionIsOffline() {
+        for code in [URLError.Code.notConnectedToInternet, .dataNotAllowed] {
+            XCTAssertTrue(PollError.network(code).isOffline)
+        }
+        for error in [PollError.http(503), .network(.networkConnectionLost), .network(.timedOut), .network(.cannotFindHost), .formatNotRecognized] {
+            XCTAssertFalse(error.isOffline, error.message)
+        }
+    }
+
     func testUnknownHostCountsOnlyWhileAnotherServiceWorks() {
         XCTAssertTrue(PollError.network(.cannotFindHost).suggestsWrongEntry(othersWorking: true))
         XCTAssertFalse(PollError.network(.cannotFindHost).suggestsWrongEntry(othersWorking: false))

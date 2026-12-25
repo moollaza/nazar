@@ -164,6 +164,11 @@ final class RSSParserTests: XCTestCase {
         XCTAssertEqual(status, .partialOutage)
     }
 
+    func testHeuristicPartialOutageIsNotMajor() {
+        XCTAssertEqual(StatusManager.rssStatusHeuristic(title: "Partial outage of uploads", description: ""), .partialOutage)
+        XCTAssertEqual(StatusManager.rssStatusHeuristic(title: "Major outage", description: "It began as a partial outage."), .majorOutage)
+    }
+
     func testHeuristicDegraded() {
         let status = StatusManager.rssStatusHeuristic(title: "Degraded API performance", description: "")
         XCTAssertEqual(status, .degradedPerformance)

@@ -130,12 +130,15 @@ struct RSSEventKey {
     /// True when the feed gives each incident a severity: AWS in the title, xAI
     /// in the text. In other feeds the status is guessed from words.
     let statesSeverity: Bool
+    /// True when the feed always posts an incident's end, so one without is open.
+    private var postsEveryEnd: Bool
 
     init(_ item: RSSItem, feed: String) {
         let isXAI = URL(string: feed)?.host == "status.x.ai"
         let awsPrefix = "https://status.aws.amazon.com/#"
         isAWS = item.guid?.hasPrefix(awsPrefix) == true
         statesSeverity = isAWS || isXAI
+        postsEveryEnd = isAWS
         guard let guid = item.guid, !guid.isEmpty else {
             id = [item.title, item.pubDate?.ISO8601Format()].compactMap { $0 }.joined(separator: " ")
             return
@@ -148,6 +151,7 @@ struct RSSEventKey {
         } else if guid.hasPrefix("tag:status.cloud.google.com,"), let dot = guid.lastIndex(of: "."),
                   let feed = guid.range(of: ":feed:"), dot > feed.upperBound {
             id = String(guid[..<dot])
+            postsEveryEnd = true
         } else if let incident = guid.range(of: "^/[0-9]+(?=/[0-9]+$)", options: .regularExpression) {
             id = String(guid[incident])
         } else if isXAI, let product = item.title.range(of: #"^\[[^\]]+\]"#, options: .regularExpression) {
@@ -163,6 +167,10 @@ struct RSSEventKey {
     }
 
     func saysEnded(_ item: RSSItem) -> Bool { status(of: item) == .operational }
+
+    func saysOpen(_ item: RSSItem) -> Bool {
+        !saysEnded(item) && (postsEveryEnd || StatusManager.rssStatesOpen(item.description) == true)
+    }
 
     /// `multipleservices-me-central-1` → `me-central-1`;
     /// `ec2-us-gov-west-1` → `us-gov-west-1`; `route53` → nil.

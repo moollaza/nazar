@@ -1198,6 +1198,14 @@ enum PollError: Error, Equatable {
         }
     }
 
+    /// True when the Mac itself has no connection.
+    var isOffline: Bool {
+        switch self {
+        case .network(.notConnectedToInternet), .network(.dataNotAllowed): return true
+        default: return false
+        }
+    }
+
     /// True when the failure points at the catalog entry (a moved or changed
     /// page) rather than the connection or a temporary fault. An unknown host
     /// also happens offline, so it counts only while another service works.
@@ -1240,7 +1248,8 @@ struct ProviderSnapshot: Identifiable {
     var overallStatus: ComponentStatus
     var components: [ComponentSnapshot]
     var activeIncidents: [IncidentSnapshot]
-    var lastUpdated: Date
+    /// When the page was last read. Nil until a check succeeds.
+    var lastUpdated: Date?
     var error: PollError?
     /// Incidents the user ignored and quiet ones, kept out of `activeIncidents`
     /// and status.
@@ -1260,9 +1269,10 @@ struct ProviderSnapshot: Identifiable {
     /// notifies even when overall status doesn't change.
     var alertsOnNewIncidents = false
 
-    /// The incidents whose arrival notifies on its own, including any past
-    /// `incidentLimit`. Set by `applying`.
-    private(set) var countedIncidents: [IncidentSnapshot] = []
+    /// The incidents whose arrival notifies on its own.
+    var countedIncidents: [IncidentSnapshot] {
+        alertsOnNewIncidents ? activeIncidents : []
+    }
 
     mutating func markUpdatesSeen(_ incidentIds: Set<String>) {
         newUpdateIds.subtract(incidentIds)
@@ -1270,10 +1280,6 @@ struct ProviderSnapshot: Identifiable {
 
     /// How many of the ignored incidents the user chose to ignore.
     var userIgnoredCount: Int { ignoredIncidents.count - autoIgnoredIds.count }
-
-    /// The panel shows at most this many active incidents, plus any quiet ones
-    /// the user chose to count, so each can be ignored again.
-    static let incidentLimit = 5
 
     var hasActiveIncidents: Bool { !activeIncidents.isEmpty }
 
@@ -1288,17 +1294,18 @@ struct ProviderSnapshot: Identifiable {
     }
 
     /// The snapshot to show for a parsed page, whose `activeIncidents` is every
-    /// open incident: the ignored ones move to `ignoredIncidents`, and overall
-    /// status comes from what is left. A page's own rollup can't be used,
-    /// because it counts the ignored incidents too. A quiet incident is ignored
-    /// unless `countedQuiet` has it.
+    /// open incident and, from a feed, the ended ones: those are dropped, the
+    /// ignored ones move to `ignoredIncidents`, and overall status comes from
+    /// what is left. A page's own rollup can't be used, because it counts the
+    /// ignored incidents too. A quiet incident is ignored unless `countedQuiet`
+    /// has it.
     func applying(_ ignores: [IncidentIgnore], countedQuiet: [CountedQuietIncident] = []) -> ProviderSnapshot {
         var result = self
         var active: [IncidentSnapshot] = []
         var inEffect: [IncidentIgnore] = []
         let holding = self.holding(ignores)
-        for incident in activeIncidents {
-            if !incident.hasEnded, let ignore = holding.first(where: { $0.matches(incident) }) {
+        for incident in activeIncidents where !incident.hasEnded {
+            if let ignore = holding.first(where: { $0.matches(incident) }) {
                 result.ignoredIncidents.append(incident)
                 if ignore.hasUnseenUpdate(incident) { result.newUpdateIds.insert(incident.id) }
                 inEffect.append(ignore)
@@ -1309,9 +1316,8 @@ struct ProviderSnapshot: Identifiable {
                 active.append(incident)
             }
         }
-        result.activeIncidents = active.prefix(Self.incidentLimit)
-            + active.dropFirst(Self.incidentLimit).filter { incident in countedQuiet.contains { $0.matches(incident) } }
-        result.countedIncidents = alertsOnNewIncidents ? active.filter { $0.impact != .operational } : []
+        // The first one opens expanded and names the alert. Ties keep the page's order.
+        result.activeIncidents = active.sorted { $0.impact > $1.impact }
         guard !result.ignoredIncidents.isEmpty else { return result }
         let componentMax = (components + unlistedComponents)
             .filter { !isExplained($0, by: result.ignoredIncidents, inEffect, notBy: active) }
@@ -1324,7 +1330,6 @@ struct ProviderSnapshot: Identifiable {
             let newMax = countsNewIncidents ? new.map(\.impact).max() ?? .operational : .operational
             result.overallStatus = min(max(componentMax, newMax), overallStatus)
         case .incidents: result.overallStatus = min(incidentMax, overallStatus)
-        case .newestIncident: result.overallStatus = Self.newestStatus(active, inEffect: inEffect)
         }
         return result
     }
@@ -1368,20 +1373,6 @@ struct ProviderSnapshot: Identifiable {
     func keeping(_ ignores: [IncidentIgnore]) -> [IncidentIgnore] {
         holding(ignores).compactMap { $0.updated(for: self) }
     }
-
-    /// In a feed, the incidents older than this one.
-    fileprivate func incidents(hiddenBy id: String) -> [IncidentSnapshot] {
-        Array(activeIncidents.drop { $0.id != id }.dropFirst())
-    }
-
-    /// The newest remaining incident's status. One the ignored incident was
-    /// hiding counts for no more than the ignored one did: ignoring an incident
-    /// must not make a service look worse.
-    private static func newestStatus(_ active: [IncidentSnapshot], inEffect: [IncidentIgnore]) -> ComponentStatus {
-        guard let newest = active.first else { return .operational }
-        return inEffect.filter { $0.alreadyKnew(newest.id, newest.impact) }
-            .reduce(newest.impact) { min($0, $1.impact) }
-    }
 }
 
 /// One incident the user chose to ignore, and what else was wrong at the time.
@@ -1404,7 +1395,6 @@ struct IncidentIgnore: Codable, Equatable {
     ///   the ones in trouble that no other incident listed
     /// - the page's own status, when nothing it lists explains it
     /// - on a page whose incidents don't count, the other open ones
-    /// - in a feed, the older incidents this one was hiding
     private(set) var known: [String: ComponentStatus]
     /// The latest update the user has seen. Nil in an ignore saved before this
     /// was recorded, until the next poll.
@@ -1421,13 +1411,8 @@ struct IncidentIgnore: Codable, Equatable {
         var trouble = (page.components + page.unlistedComponents)
             .filter { $0.isPage ? incident.isSameKind(as: $0) : incident.couldExplain($0) && !claimed.contains($0.id) }
             .map { ($0.id, $0.status) }
-        switch page.rollup {
-        case .components(countsNewIncidents: true):
+        if page.rollup == .components(countsNewIncidents: true) {
             trouble += page.activeIncidents.filter { $0.id != incident.id && $0.listsComponents }.map { ($0.id, $0.impact) }
-        case .newestIncident:
-            trouble += page.incidents(hiddenBy: id).map { ($0.id, $0.impact) }
-        case .components, .componentsAndIncidents, .incidents:
-            break
         }
         known = Dictionary(trouble.filter { $0.1 != .operational }, uniquingKeysWith: max)
         accept(accountedFor(in: page), in: page)
@@ -1491,10 +1476,9 @@ struct IncidentIgnore: Codable, Equatable {
     /// unless this incident has listed it.
     func updated(for page: ProviderSnapshot) -> IncidentIgnore? {
         guard let incident = page.activeIncidents.first(where: matches) else { return nil }
-        let incidents = page.rollup == .newestIncident ? page.incidents(hiddenBy: id) : page.activeIncidents
         let components = page.components + page.unlistedComponents
         var inTrouble = Set(components.filter { $0.status != .operational }.map(\.id))
-        inTrouble.formUnion(incidents.filter { !$0.hasEnded }.map(\.id))
+        inTrouble.formUnion(page.activeIncidents.map(\.id))
         var result = self
         result.postedAt = incident.updatedAt
         if seen == nil { result.markSeen(incident) }
@@ -1528,9 +1512,6 @@ enum IncidentRollup: Equatable {
     case components(countsNewIncidents: Bool)
     /// Only incidents count. Component statuses are worked out from them.
     case incidents
-    /// Only the newest incident counts. RSS feeds keep old items that never get
-    /// a "resolved" entry, so their status is the newest item's.
-    case newestIncident
 }
 
 struct ComponentSnapshot: Identifiable {
@@ -1575,8 +1556,8 @@ struct IncidentSnapshot: Identifiable {
     let componentIds: [String]
     /// False when the page doesn't say which components the incident affects.
     let listsComponents: Bool
-    /// True for an RSS item that says its incident is over. Feeds keep those,
-    /// while status pages list only open incidents.
+    /// True for an RSS item whose incident is over (`rssIncidents` decides).
+    /// Feeds keep those, while status pages list only open incidents.
     let hasEnded: Bool
     /// True for an open incident with no update for so long that it is ignored
     /// until it gets one, or until the user chooses to count it.

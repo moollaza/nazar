@@ -65,9 +65,8 @@ struct DashboardView: View {
         )
     }
 
-    /// True when every monitored service is unreachable — suggests no connectivity.
     private var isOffline: Bool {
-        !manager.snapshots.isEmpty && manager.snapshots.allSatisfy { $0.error != nil }
+        !manager.snapshots.isEmpty && manager.snapshots.allSatisfy { $0.error?.isOffline == true }
     }
 
     private var mutedIds: Set<UUID> {
@@ -75,8 +74,10 @@ struct DashboardView: View {
     }
 
     /// Providers the user is actively expecting alerts for: not muted, regardless of error state.
+    /// When no page can be read, muted ones count too, so the footer never says "All operational".
     private var visibleSnapshots: [ProviderSnapshot] {
-        manager.snapshots.filter { !mutedIds.contains($0.id) }
+        if manager.snapshots.allSatisfy({ $0.error != nil }) { return manager.snapshots }
+        return manager.snapshots.filter { !mutedIds.contains($0.id) }
     }
 
     /// Nil when there is nothing to count. Maintenance is planned work, not an
@@ -341,7 +342,7 @@ struct DashboardView: View {
                 }
             }
             Spacer()
-            if let lastUpdate = manager.snapshots.map(\.lastUpdated).max() {
+            if let lastUpdate = manager.snapshots.compactMap(\.lastUpdated).max() {
                 // Minute-resolution label (no seconds counter — the ticking
                 // display was distracting). TimelineView re-renders every
                 // 30s so the label stays fresh even if no poll lands.

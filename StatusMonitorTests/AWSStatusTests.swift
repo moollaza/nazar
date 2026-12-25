@@ -251,22 +251,22 @@ final class AWSStatusTests: XCTestCase {
         XCTAssertEqual(AWSStatus.status(ofTitle: "Service is operating normally: Increased Error Rates"), .operational)
     }
 
-    func testAnEventPastThePanelsLimitIsNotNewWhenItMovesUp() async {
+    func testAnEventIsNotNewWhenItMovesUp() async {
         let open = (1...6).map { fresh("ec2-us-east-\($0)", "Service disruption: Power Loss", ago: TimeInterval($0 * 600)) }
         await poll(open)
-        XCTAssertEqual(shown.count, ProviderSnapshot.incidentLimit)
+        XCTAssertEqual(shown.count, 6)
         let updated = [fresh("ec2-us-east-6", "Service disruption: Power Loss", ago: 60)] + open
         await poll(updated)
         await poll([fresh("ec2-us-east-1", "Resolved: Power Loss", ago: 30)] + updated)
         XCTAssertTrue(spy.calls.isEmpty)
     }
 
-    func testACountedQuietEventStaysListedPastThePanelsLimit() async {
+    func testACountedQuietEventIsListed() async {
         let open = (1...5).map { fresh("ec2-us-east-\($0)", "Service disruption: Power Loss", ago: TimeInterval($0 * 600)) } + [quiet]
         await poll(open)
         manager.stopIgnoringIncident("multipleservices-me-central-1", for: provider.id)
-        XCTAssertEqual(shown.count, ProviderSnapshot.incidentLimit + 1)
-        XCTAssertEqual(shown.last?.id, "multipleservices-me-central-1", "So it can be ignored again")
+        XCTAssertEqual(shown.count, 6)
+        XCTAssertTrue(shown.contains { $0.id == "multipleservices-me-central-1" }, "So it can be ignored again")
     }
 
     func testTheWorstEventIsListedFirst() async {

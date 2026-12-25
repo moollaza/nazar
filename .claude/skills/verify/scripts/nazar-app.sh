@@ -52,7 +52,16 @@ responsible_exe() {
   done
 }
 
-alive() { [[ -f "$RUN/$1.pid" ]] && kill -0 "$(cat "$RUN/$1.pid")" 2>/dev/null; }
+# A saved PID can outlive its process and be reused, so check the command too.
+alive() {
+  [[ -f "$RUN/$1.pid" ]] || return 1
+  local command; command=$(ps -p "$(cat "$RUN/$1.pid")" -o command= 2>/dev/null) || return 1
+  case "$1" in
+    app) [[ "$command" == "$EXE"* ]] ;;
+    logstream) [[ "$command" == *"log stream"*"$BID"* ]] ;;
+    *) return 1 ;;
+  esac
+}
 app_pid() { alive app || { echo "verify app is not running; run: nazar-app.sh launch" >&2; exit 1; }; cat "$RUN/app.pid"; }
 run_id() { cat "$RUN/run_id" 2>/dev/null || echo "no-run"; }
 evidence_dir() { local d="$STATE/evidence/$(run_id)"; mkdir -p "$d"; echo "$d"; }
@@ -68,8 +77,8 @@ stop() {
   if alive "$name"; then
     local pid; pid=$(cat "$RUN/$name.pid")
     kill "$pid" 2>/dev/null || true
-    for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
-    kill -9 "$pid" 2>/dev/null || true
+    for _ in $(seq 1 20); do alive "$name" || break; sleep 0.25; done
+    if alive "$name"; then kill -9 "$pid" 2>/dev/null || true; fi
     echo "stopped $name (pid $pid)"
   fi
   rm -f "$RUN/$name.pid"
@@ -95,6 +104,10 @@ build)
 launch)
   [[ -x "$EXE" && -x "$AX" ]] || { echo "nothing built; run: nazar-app.sh build" >&2; exit 1; }
   if alive app; then echo "verify app already running (pid $(cat "$RUN/app.pid")); run quit first" >&2; exit 1; fi
+  # Every checkout's verify build shares one bundle ID, so one saved state.
+  if other=$(pgrep -f '/\.verify/DerivedData/Build/Products/Debug/Nazar\.app/Contents/MacOS/Nazar'); then
+    echo "a verify app from another checkout is running (pid $other); quit it from that checkout first" >&2; exit 1
+  fi
   fresh=0; app_args=()
   while [[ $# -gt 0 ]]; do
     case "$1" in --fresh) fresh=1 ;; --) shift; app_args=("$@"); break ;; *) echo "unknown arg $1" >&2; exit 1 ;; esac
@@ -115,8 +128,8 @@ launch)
       echo "ready: pid $(cat "$RUN/app.pid"), run $(run_id), fresh=$fresh"
       exit 0
     fi
-    alive app || { echo "app exited during launch; see $RUN/stdout.log" >&2; exit 1; }
     sleep 0.5
+    alive app || { echo "app exited during launch; see $RUN/stdout.log" >&2; exit 1; }
   done
   echo "app did not log 'App launch complete' within 30s; see $RUN/app.log" >&2; exit 1
   ;;

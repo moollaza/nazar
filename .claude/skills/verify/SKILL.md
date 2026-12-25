@@ -36,7 +36,7 @@ On a person's own Mac, ask them to reply `go` once they can leave it alone for a
 
 The verify build uses bundle ID `com.moollapps.StatusMonitor.verify`. Its sandbox container, saved services, and log subsystem are all separate from the user's real Nazar (`com.moollapps.StatusMonitor`). Every command targets the PID the script started. Never `pkill Nazar`, never `defaults delete com.moollapps.StatusMonitor`, and never pass `-UITestMode` to the user's installed copy: it wipes that app's saved services.
 
-One verify instance at a time. `launch` refuses if one is running.
+One verify instance at a time, across all checkouts of the repo. `launch` refuses if one is running.
 
 ### Launch
 
@@ -152,7 +152,7 @@ If Playwright's own Chromium is not installed, set `CHROMIUM_PATH` to a Chromium
 
 Evidence: `.verify/evidence/<run>/web-<name>-NN-<label>.png` plus `.aria.yml` (ARIA snapshot) and `web-<name>.log`. `down` does not touch it.
 
-The driver aborts analytics requests (PostHog via `z.usenazar.com`, Fathom) so verification never shows up in production metrics. It fails the run on any other failed request or page error.
+The driver aborts analytics requests (PostHog via `z.usenazar.com`, Fathom) so verification never shows up in production metrics. It fails the run on any other failed request, HTTP error, or page error.
 
 The local server does not apply `_headers`, `_redirects`, or clean URLs (`/privacy`); check those on the PR's preview deployment. Production checks need no server: `curl -sI https://usenazar.com/appcast.xml` must 302 to `github.com/moollaza/nazar/releases/latest/download/appcast.xml`, and `/download` to `Nazar.dmg` in the same place.
 

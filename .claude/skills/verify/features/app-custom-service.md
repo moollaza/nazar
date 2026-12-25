@@ -5,7 +5,7 @@ Users can monitor any supported status page that is not in the catalog by giving
 ## Sub-features
 
 - `custom-open` Settings > `Services` > `Add Custom...` opens the `Add Custom Service` sheet.
-- `custom-reject-http` an `http://` URL shows `URL must be a valid https:// address with a host` and disables `Add`. **[scripted]**
+- `custom-reject-http` an `http://` URL shows `URL must be a valid https:// address with a host` and disables `Add`. Driven by the `custom-accept` journey.
 - `custom-accept` an https status page URL enables `Add`; adding it creates a row that polls. **[scripted]**
 - `custom-type` the `Type` menu lists every type a custom page can have, and the hint under it follows the choice.
 - `custom-cancel` `Cancel` closes the sheet with nothing added.

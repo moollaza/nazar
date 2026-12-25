@@ -254,9 +254,15 @@ case "wait", "gone":
     let wantGone = args[1] == "gone"
     let timeout = args.firstIndex(of: "--timeout").flatMap { Double(args[$0 + 1]) } ?? 10
     let deadline = Date().addingTimeInterval(timeout)
+    // One read can come back partial, so "gone" needs three misses in a row,
+    // each from a read that returned the app's children.
+    var misses = 0
     while Date() < deadline {
         let el = find(args[2], args[3], contains: args.contains("--contains"))
-        if wantGone, el == nil { print("gone \(args[3])"); exit(0) }
+        if wantGone {
+            misses = el == nil && !children(app(args[2])).isEmpty ? misses + 1 : 0
+            if misses == 3 { print("gone \(args[3])"); exit(0) }
+        }
         if !wantGone, let el { print(describe(el)); exit(0) }
         usleep(250_000)
     }

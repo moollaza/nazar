@@ -55,6 +55,10 @@ const log = (s) => { console.log(s); logLines.push(s); };
   page.on('requestfailed', (r) => {
     if (!analytics.test(r.url())) errors.push(`request failed: ${r.url()} (${r.failure()?.errorText})`);
   });
+  // An HTTP error is a completed request, so requestfailed does not report it.
+  page.on('response', (r) => {
+    if (r.status() >= 400 && !analytics.test(r.url())) errors.push(`HTTP ${r.status()} ${r.url()}`);
+  });
   let n = 0;
   const prefix = `web-${name}${mobile ? '-mobile' : ''}`;
   const shot = async (label) => {

@@ -127,8 +127,8 @@ catalog_remove() {
   shot cat-remove
 }
 
-trap '"$N" clean' EXIT
 "$N" launch --fresh || exit 1
+trap '"$N" clean' EXIT
 "$N" doctor || exit 1
 check dash-onboarding onboarding
 check cat-add catalog_add

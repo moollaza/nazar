@@ -6,7 +6,11 @@ ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 RUN="$ROOT/.verify/run"; mkdir -p "$RUN"
 PORT=${2:-4174}   # 4173 belongs to `npm run test:visual`; keep them apart
 URL="http://127.0.0.1:$PORT"
-alive() { [[ -f "$RUN/web.pid" ]] && kill -0 "$(cat "$RUN/web.pid")" 2>/dev/null; }
+# A saved PID can outlive its process and be reused, so check the command too.
+alive() {
+  [[ -f "$RUN/web.pid" ]] || return 1
+  [[ "$(ps -p "$(cat "$RUN/web.pid")" -o command= 2>/dev/null)" == *http.server*"$ROOT/dist"* ]]
+}
 
 case "${1:-}" in
 up)

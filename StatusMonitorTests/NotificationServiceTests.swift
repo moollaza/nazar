@@ -59,9 +59,9 @@ final class NotificationServiceTests: XCTestCase {
     }
 
     func testAnotherIncidentAtTheSameStatusShowsNoArrow() {
-        let req = make(from: .partialOutage, to: .partialOutage, incident: "Service disruption: Power Loss (us-east-1)")
+        let req = make(from: .partialOutage, to: .partialOutage, incident: "EC2 in N. Virginia: Power Loss")
         XCTAssertEqual(req.content.title, "TestService: Partial Outage")
-        XCTAssertEqual(req.content.body, "Another incident: Service disruption: Power Loss (us-east-1)")
+        XCTAssertEqual(req.content.body, "Another incident: EC2 in N. Virginia: Power Loss")
     }
 
     func testBodyRecoveryShowsArrow() {

@@ -21,6 +21,7 @@ struct DashboardView: View {
     @Environment(CatalogStore.self) var catalogStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var onOpenSettings: ((SettingsTab) -> Void)?
+    var onSearchCatalog: ((String) -> Void)?
     @State private var selectedProviderId: UUID?
     @State private var searchText = ""
     @State private var showIssuesOnly = false
@@ -29,7 +30,7 @@ struct DashboardView: View {
 
     /// Most catalog matches to list while filtering; enough to find a service
     /// without pushing the monitored matches out of view.
-    private static let catalogMatchLimit = 6
+    private static let catalogMatchLimit = 8
 
     private var query: String {
         searchText.trimmingCharacters(in: .whitespaces)
@@ -42,7 +43,10 @@ struct DashboardView: View {
     private var filteredSnapshots: [ProviderSnapshot] {
         var result = manager.snapshots
         if !query.isEmpty {
-            result = result.filter { $0.name.localizedCaseInsensitiveContains(query) }
+            let lookup = providersById
+            result = result.filter {
+                $0.name.localizedCaseInsensitiveContains(query) || lookup[$0.id]?.awsScope?.matches(query) == true
+            }
         }
         if showIssuesOnly {
             result = result.filter(needsAttention)
@@ -50,19 +54,20 @@ struct DashboardView: View {
         return result
     }
 
-    /// Catalog services matching the filter text that are not monitored yet.
-    private var catalogMatches: [CatalogEntry] {
-        guard !query.isEmpty else { return [] }
+    /// Catalog services matching the filter text that are not monitored yet, and
+    /// the monitored entry that covers some of the matches.
+    private var catalogMatches: (entries: [CatalogEntry], covering: Provider?) {
+        guard !query.isEmpty else { return ([], nil) }
+        let found = catalogStore.catalog.search(query).map { (entry: $0, provider: Provider(from: $0)) }
+        let covering = manager.providers.first { monitored in found.contains { monitored.covers($0.provider) } }
         let monitored = Set(manager.providers.compactMap(\.catalogEntryId))
-        return Array(
-            catalogStore.catalog.search(query)
-                .lazy
-                .filter { entry in
-                    let candidate = Provider(from: entry)
-                    return !monitored.contains(entry.id) && !manager.providers.contains { $0.watchesSameFeed(as: candidate) }
-                }
-                .prefix(Self.catalogMatchLimit)
-        )
+        let entries = found.lazy
+            .filter { entry, candidate in
+                !monitored.contains(entry.id)
+                    && !manager.providers.contains { $0.watchesSameFeed(as: candidate) || $0.covers(candidate) }
+            }
+            .prefix(Self.catalogMatchLimit).map(\.entry)
+        return (Array(entries), covering)
     }
 
     private var isOffline: Bool {
@@ -112,6 +117,9 @@ struct DashboardView: View {
                     canReport: snapshot.error?.suggestsWrongEntry(
                         othersWorking: manager.snapshots.contains { $0.id != snapshot.id && $0.error == nil }
                     ) ?? false,
+                    awsBoard: provider?.awsScope.map {
+                        AWSServiceBoard(scope: $0, snapshot: snapshot, list: manager.awsServices.list, affected: manager.awsServices.affected)
+                    },
                     onIgnoreIncident: { manager.ignoreIncident($0, for: snapshot.id) },
                     onStopIgnoringIncident: { manager.stopIgnoringIncident($0, for: snapshot.id) },
                     onSeeUpdates: { manager.markUpdatesSeen($0, for: snapshot.id) },
@@ -410,7 +418,7 @@ struct DashboardView: View {
     private var serviceList: some View {
         let lookup = providersById
         let snapshots = sortedSnapshots
-        let matches = catalogMatches
+        let (matches, covering) = catalogMatches
 
         return ScrollView {
             LazyVStack(spacing: 0) {
@@ -419,6 +427,7 @@ struct DashboardView: View {
                     ProviderRowView(
                         snapshot: snapshot,
                         catalogId: provider?.catalogEntryId,
+                        places: provider?.awsScope?.places(of: snapshot.activeIncidents) ?? [],
                         isMuted: provider?.isMuted ?? false,
                         statusPageURL: provider?.externalURL,
                         recoveredAt: manager.recentRecovery(for: snapshot.id),
@@ -457,14 +466,27 @@ struct DashboardView: View {
                     if !matches.isEmpty {
                         SectionHeader(title: "Add from Catalog")
                         ForEach(matches) { entry in
-                            CatalogAddRow(entry: entry) {
+                            CatalogAddRow(entry: entry, detail: entry.awsSummary(monitored: manager.providers, matching: query) ?? entry.category) {
                                 if manager.addProvider(Provider(from: entry)) {
                                     logger.info("Added from dashboard: \(entry.name)")
                                 }
                             }
                         }
                     }
-                    if matches.isEmpty {
+                    if let covering {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(covering.name) includes every AWS area.")
+                                .foregroundStyle(.secondary)
+                            Button("Choose areas in Settings…") { onSearchCatalog?("aws") }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(Color(nsColor: .accessibleLink))
+                        }
+                        .font(.caption)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                    }
+                    if matches.isEmpty && covering == nil {
                         Button {
                             NSWorkspace.shared.open(ServiceRequest.url(name: query))
                         } label: {
@@ -755,6 +777,7 @@ struct SectionHeader: View {
 
 struct CatalogAddRow: View {
     let entry: CatalogEntry
+    let detail: String
     let onAdd: () -> Void
     @State private var isHovered = false
 
@@ -764,7 +787,7 @@ struct CatalogAddRow: View {
                 Text(entry.name)
                     .font(.system(.body, weight: .medium))
                     .lineLimit(1)
-                Text(entry.category)
+                Text(detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -789,7 +812,7 @@ struct CatalogAddRow: View {
         )
         .onHover { isHovered = $0 }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Add \(entry.name), \(entry.category)")
+        .accessibilityLabel("Add \(entry.name), \(detail)")
     }
 }
 
@@ -798,6 +821,9 @@ struct CatalogAddRow: View {
 struct ProviderRowView: View {
     let snapshot: ProviderSnapshot
     var catalogId: String? = nil
+    /// Where the open incidents are, longest wording first. Empty when the
+    /// service has no regions.
+    var places: [String] = []
     var isMuted: Bool = false
     var statusPageURL: URL? = nil
     /// Set while the Recovered badge should show (see StatusManager.recentRecovery).
@@ -850,12 +876,28 @@ struct ProviderRowView: View {
         return false
     }
 
+    /// The regions with an issue, while the row shows one.
+    private var shownPlaces: [String] {
+        if case .issue = rowStatus { return places }
+        return []
+    }
+
     private var nameLine: some View {
         HStack(spacing: 6) {
             Text(snapshot.name)
                 .font(.system(.body, weight: .medium))
                 .lineLimit(1)
                 .truncationMode(.tail)
+
+            if let shortest = shownPlaces.last {
+                ViewThatFits(in: .horizontal) {
+                    ForEach(shownPlaces.dropLast(), id: \.self) { Text($0).fixedSize() }
+                    Text(shortest).lineLimit(1)
+                }
+                .font(.caption2)
+                .foregroundStyle(Color(nsColor: .rowSecondary))
+                .layoutPriority(-1)
+            }
 
             if isMuted {
                 Image(systemName: "speaker.slash.fill")
@@ -880,8 +922,10 @@ struct ProviderRowView: View {
                 .frame(width: RowLayout.symbolWidth)
 
             HistoryNameColumn(display: historyDisplay) { nameLine }
+                // Otherwise the spacer takes half the room and the text is cut.
+                .layoutPriority(1)
 
-            Spacer(minLength: 12)
+            Spacer(minLength: 0)
 
             switch rowStatus {
             case .unavailable:
@@ -925,7 +969,7 @@ struct ProviderRowView: View {
         )
         .onHover { hovering in isHovered = hovering }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(snapshot.name), \(statusLabel)\(isMuted ? ", muted" : "")\(snapshot.userIgnoredCount == 0 ? "" : ", \(ignoredText)")\(historyDisplay.accessibilityText)")
+        .accessibilityLabel("\(snapshot.name), \(statusLabel)\(shownPlaces.first.map { ", \($0)" } ?? "")\(isMuted ? ", muted" : "")\(snapshot.userIgnoredCount == 0 ? "" : ", \(ignoredText)")\(historyDisplay.accessibilityText)")
         .accessibilityHint("Double-click to view details")
         .accessibilityIdentifier("service-row-\(catalogId ?? snapshot.name)")
         .accessibilityAction(named: isMuted ? "Unmute" : "Mute") { onToggleMute?() }

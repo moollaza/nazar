@@ -167,7 +167,9 @@ struct ServiceHistory: Equatable {
     let calendar: Calendar
     private let firstDay: Date
 
-    init(intervals: [IncidentInterval], now: Date, calendar: Calendar = .current) {
+    /// `current` is what is wrong now. The page's history can be an hour behind
+    /// its status, or leave out what isn't an incident.
+    init(intervals: [IncidentInterval], current: HistorySeverity? = nil, now: Date, calendar: Calendar = .current) {
         self.now = now
         self.calendar = calendar
         let today = calendar.startOfDay(for: now)
@@ -176,15 +178,20 @@ struct ServiceHistory: Equatable {
         let dayStarts = (0...Self.dayCount).map { calendar.date(byAdding: .day, value: $0, to: firstDay) ?? firstDay }
 
         // An open incident runs until now.
-        let closed = intervals.map { (start: $0.start, end: min($0.end ?? now, now), severity: $0.severity, runStart: $0.runStart) }
+        var closed = intervals.map { (start: $0.start, end: min($0.end ?? now, now), severity: $0.severity, runStart: $0.runStart) }
             .filter { $0.end > $0.start }
+        if let current, !closed.contains(where: { $0.end > today && $0.severity >= min(current, .minor) }) {
+            closed.append((start: max(now.addingTimeInterval(-60), today), end: now, severity: current, runStart: nil))
+        }
 
-        days = (0..<Self.dayCount).map { i in
+        var days = (0..<Self.dayCount).map { i in
             closed
                 .filter { $0.start < dayStarts[i + 1] && $0.end > dayStarts[i] }
                 .map(\.severity)
                 .max() ?? .clear
         }
+        days[Self.dayCount - 1] = max(days[Self.dayCount - 1], current ?? .clear)
+        self.days = days
 
         let incidents = closed.filter { $0.severity != .maintenance }
         let inStrip = incidents.filter { $0.end > firstDay }

@@ -22,6 +22,22 @@ final class ServiceHistoryTests: XCTestCase {
         IncidentInterval(start: date(start), end: end.map(date), severity: severity)
     }
 
+    func testAnIssueThatTheHistoryDoesNotHaveYetShowsToday() {
+        func history(_ intervals: [IncidentInterval], _ current: HistorySeverity?) -> ServiceHistory {
+            ServiceHistory(intervals: intervals, current: current, now: now, calendar: calendar)
+        }
+        XCTAssertEqual(history([], nil).days.last, .clear)
+        let new = history([], .minor)
+        XCTAssertEqual(new.days.last, .minor)
+        XCTAssertEqual(new.days.dropLast().max(), .clear)
+        XCTAssertEqual(new.issueCount, 1, "The count agrees with the bar")
+        XCTAssertEqual(history([], .maintenance).issueCount, 0)
+
+        let known = IncidentInterval(start: now.addingTimeInterval(-600), end: nil, severity: .minor)
+        XCTAssertEqual(history([known], .major).days.last, .major)
+        XCTAssertEqual(history([known], .major).issueCount, 1, "It is the same incident")
+    }
+
     func testEmptyHistoryIsAllClearAndFullyIncidentFree() {
         let h = history([])
         XCTAssertEqual(h.days.count, 28)
@@ -228,7 +244,8 @@ final class ServiceHistoryTests: XCTestCase {
         func feed(_ id: String) -> HistoryFeed? {
             Catalog.bundled.entries.first { $0.id == id }.flatMap { Provider(from: $0).historyFeed }
         }
-        XCTAssertEqual(feed("aws"), .aws)
+        XCTAssertEqual(feed("aws"), .aws(.everywhere))
+        XCTAssertEqual(feed("aws-eu"), .aws(.area(.europe)))
         XCTAssertEqual(feed("gcp"), .googleCloud(productIds: nil))
         XCTAssertEqual(feed("slack"), .slack)
         guard case .googleCloud(let products?) = feed("google-cloud-vertex-ai-gemini-api") else { return XCTFail("Vertex AI is not scoped") }

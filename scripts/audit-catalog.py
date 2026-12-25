@@ -33,6 +33,7 @@ import argparse
 import gzip
 import json
 import pathlib
+import re
 import ssl
 import sys
 import time
@@ -93,16 +94,59 @@ GOOGLE_CLOUD = "https://status.cloud.google.com"
 SLACK_HISTORY = "https://slack-status.com/api/v2.0.0/history"
 
 
+# The feed that sets AWS's status, and the files behind the app's service list.
+# Keep in step with AWSStatus and AWSArea. AWS doesn't document the files.
+AWS_FEED = "https://status.aws.amazon.com/rss/all.rss"
+AWS_SERVICES = "https://servicedata-us-east-1-prod.s3.amazonaws.com/services.json"
+AWS_CURRENT_EVENTS = "https://health.aws.amazon.com/public/currentevents"
+AWS_AREAS = {"AF", "AP", "EU", "GC", "ME", "NA", "SA"}
+AWS_AREA_BY_PREFIX = {
+    "us": "NA", "ca": "NA", "mx": "NA", "eu": "EU", "ap": "AP", "me": "ME", "il": "ME", "sa": "SA", "af": "AF",
+}
+AWS_STATUS_SWIFT = pathlib.Path(__file__).resolve().parent.parent / "Services" / "AWSStatus.swift"
+
+
+def aws_region_names():
+    """The region ids in the app's name table, AWSRegion.names."""
+    return set(re.findall(r'^\s+"([a-z-]+-\d+)": "', AWS_STATUS_SWIFT.read_text(encoding="utf-8"), re.M))
+
+
+def aws_services_problem(services, events):
+    """What the app would misread in AWS's service list or open events, or None."""
+    if not isinstance(services, list) or not services or not all({"service", "service_name", "locale"} <= s.keys() for s in services):
+        return "AWS service list has a new shape"
+    named = aws_region_names()
+    for s in services:
+        region = s.get("region_id")
+        if not region:
+            if "GC" in s["locale"]:
+                return f"AWS service {s['service']} is global and in GovCloud, which the app leaves out"
+            continue
+        if not s["service"].endswith("-" + region):
+            return f"AWS service key {s['service']} doesn't end in its region"
+        area = "GC" if region.startswith("us-gov-") else AWS_AREA_BY_PREFIX.get(region.split("-")[0])
+        if s["locale"] != [area]:
+            return f"AWS region {region} is in {s['locale']}, not {area}: update AWSRegion.area"
+        if region not in named:
+            return f"AWS region {region} ({s.get('region_name')}) has no name in AWSRegion.names"
+    if not isinstance(events, list) or not all({"service", "impacted_services"} <= e.keys() for e in events):
+        return "AWS current events have a new shape"
+    if not all(i.get("current") in ("0", "1", "2", "3") for e in events for i in e["impacted_services"].values()):
+        return "AWS current events have a new level"
+    return None
+
+
 def history_problem(entry, get):
-    """What is wrong with the entry's separate history file, or None."""
+    """What is wrong with the files the app reads apart from the entry's status, or None."""
     base = entry["base_url"].rstrip("/")
-    if base == "https://status.aws.amazon.com/rss/all.rss":
+    if base == AWS_FEED:
         history = get(AWS_HISTORY)
         events = [e for group in history.values() for e in group] if isinstance(history, dict) else []
         if not events or not all({"arn", "summary", "event_log"} <= e.keys() for e in events):
             return "AWS history file has a new shape"
         if not all({"status", "timestamp"} <= u.keys() for e in events for u in e["event_log"]):
             return "AWS history updates have a new shape"
+        return aws_services_problem(get(AWS_SERVICES), get(AWS_CURRENT_EVENTS))
     elif base.startswith(GOOGLE_CLOUD + "/"):
         if not all({"begin", "affected_products"} <= i.keys() for i in get(GOOGLE_CLOUD + "/incidents.json")):
             return "Google Cloud incidents.json has a new shape"
@@ -124,6 +168,8 @@ def endpoint(entry):
         return SLACK_CURRENT
     if entry["type"] == "statusio":
         return f"https://api.status.io/1.0/status/{entry.get('page_id')}"
+    if entry["type"] == "aws":
+        return AWS_FEED
     return {
         "statuspage": base + "/api/v2/summary.json",
         "betterstack": base + "/index.json",
@@ -164,8 +210,11 @@ def check(entry, ctx, timeout=20):
         if problem:
             return False, problem, KIND_MALFORMED
 
+        if entry["type"] == "aws" and not (len(entry.get("component_ids", [])) == 1 and set(entry["component_ids"]) <= AWS_AREAS):
+            return False, "component_ids must be one AWS area code", KIND_MALFORMED
+
         # RSS/Atom entries serve a feed, not JSON.
-        if entry["type"] == "rss":
+        if entry["type"] in ("rss", "aws"):
             head = data[:400].lstrip()
             if head.startswith(b"<?xml") or b"<rss" in head or b"<feed" in head:
                 return True, "feed", None

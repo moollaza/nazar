@@ -24,10 +24,10 @@ final class HistoryStore {
     /// drops history that no longer applies.
     private var builtFor: [UUID: Provider] = [:]
 
-    func history(for id: UUID, now: Date) -> ServiceHistory? {
+    func history(for id: UUID, current: HistorySeverity? = nil, now: Date) -> ServiceHistory? {
         guard let intervals = intervals[id], let currentAt = currentAt[id],
               now.timeIntervalSince(currentAt) <= Self.maxAge else { return nil }
-        return ServiceHistory(intervals: intervals, now: now)
+        return ServiceHistory(intervals: intervals, current: current, now: now)
     }
 
     /// True until the first fetch of a history feed ends.
@@ -100,7 +100,7 @@ final class HistoryStore {
             }
             // AWS rewrites its file every few minutes, so an old one means it
             // moved. Other feeds can stay unchanged for as long as nothing breaks.
-            let written = feed == .aws ? http.value(forHTTPHeaderField: "Last-Modified").flatMap(StatusDate.parseHTTP) : nil
+            let written = feed.url == AWSStatus.historyURL ? http.value(forHTTPHeaderField: "Last-Modified").flatMap(StatusDate.parseHTTP) : nil
             return (try feed.intervals(from: data, now: now), written ?? now)
         } catch {
             logger.warning("History fetch failed for \(name): \(error.localizedDescription)")

@@ -29,11 +29,17 @@
 		C0FFEE0000000000000HIST06 /* HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST08 /* HistoryStore.swift */; };
 		C0FFEE0000000000000HFED06 /* HistoryFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HFED08 /* HistoryFeed.swift */; };
 		C0FFEE0000000000000AWSS06 /* AWSStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000AWSS08 /* AWSStatus.swift */; };
+		C0FFEE0000000000000AWSV06 /* AWSServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000AWSV08 /* AWSServices.swift */; };
+		C0FFEE0000000000000AWSN06 /* AWSAnnouncements.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000AWSN08 /* AWSAnnouncements.swift */; };
 		C0FFEE0000000000000HIST07 /* HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST08 /* HistoryStore.swift */; };
 		C0FFEE0000000000000HFED07 /* HistoryFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HFED08 /* HistoryFeed.swift */; };
 		C0FFEE0000000000000AWSS07 /* AWSStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000AWSS08 /* AWSStatus.swift */; };
+		C0FFEE0000000000000AWSV07 /* AWSServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000AWSV08 /* AWSServices.swift */; };
+		C0FFEE0000000000000AWSN07 /* AWSAnnouncements.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000AWSN08 /* AWSAnnouncements.swift */; };
 		C0FFEE0000000000000HIST09 /* HistoryStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST11 /* HistoryStripView.swift */; };
+		C0FFEE0000000000000AWVW09 /* AWSServicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000AWVW11 /* AWSServicesView.swift */; };
 		C0FFEE0000000000000HIST10 /* HistoryStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST11 /* HistoryStripView.swift */; };
+		C0FFEE0000000000000AWVW10 /* AWSServicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000AWVW11 /* AWSServicesView.swift */; };
 		C0FFEE0000000000000HIST01 /* ServiceHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST03 /* ServiceHistory.swift */; };
 		C0FFEE0000000000000HIST02 /* ServiceHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST03 /* ServiceHistory.swift */; };
 		C0FFEE0000000000000HIST04 /* ServiceHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST05 /* ServiceHistoryTests.swift */; };
@@ -57,6 +63,7 @@
 		BB0000010000000500INCTS1 /* IncidentTimestampTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000010000000600INCTS1 /* IncidentTimestampTests.swift */; };
 		BB0000010000000500IGNIN1 /* IgnoreIncidentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000010000000600IGNIN1 /* IgnoreIncidentTests.swift */; };
 		BB0000010000000500AWSST1 /* AWSStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000010000000600AWSST1 /* AWSStatusTests.swift */; };
+		BB0000010000000500AWSAR1 /* AWSAreaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000010000000600AWSAR1 /* AWSAreaTests.swift */; };
 		BB00000100000007000PRVTF /* ProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000008000PRVTF /* ProviderTests.swift */; };
 		BB00000100000009000RSSTF /* RSSParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000010000000A000RSSTF /* RSSParserTests.swift */; };
 		BB0000010000000B000SMGTF /* StatusManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000010000000C000SMGTF /* StatusManagerTests.swift */; };
@@ -119,7 +126,10 @@
 		C0FFEE0000000000000HIST08 /* HistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStore.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000HFED08 /* HistoryFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryFeed.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000AWSS08 /* AWSStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWSStatus.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000AWSV08 /* AWSServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWSServices.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000AWSN08 /* AWSAnnouncements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWSAnnouncements.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000HIST11 /* HistoryStripView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStripView.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000AWVW11 /* AWSServicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWSServicesView.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000HIST03 /* ServiceHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceHistory.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000HIST05 /* ServiceHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceHistoryTests.swift; sourceTree = "<group>"; };
 		8673B2752F884C760063B14E /* StatusManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusManager.swift; sourceTree = "<group>"; };
@@ -143,6 +153,7 @@
 		BB0000010000000600INCTS1 /* IncidentTimestampTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncidentTimestampTests.swift; sourceTree = "<group>"; };
 		BB0000010000000600IGNIN1 /* IgnoreIncidentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IgnoreIncidentTests.swift; sourceTree = "<group>"; };
 		BB0000010000000600AWSST1 /* AWSStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWSStatusTests.swift; sourceTree = "<group>"; };
+		BB0000010000000600AWSAR1 /* AWSAreaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWSAreaTests.swift; sourceTree = "<group>"; };
 		BB00000100000008000PRVTF /* ProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderTests.swift; sourceTree = "<group>"; };
 		BB0000010000000A000RSSTF /* RSSParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RSSParserTests.swift; sourceTree = "<group>"; };
 		BB0000010000000C000SMGTF /* StatusManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusManagerTests.swift; sourceTree = "<group>"; };
@@ -277,6 +288,8 @@
 				C0FFEE0000000000000HIST08 /* HistoryStore.swift */,
 				C0FFEE0000000000000HFED08 /* HistoryFeed.swift */,
 				C0FFEE0000000000000AWSS08 /* AWSStatus.swift */,
+				C0FFEE0000000000000AWSV08 /* AWSServices.swift */,
+				C0FFEE0000000000000AWSN08 /* AWSAnnouncements.swift */,
 				8E5A2340904F9E21F99F7E08 /* Updater.swift */,
 			);
 			path = Services;
@@ -287,6 +300,7 @@
 			children = (
 				8673B2792F884C760063B14E /* DashboardView.swift */,
 				C0FFEE0000000000000HIST11 /* HistoryStripView.swift */,
+				C0FFEE0000000000000AWVW11 /* AWSServicesView.swift */,
 				AA00000100000009000FBVEW /* FeedbackView.swift */,
 				AA0000010000000B000SDVEW /* ServiceDetailView.swift */,
 				8673B27A2F884C760063B14E /* SettingsView.swift */,
@@ -323,6 +337,7 @@
 				BB0000010000000600INCTS1 /* IncidentTimestampTests.swift */,
 				BB0000010000000600IGNIN1 /* IgnoreIncidentTests.swift */,
 				BB0000010000000600AWSST1 /* AWSStatusTests.swift */,
+				BB0000010000000600AWSAR1 /* AWSAreaTests.swift */,
 				BB00000100000008000PRVTF /* ProviderTests.swift */,
 				BB0000010000000A000RSSTF /* RSSParserTests.swift */,
 				BB0000010000000C000SMGTF /* StatusManagerTests.swift */,
@@ -536,7 +551,10 @@
 				C0FFEE0000000000000HIST06 /* HistoryStore.swift in Sources */,
 				C0FFEE0000000000000HFED06 /* HistoryFeed.swift in Sources */,
 				C0FFEE0000000000000AWSS06 /* AWSStatus.swift in Sources */,
+				C0FFEE0000000000000AWSV06 /* AWSServices.swift in Sources */,
+				C0FFEE0000000000000AWSN06 /* AWSAnnouncements.swift in Sources */,
 				C0FFEE0000000000000HIST09 /* HistoryStripView.swift in Sources */,
+				C0FFEE0000000000000AWVW09 /* AWSServicesView.swift in Sources */,
 				3B448DA27864F6F2DA6FA63B /* FeedbackView.swift in Sources */,
 				397E0F7904B2A749D4388081 /* ServiceDetailView.swift in Sources */,
 				957E228354DC8AD60E450400 /* Updater.swift in Sources */,
@@ -564,7 +582,10 @@
 				C0FFEE0000000000000HIST07 /* HistoryStore.swift in Sources */,
 				C0FFEE0000000000000HFED07 /* HistoryFeed.swift in Sources */,
 				C0FFEE0000000000000AWSS07 /* AWSStatus.swift in Sources */,
+				C0FFEE0000000000000AWSV07 /* AWSServices.swift in Sources */,
+				C0FFEE0000000000000AWSN07 /* AWSAnnouncements.swift in Sources */,
 				C0FFEE0000000000000HIST10 /* HistoryStripView.swift in Sources */,
+				C0FFEE0000000000000AWVW10 /* AWSServicesView.swift in Sources */,
 				AA00000100000008000FBVEW /* FeedbackView.swift in Sources */,
 				AA0000010000000A000SDVEW /* ServiceDetailView.swift in Sources */,
 				5E78E9B13137F424A29A369F /* Updater.swift in Sources */,
@@ -592,6 +613,7 @@
 				BB0000010000000500INCTS1 /* IncidentTimestampTests.swift in Sources */,
 				BB0000010000000500IGNIN1 /* IgnoreIncidentTests.swift in Sources */,
 				BB0000010000000500AWSST1 /* AWSStatusTests.swift in Sources */,
+				BB0000010000000500AWSAR1 /* AWSAreaTests.swift in Sources */,
 				BB00000100000007000PRVTF /* ProviderTests.swift in Sources */,
 				BB00000100000009000RSSTF /* RSSParserTests.swift in Sources */,
 				BB0000010000000B000SMGTF /* StatusManagerTests.swift in Sources */,

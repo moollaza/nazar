@@ -40,6 +40,7 @@ enum SettingsTab: String, CaseIterable {
 /// even when the settings window was already open.
 enum SettingsInitialTab {
     static var value: SettingsTab = .services
+    static var catalogSearch = ""
 }
 
 extension Notification.Name {
@@ -49,6 +50,7 @@ extension Notification.Name {
 struct SettingsView: View {
     @Environment(StatusManager.self) var manager
     @State private var selectedTab: SettingsTab = SettingsInitialTab.value
+    @State private var catalogSearch = SettingsInitialTab.catalogSearch
 
     var body: some View {
         NavigationSplitView {
@@ -64,8 +66,9 @@ struct SettingsView: View {
                     ServicesSettingsView(onAddServices: { selectedTab = .catalog })
                         .environment(manager)
                 case .catalog:
-                    CatalogSettingsView()
+                    CatalogSettingsView(searchText: $catalogSearch)
                         .environment(manager)
+                        .onDisappear { catalogSearch = "" }
                 case .preferences:
                     PreferencesSettingsView()
                 case .feedback:
@@ -84,6 +87,10 @@ struct SettingsView: View {
             if let tab = note.userInfo?["tab"] as? SettingsTab {
                 selectedTab = tab
             }
+            if !SettingsInitialTab.catalogSearch.isEmpty { catalogSearch = SettingsInitialTab.catalogSearch }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+            if !(note.object is FloatingPanel) { manager.forgetReplacedAWSAreas() }
         }
     }
 }
@@ -314,7 +321,7 @@ struct AddCustomServiceView: View {
 struct CatalogSettingsView: View {
     @Environment(StatusManager.self) var manager
     @Environment(CatalogStore.self) var catalogStore
-    @State private var searchText = ""
+    @Binding var searchText: String
     @State private var selectedCategory: String? = nil
     @State private var visibleCount = 100
     @State private var suggestions: [CatalogEntry] = []
@@ -502,15 +509,20 @@ struct CatalogSettingsView: View {
     @ViewBuilder
     private func catalogToggle(for entry: CatalogEntry) -> some View {
         let isMonitored = monitoredIds.contains(entry.id)
+        let isIncluded = manager.providers.contains { $0.covers(Provider(from: entry)) }
         HStack {
             Toggle(isOn: Binding(
-                get: { isMonitored },
+                get: { isMonitored || isIncluded },
                 set: { newValue in
                     if newValue {
                         manager.addProvider(Provider(from: entry))
                         logger.info("Added from catalog: \(entry.name)")
                     } else if let provider = manager.providers.first(where: { $0.catalogEntryId == entry.id }) {
-                        manager.removeProvider(provider)
+                        if provider.awsScope == .everywhere {
+                            manager.removeAllOfAWS(provider)
+                        } else {
+                            manager.removeProvider(provider)
+                        }
                         logger.info("Removed from catalog: \(entry.name)")
                     }
                 }
@@ -518,14 +530,16 @@ struct CatalogSettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.name)
                         .font(.body)
-                    if let host = URL(string: entry.baseURL)?.host {
-                        Text(host)
+                        .foregroundStyle(isIncluded ? .secondary : .primary)
+                    if let detail = entry.awsSummary(monitored: manager.providers, matching: searchText) ?? URL(string: entry.baseURL)?.host {
+                        Text(detail)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
             .toggleStyle(.checkbox)
+            .disabled(isIncluded)
             .accessibilityIdentifier("catalog-toggle-\(entry.id)")
 
             Spacer()

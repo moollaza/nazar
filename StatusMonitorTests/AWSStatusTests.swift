@@ -154,7 +154,7 @@ final class AWSStatusTests: XCTestCase {
         await poll([quiet])
         await poll([fresh("ec2-us-east-1", "Service impact: Increased Error Rates"), quiet])
         XCTAssertEqual(status, .degradedPerformance)
-        XCTAssertEqual(spy.calls, [.init(from: .operational, to: .degradedPerformance, incident: "Service impact: Increased Error Rates (us-east-1)")])
+        XCTAssertEqual(spy.calls, [.init(from: .operational, to: .degradedPerformance, incident: "EC2 in N. Virginia: Increased Error Rates")])
     }
 
     func testAnOlderOpenEventStillCountsUnderANewerMilderOne() async {
@@ -169,7 +169,7 @@ final class AWSStatusTests: XCTestCase {
 
         let second = fresh("s3-eu-west-1", "Service disruption: Increased Error Rates", ago: 60)
         await poll([second, first])
-        XCTAssertEqual(spy.calls, [.init(from: .partialOutage, to: .partialOutage, incident: "Service disruption: Increased Error Rates (eu-west-1)")])
+        XCTAssertEqual(spy.calls, [.init(from: .partialOutage, to: .partialOutage, incident: "S3 in Ireland: Increased Error Rates")])
 
         await poll([fresh("s3-eu-west-1", "Service disruption: Increased Error Rates", ago: 10), second, first])
         XCTAssertEqual(spy.calls.count, 1, "An update to a known event is not new")
@@ -193,7 +193,7 @@ final class AWSStatusTests: XCTestCase {
         await poll([resolved, other, first])
         XCTAssertTrue(spy.calls.isEmpty, "The other event keeps the status where it was")
         await poll([fresh("ec2-us-east-1", "Service impact: Power Loss", ago: 60), resolved, other, first])
-        XCTAssertEqual(spy.calls.map(\.incident), ["Service impact: Power Loss (us-east-1)"])
+        XCTAssertEqual(spy.calls.map(\.incident), ["EC2 in N. Virginia: Power Loss"])
     }
 
     func testAnIgnoredEventDoesNotAlertAndTheRestStillCount() async {
@@ -224,14 +224,14 @@ final class AWSStatusTests: XCTestCase {
         await poll([quiet])
         await poll([fresh("multipleservices-me-central-1", "Service disruption: Increased Error Rates"), quiet])
         XCTAssertEqual(status, .partialOutage)
-        XCTAssertEqual(spy.calls.map(\.incident), ["Service disruption: Increased Error Rates (me-central-1)"])
+        XCTAssertEqual(spy.calls.map(\.incident), ["Multiple services in UAE: Increased Error Rates"])
     }
 
     func testAResolvedEventAnnouncesTheRecovery() async {
         let open = fresh("ec2-us-east-1", "Service impact: Launch Failures", ago: 3600)
         await poll([open, quiet])
         await poll([fresh("ec2-us-east-1", "Resolved: Launch Failures", ago: 60), open, quiet])
-        XCTAssertEqual(spy.calls, [.init(from: .degradedPerformance, to: .operational, incident: "Resolved: Launch Failures (us-east-1)")])
+        XCTAssertEqual(spy.calls, [.init(from: .degradedPerformance, to: .operational, incident: "EC2 in N. Virginia: Launch Failures")])
         await poll([quiet])
         XCTAssertEqual(spy.calls.count, 1)
     }
@@ -297,7 +297,7 @@ final class AWSStatusTests: XCTestCase {
         await poll([other, old])
         clock = old.date.addingTimeInterval(AWSStatus.quietPeriod + 60)
         await poll([fresh("s3-eu-west-1", "Resolved: Latency", ago: 30), other, old])
-        XCTAssertEqual(spy.calls, [.init(from: .degradedPerformance, to: .operational, incident: "Resolved: Latency (eu-west-1)")])
+        XCTAssertEqual(spy.calls, [.init(from: .degradedPerformance, to: .operational, incident: "S3 in Ireland: Latency")])
         XCTAssertNotNil(manager.recentRecovery(for: provider.id))
     }
 
@@ -335,14 +335,14 @@ final class AWSStatusTests: XCTestCase {
     func testSeveralNewEventsInOnePollAreCounted() async {
         await poll([quiet])
         await poll([fresh("ec2-us-east-1", "Service impact: Power Loss"), fresh("s3-eu-west-1", "Service impact: Latency", ago: 700), quiet])
-        XCTAssertEqual(spy.calls.map(\.incident), ["Service impact: Power Loss (us-east-1) (+1 more)"])
+        XCTAssertEqual(spy.calls.map(\.incident), ["EC2 in N. Virginia: Power Loss (+1 more)"])
     }
 
     // MARK: - History
 
     private func history(_ events: String, encoding: String.Encoding = .utf16) throws -> [IncidentInterval] {
         let data = try XCTUnwrap("{\"ec2-us-east-1\": [\(events)], \"rds-us-east-1\": [\(events)]}".data(using: encoding))
-        return try HistoryFeed.aws.intervals(from: data, now: clock)
+        return try HistoryFeed.aws(.everywhere).intervals(from: data, now: clock)
     }
 
     private func event(_ summary: String, _ updates: [(status: String, date: Date)]) -> String {
@@ -354,7 +354,7 @@ final class AWSStatusTests: XCTestCase {
         let start = clock.addingTimeInterval(-5 * day), end = clock.addingTimeInterval(-4 * day)
         let resolved = event("[RESOLVED] Increased Error Rates", [("1", start), ("3", start.addingTimeInterval(60)), ("0", end)])
         for encoding in [String.Encoding.utf16, .utf8] {
-            XCTAssertEqual(try history(resolved, encoding: encoding), [IncidentInterval(start: start, end: end, severity: .major)])
+            XCTAssertEqual(try history(resolved, encoding: encoding), [IncidentInterval(start: start, end: end, severity: .minor)])
         }
     }
 
@@ -367,7 +367,7 @@ final class AWSStatusTests: XCTestCase {
     func testHistoryAppliesTheQuietPeriod() throws {
         let march = clock.addingTimeInterval(-290 * day), recent = clock.addingTimeInterval(-3 * day)
         XCTAssertEqual(try history(event("Region Availability", [("3", march)])),
-                       [IncidentInterval(start: march, end: march.addingTimeInterval(AWSStatus.quietPeriod), severity: .major)])
+                       [IncidentInterval(start: march, end: march.addingTimeInterval(AWSStatus.quietPeriod), severity: .minor)])
 
         // A new update colours the days since, not the months between.
         XCTAssertEqual(try history(event("Region Availability", [("3", march), ("2", recent)])).last,
@@ -381,6 +381,6 @@ final class AWSStatusTests: XCTestCase {
     }
 
     func testHistoryWithAnotherShapeFails() {
-        XCTAssertThrowsError(try HistoryFeed.aws.intervals(from: Data(#"{"events": {"a": 1}}"#.utf8), now: clock))
+        XCTAssertThrowsError(try HistoryFeed.aws(.everywhere).intervals(from: Data(#"{"events": {"a": 1}}"#.utf8), now: clock))
     }
 }

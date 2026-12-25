@@ -86,6 +86,8 @@ func find(_ pidArg: String, _ label: String, contains: Bool) -> AXUIElement? {
     var hit: AXUIElement?
     walk(app(pidArg)) { el, _ in
         let ls = labels(el)
+        // Items of a closed menu have no size. The hidden main menu has its own "Settings…".
+        if str(el, kAXRoleAttribute) == kAXMenuItemRole, frame(el)?.isEmpty != false { return true }
         if ls.contains(where: { contains ? $0.localizedCaseInsensitiveContains(label) : $0 == label }) {
             hit = el
             return false
@@ -107,11 +109,18 @@ func mouse(_ point: CGPoint, right: Bool) {
     let down: CGEventType = right ? .rightMouseDown : .leftMouseDown
     let up: CGEventType = right ? .rightMouseUp : .leftMouseUp
     let button: CGMouseButton = right ? .right : .left
-    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: button)?.post(tap: .cghidEventTap)
+    let source = CGEventSource(stateID: .hidSystemState)
+    func post(_ type: CGEventType) {
+        let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button)
+        // AppKit reads a click count of 0 as "not a click".
+        e?.setIntegerValueField(.mouseEventClickState, value: 1)
+        e?.post(tap: .cghidEventTap)
+    }
+    post(.mouseMoved)
+    usleep(200_000)
+    post(down)
     usleep(50_000)
-    CGEvent(mouseEventSource: nil, mouseType: down, mouseCursorPosition: point, mouseButton: button)?.post(tap: .cghidEventTap)
-    usleep(50_000)
-    CGEvent(mouseEventSource: nil, mouseType: up, mouseCursorPosition: point, mouseButton: button)?.post(tap: .cghidEventTap)
+    post(up)
 }
 
 // The pid owning the frontmost on-screen window under a point (global, top-left origin).

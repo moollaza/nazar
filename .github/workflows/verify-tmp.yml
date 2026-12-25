@@ -9,16 +9,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, xcode-27]
+        os: [macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
       - run: .claude/skills/verify/scripts/nazar-app.sh build
+      - name: diag
+        run: |
+          set +e
+          N=.claude/skills/verify/scripts/nazar-app.sh
+          $N launch --fresh -- -hasCompletedOnboarding YES
+          for i in 1 2 3; do
+            echo "== click $i"; $N ax statusitem; for k in 1 2 3 4 5 6 7 8; do $N ax windows | tr '\n' '|'; echo; sleep 0.2; done
+            $N ax dump | grep -v ' 0x0' | head -20
+          done
+          $N clean
       - run: .claude/skills/verify/scripts/app-journeys.sh
       - if: always()
         run: |
-          for f in .verify/evidence/*/{FAIL*,cat-dashboard,custom-reject}.ax.txt; do echo "=== $f"; head -70 "$f"; done
+          set +e
+          set +e
+          for f in .verify/evidence/*/{FAIL*,cat-dashboard,custom-reject}.ax.txt; do echo "=== $f"; grep -v " 0x0" "$f" | head -60; done
           for f in .verify/evidence/*/{FAIL*,cat-persist}.screen.png; do sips -Z 900 -s format jpeg -s formatOptions 40 "$f" --out /tmp/x.jpg >/dev/null; echo "IMG $(basename "$f") $(base64 -i /tmp/x.jpg | tr -d '\n')"; done
           for u in appcast.xml download; do curl -sI "https://usenazar.com/$u" | grep -iE '^(HTTP|location)'; done
       - uses: actions/upload-artifact@v4

@@ -785,7 +785,7 @@ enum ComponentStatus: String, Codable, Comparable, CaseIterable {
                 ? NSColor(red: 0.99, green: 0.65, blue: 0.65, alpha: 1) // red-300 #fca5a5; systemRed is 3.7:1 on #323232
                 : NSColor(red: 0.60, green: 0.04, blue: 0.04, alpha: 1) // dark red #991b1b
         }
-        case .unknown: return .secondaryLabelColor
+        case .unknown: return .secondaryText
         }
     }
 
@@ -1688,10 +1688,10 @@ extension NSColor {
         }
     }
 
-    /// Quiet text in a service row. The system secondary label is near 4:1 on
-    /// the panel, under the 4.5:1 text minimum. With Increase Contrast on, the
+    /// Quiet text. The system secondary label is near 4:1 on a light window,
+    /// under the 4.5:1 text minimum. With Increase Contrast on, the
     /// system color is the stronger one.
-    static let rowSecondary = NSColor(name: nil) { appearance in
+    static let secondaryText = NSColor(name: nil) { appearance in
         switch appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]) {
         case .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua: return .secondaryLabelColor
         case .darkAqua: return NSColor(srgbRed: 0.65, green: 0.65, blue: 0.67, alpha: 1)

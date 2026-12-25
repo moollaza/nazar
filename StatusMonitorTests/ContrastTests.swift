@@ -22,7 +22,7 @@ final class ContrastTests: XCTestCase {
     }
 
     func testStatusTextMeetsTextContrast() {
-        for status in statuses {
+        for status in statuses + [.unknown] {
             for (appearance, bg) in backgrounds {
                 let ratio = contrast(status.textColor, bg, appearance)
                 XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(status) text in \(appearance.rawValue): \(ratio)")
@@ -48,6 +48,13 @@ final class ContrastTests: XCTestCase {
         for (appearance, bg) in backgrounds {
             let ratio = contrast(.accessibleLink, bg, appearance)
             XCTAssertGreaterThanOrEqual(ratio, 4.5, "link in \(appearance.rawValue): \(ratio)")
+        }
+    }
+
+    func testSecondaryTextMeetsTextContrast() {
+        for (appearance, bg) in backgrounds {
+            let ratio = contrast(.secondaryText, bg, appearance)
+            XCTAssertGreaterThanOrEqual(ratio, 4.5, "secondary text in \(appearance.rawValue): \(ratio)")
         }
     }
 

@@ -5,7 +5,7 @@ The catalog lists every verified status page Nazar ships (`Resources/catalog.jso
 ## Sub-features
 
 - `cat-open` Settings > `Catalog` shows `Service Catalog` with a count of available services.
-- `cat-search` `Search services...` narrows the list.
+- `cat-search` `catalog-search` narrows the list.
 - `cat-add` ticking a service's checkbox adds it; `Services` tab count and the dashboard both show it. **[scripted]**
 - `cat-persist` the added service is still there after quit and relaunch. **[scripted]**
 - `cat-remove` unticking removes it from the dashboard. **[scripted]**
@@ -35,7 +35,7 @@ Preconditions:
 
 ## Gotchas
 
-- `Search services...` filters as you type; wait for the checkbox before pressing.
+- `catalog-search` filters as you type; wait for the checkbox before pressing.
 - Each checkbox has identifier `catalog-toggle-<catalog id>` and label `<Name>, <status page host>`. The sidebar items are static text in rows: `click`, not `press`.
 - The verify build is a Debug build, which uses only the bundled catalog. It never fetches the hosted one.
 - `Scan Apps` reads the real /Applications. Its result depends on the Mac; prove only that suggestions or `No suggestions found…` appear.

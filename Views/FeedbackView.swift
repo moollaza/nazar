@@ -54,7 +54,7 @@ struct FeedbackView: View {
                         .font(.headline)
                     Text("A GitHub issue has been opened in your browser.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                     Button("Send Another") {
                         submitted = false
                         title = ""
@@ -73,29 +73,37 @@ struct FeedbackView: View {
                 .pickerStyle(.segmented)
 
                 // Title field
-                TextField("Title", text: $title)
-                    .textFieldStyle(.roundedBorder)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Title")
+                        .font(.caption)
+                        .foregroundStyle(.secondaryText)
+                        .accessibilityHidden(true)
+                    TextField("Title", text: $title, prompt: Text(verbatim: ""))
+                        .accessibilityLabel("Title")
+                        .outlinedTextField()
+                }
 
                 // Description editor
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Description")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
+                        .accessibilityHidden(true)
                     TextEditor(text: $description)
+                        .accessibilityLabel("Description")
+                        .accessibilityHint(feedbackType.descriptionHint)
                         .font(.body)
                         .frame(minHeight: 100, maxHeight: 160)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4)
-                                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
-                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .modifier(FieldOutline())
                         .overlay(alignment: .topLeading) {
                             if description.isEmpty {
                                 Text(feedbackType.descriptionHint)
                                     .font(.body)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color(nsColor: .placeholderTextColor))
                                     .padding(.horizontal, 5)
-                                    .padding(.vertical, 8)
                                     .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
                             }
                         }
                 }
@@ -106,7 +114,7 @@ struct FeedbackView: View {
                     Label("macOS \(macOSVersion)", systemImage: "desktopcomputer")
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
 
                 Spacer()
 

@@ -99,7 +99,7 @@ struct ServiceDetailView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Active Incidents")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .textCase(.uppercase)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
@@ -108,7 +108,7 @@ struct ServiceDetailView: View {
                 if snapshot.activeIncidents.isEmpty {
                     Text("No active incidents")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 6)
                 }
@@ -136,9 +136,8 @@ struct ServiceDetailView: View {
                             Text("Services")
                                 .font(.system(size: 12))
                         }
-                        .foregroundStyle(Color(nsColor: .accessibleLink))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(HeaderLinkStyle())
                     .accessibilityIdentifier("detail-back")
                     .onHover { hovering in
                         if hovering {
@@ -160,9 +159,8 @@ struct ServiceDetailView: View {
                                 Image(systemName: "arrow.up.right")
                                     .font(.caption2)
                             }
-                            .foregroundStyle(Color(nsColor: .accessibleLink))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(HeaderLinkStyle())
                         .accessibilityIdentifier("detail-view-status-page")
                         .onHover { hovering in
                             if hovering {
@@ -184,7 +182,7 @@ struct ServiceDetailView: View {
                         StatusSymbol(status: snapshot.shownStatus)
                         Text(snapshot.shownStatusLabel)
                             .font(.caption)
-                            .foregroundStyle(Color(nsColor: .rowSecondary))
+                            .foregroundStyle(.secondaryText)
                     }
                 }
 
@@ -192,7 +190,7 @@ struct ServiceDetailView: View {
                     Text((snapshot.lastUpdated.map { "Updated \(coarseTimeAgo($0, now: context.date))" } ?? "Never updated")
                          + ignoredSummary)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                 }
             }
             .padding(.horizontal, 16)
@@ -220,7 +218,7 @@ struct ServiceDetailView: View {
                     if let awsBoard, snapshot.unreadableError == nil {
                         AWSServicesSection(board: awsBoard, search: $awsSearch, pinnedRegion: pinnedRegion)
                     } else if !snapshot.components.isEmpty {
-                        DetailFilterBar(prompt: "Filter components...", text: $searchText, filter: $statusFilter)
+                        DetailFilterBar(prompt: "Filter components…", text: $searchText, filter: $statusFilter)
 
                         Divider()
 
@@ -231,11 +229,11 @@ struct ServiceDetailView: View {
                                 if statusFilter == .issuesOnly && searchText.isEmpty {
                                     Text("All \(snapshot.components.count) components operational")
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.secondaryText)
                                 } else {
                                     Text("No matching components")
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.secondaryText)
                                 }
                             }
                             .frame(maxWidth: .infinity, minHeight: 60)
@@ -251,7 +249,7 @@ struct ServiceDetailView: View {
                                     Spacer()
                                     Text(comp.status.label)
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.secondaryText)
                                 }
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 5)
@@ -263,7 +261,7 @@ struct ServiceDetailView: View {
                                 .font(.system(size: 13, weight: .medium))
                             Text(error.message)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                                 .multilineTextAlignment(.center)
                             if canReport, catalogId != nil {
                                 Button("Report Broken Page…") {
@@ -280,7 +278,7 @@ struct ServiceDetailView: View {
                         VStack(spacing: 8) {
                             Text("No active incidents")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                         }
                         .frame(maxWidth: .infinity, minHeight: 60)
                         .padding(.vertical, 16)
@@ -335,27 +333,7 @@ struct DetailFilterBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                TextField(prompt, text: $text)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .accessibilityIdentifier("detail-filter")
-                if !text.isEmpty {
-                    Button(action: { text = "" }) {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(Color(nsColor: .controlBackgroundColor))
-            .cornerRadius(6)
+            SearchField(prompt: prompt, text: $text, identifier: "detail-filter")
 
             Picker("Filter", selection: $filter) {
                 ForEach(StatusFilter.allCases, id: \.self) { filter in
@@ -405,7 +383,6 @@ struct IncidentRow: View {
     private static let metaRowHeight: CGFloat = 20
 
     private var showsNewUpdate: Bool { hasNewUpdate && !isExpanded }
-    private var quietColor: Color { showsNewUpdate ? Color(nsColor: .rowSecondary) : .secondary }
 
     private var ignoreTitle: String { isIgnored ? "Stop Ignoring" : "Ignore" }
     private var ignoreIcon: String { isIgnored ? "eye" : "eye.slash" }
@@ -424,23 +401,23 @@ struct IncidentRow: View {
                     HStack(alignment: .top, spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.caption2)
-                            .foregroundStyle(isIgnored ? quietColor : Color(nsColor: incident.impact.color))
+                            .foregroundStyle(isIgnored ? .secondaryText : Color(nsColor: incident.impact.color))
                             .padding(.top, 2)
                         // Non-breaking hyphens keep "me-central-1" on one line.
                         Text(incident.name.replacingOccurrences(of: "-", with: "\u{2011}"))
                             .font(.caption)
                             .fontWeight(.medium)
-                            .foregroundStyle(isIgnored ? quietColor : .primary)
+                            .foregroundStyle(isIgnored ? Color.secondaryText : .primary)
                             .lineLimit(isExpanded ? nil : 2)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         HStack(spacing: 6) {
                             Text(incident.status.capitalized)
                                 .font(.caption2)
-                                .foregroundStyle(quietColor)
+                                .foregroundStyle(.secondaryText)
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(quietColor)
+                                .foregroundStyle(.secondaryText)
                                 .rotationEffect(.degrees(isExpanded ? 0 : -90))
                         }
                         .padding(.top, 1)
@@ -469,17 +446,17 @@ struct IncidentRow: View {
                             Text((isAutoIgnored ? "Auto-ignored · " : "")
                                  + (incident.updates.count == 1 ? "1 update" : "\(incident.updates.count) updates"))
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                         } else if isAutoIgnored {
                             Text("Auto-ignored, no AWS update since \(incidentDay(date))")
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                         } else {
                             // Takes what the rest of the row leaves, and drops
                             // the elapsed time before it would wrap.
                             ViewThatFits(in: .horizontal) {
-                                IncidentTimestampText(date: date, color: quietColor)
-                                IncidentTimestampText(date: date, color: quietColor, showsElapsed: false)
+                                IncidentTimestampText(date: date)
+                                IncidentTimestampText(date: date, showsElapsed: false)
                             }
                             .layoutPriority(1)
                         }
@@ -492,7 +469,7 @@ struct IncidentRow: View {
                                 Text(ignoreTitle)
                             }
                             .font(.caption2)
-                            .foregroundStyle(quietColor)
+                            .foregroundStyle(.secondaryText)
                             .fixedSize()
                             .frame(minHeight: Self.metaRowHeight)
                             .contentShape(Rectangle())
@@ -527,14 +504,14 @@ struct IncidentRow: View {
                                         Text(update.status.capitalized)
                                             .font(.caption2)
                                             .fontWeight(.medium)
-                                            .foregroundStyle(isIgnored ? .secondary : .primary)
+                                            .foregroundStyle(isIgnored ? Color.secondaryText : .primary)
                                         if let date = update.createdAt {
                                             IncidentTimestampText(date: date)
                                         }
                                     }
                                     Text(update.body)
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.secondaryText)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
@@ -542,7 +519,7 @@ struct IncidentRow: View {
                     } else if let update = incident.latestUpdate {
                         Text(update)
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -561,6 +538,23 @@ struct IncidentRow: View {
         .accessibilityActions {
             if let onToggleIgnore { Button(ignoreTitle, action: onToggleIgnore) }
         }
+    }
+}
+
+/// Plain, with room around the text for the keyboard focus ring. The space
+/// comes back out of the layout, so the text stays where it was.
+private struct HeaderLinkStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button(action: configuration.trigger) {
+            configuration.label
+                .foregroundStyle(Color(nsColor: .accessibleLink))
+                .padding(.horizontal, 5)
+                .padding(.vertical, 3)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, -5)
+        .padding(.vertical, -3)
     }
 }
 
@@ -608,7 +602,7 @@ private struct IgnoredHeader: View {
                     .font(.system(size: 9, weight: .semibold))
                     .rotationEffect(.degrees(isOpen ? 0 : -90))
             }
-            .foregroundStyle(showsNewUpdate ? Color(nsColor: .rowSecondary) : .secondary)
+            .foregroundStyle(.secondaryText)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .contentShape(Rectangle())
@@ -626,14 +620,13 @@ private struct IgnoredHeader: View {
 
 private struct IncidentTimestampText: View {
     let date: Date
-    var color = Color.secondary
     var showsElapsed = true
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             Text(incidentTimestamp(date, now: context.date, showsElapsed: showsElapsed))
                 .font(.caption2)
-                .foregroundStyle(color)
+                .foregroundStyle(.secondaryText)
         }
     }
 }

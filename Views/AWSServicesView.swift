@@ -37,7 +37,7 @@ struct AWSServicesSection: View {
     private func message(_ text: String) -> some View {
         Text(text)
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.secondaryText)
             .frame(maxWidth: .infinity, minHeight: 60)
             .padding(.vertical, 16)
     }
@@ -45,7 +45,7 @@ struct AWSServicesSection: View {
     private func header(_ results: AWSServiceSearch.Results) -> some View {
         VStack(spacing: 0) {
             DetailFilterBar(
-                prompt: "Filter services or regions...",
+                prompt: "Filter services or regions…",
                 text: Binding(get: { search.text }, set: { search.search(for: $0) }),
                 filter: Binding(get: { issuesOnly ? .issuesOnly : .all }, set: { search.show(issuesOnly: $0 == .issuesOnly) })
             )
@@ -79,7 +79,7 @@ struct AWSServicesSection: View {
                 if result.rows.isEmpty {
                     Text("The affected services aren't known yet.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                         .padding(.leading, 30)
                         .padding(.vertical, 5)
                         .reportsPosition(inRegion: result.id)
@@ -112,23 +112,23 @@ private struct AWSRegionRow: View {
         Button(action: toggle) {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(Color(nsColor: region.isIgnored ? .rowSecondary : region.status.color))
+                    .fill(Color(nsColor: region.isIgnored ? .secondaryText : region.status.color))
                     .frame(width: 6, height: 6)
                 Text(region.name)
                     .font(.caption)
                     .lineLimit(1)
                 Text(hint)
                     .font(.caption2)
-                    .foregroundStyle(Color(nsColor: .rowSecondary))
+                    .foregroundStyle(.secondaryText)
                     .lineLimit(1)
                 Spacer()
                 Text(region.label)
                     .font(.caption2)
-                    .foregroundStyle(Color(nsColor: .rowSecondary))
+                    .foregroundStyle(.secondaryText)
                     .fixedSize()
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .rotationEffect(.degrees(isOpen ? 0 : -90))
             }
             .padding(.horizontal, 12)
@@ -159,7 +159,7 @@ private struct AWSServiceRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(Color(nsColor: row.isIgnored ? .rowSecondary : row.status.color))
+                .fill(Color(nsColor: row.isIgnored ? .secondaryText : row.status.color))
                 .frame(width: 6, height: 6)
             Text(row.service.title)
                 .font(.caption)
@@ -169,14 +169,14 @@ private struct AWSServiceRow: View {
             if let regionName {
                 Text(regionName)
                     .font(.caption2)
-                    .foregroundStyle(Color(nsColor: .rowSecondary))
+                    .foregroundStyle(.secondaryText)
                     .lineLimit(1)
                     .layoutPriority(1)
             }
             Spacer()
             Text(label)
                 .font(.caption2)
-                .foregroundStyle(Color(nsColor: .rowSecondary))
+                .foregroundStyle(.secondaryText)
                 .fixedSize()
         }
         .padding(.horizontal, 16)

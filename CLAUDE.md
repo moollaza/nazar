@@ -42,6 +42,7 @@ xcodebuild -project StatusMonitor.xcodeproj -scheme StatusMonitor -configuration
 - Dashboard uses a floating `NSPanel` (FloatingPanel class), NOT NSPopover (NSPopover has an arrow that can't be removed)
 - Settings is a standalone `NSWindow` with `NSHostingController` — NOT the SwiftUI `Settings` scene (broken with `.accessory` policy)
 - `@AppStorage` only in Views, never in `@Observable` classes (Apple bug causes infinite loops)
+- Quiet text and icons use `.foregroundStyle(.secondaryText)`, not `.secondary`, which is under 4.5:1 in light mode. Placeholders keep the system color: a plain `TextField` prompt, or `.placeholderTextColor` where one has to be drawn
 - Parser types: `statuspage` (Atlassian JSON API at `/api/v2/summary.json`), `rss` (generic RSS/Atom), `betterstack` (Better Stack JSON:API at `/index.json`), `instatus` (Instatus JSON at `/summary.json`), `datadog` (Datadog status page JSON at `/config.json`), `pagerduty` (PagerDuty status page JSON under `/api/`), `checkly` (Checkly JSON at `/api/v1/summary.json`), `apple` (Apple System Status JSON/JSONP feed), `slack` (Slack status API), `statusio` (Status.io public API), and `aws` (one area of AWS, from the AWS feed)
 - Two app targets share every source file: `StatusMonitor` (DMG, embeds Sparkle) and `Nazar-MAS` (App Store, no Sparkle) — add each new file to **both**, and wrap Sparkle code in `#if !MAS`
 - Bundle ID: `com.moollapps.StatusMonitor`

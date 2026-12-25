@@ -8,13 +8,14 @@ The DMG build of Nazar updates itself with Sparkle. It reads `https://usenazar.c
 - `upd-disabled-debug` in Debug builds the item is present and disabled (Sparkle never starts). Driven by the `upd-menu` journey.
 - `upd-redirect` `https://usenazar.com/appcast.xml` 302s to the latest release's `appcast.xml`, which is a signed appcast for a version at least the shipped one.
 - `upd-install` a Release build with an older build number finds, installs, and relaunches into the new build.
-- `upd-gentle` a background find when the app is not focused posts a notification and changes the menu title instead of opening a window.
+- `upd-gentle` a background find when the app is not focused posts a notification and changes the title in the gear menu, Settings, and the right-click menu instead of opening a window.
 - `upd-mas` the `Nazar-MAS` product contains no Sparkle framework or feed keys.
 
 ## How to get to it (user POV)
 
 - Menu bar icon right-click > `Check for Updates…`.
-- Settings > `Check for Updates…`.
+- Dashboard panel > `Settings and more` > `Check for Updates…`.
+- Settings > `Preferences` or `Help` > `Check for Updates…`.
 - Automatic: Sparkle's scheduled background check (daily).
 - Clicking the `Update available` notification.
 

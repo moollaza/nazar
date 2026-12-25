@@ -282,6 +282,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             })
             .environment(statusManager)
             .environment(statusManager.catalogStore)
+            #if !MAS
+            .environment(updater)
+            #endif
         )
         hostingView.frame = NSRect(origin: .zero, size: panelSize)
 
@@ -329,14 +332,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         SettingsInitialTab.value = tab
-        #if MAS
-        let checkForUpdates: (() -> Void)? = nil
-        #else
-        let checkForUpdates: (() -> Void)? = { [weak self] in self?.updater.checkForUpdates() }
-        #endif
-        let settingsView = SettingsView(onCheckForUpdates: checkForUpdates)
+        let settingsView = SettingsView()
             .environment(statusManager)
             .environment(statusManager.catalogStore)
+            #if !MAS
+            .environment(updater)
+            #endif
 
         let controller = NSHostingController(rootView: settingsView)
         let window = NSWindow(contentViewController: controller)
@@ -452,7 +453,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(withTitle: "About Nazar", action: #selector(showAbout), keyEquivalent: "")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Preferences…", action: #selector(openPreferencesAction), keyEquivalent: ",")
+        menu.addItem(withTitle: "Settings…", action: #selector(openPreferencesAction), keyEquivalent: ",")
         menu.addItem(withTitle: "Send Feedback…", action: #selector(openFeedbackAction), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Nazar", action: #selector(quitApp), keyEquivalent: "q")

@@ -9,7 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, xcode-27]
+        os: [macos-latest]
+        try: [1, 2, 3]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -17,6 +18,8 @@ jobs:
       - run: .claude/skills/verify/scripts/nazar-app.sh build
       - run: .claude/skills/verify/scripts/app-journeys.sh
       # For readers that can open the log but not download artifacts.
+      - if: always()
+        run: for f in .verify/evidence/*/FAIL*.ax.txt; do [ -e "$f" ] || continue; echo "=== $f"; grep -v ' 0x0' "$f" | head -80; done
       - name: Print window screenshots as base64
         if: always()
         run: |
@@ -28,7 +31,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: verify-${{ matrix.os }}
+          name: verify-${{ matrix.os }}-${{ matrix.try }}
           path: .verify/evidence
           include-hidden-files: true
           retention-days: 7

@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest]
-        try: [1, 2, 3]
+        os: [macos-latest, xcode-27]
+        try: [1, 2]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:

@@ -256,8 +256,10 @@ case "wait", "gone":
     let deadline = Date().addingTimeInterval(timeout)
     // One read can come back partial, so "gone" needs three misses in a row,
     // each from a read that returned the app's children.
+    // A read of the open catalog takes over 3 s, so the deadline does not cut
+    // the count short.
     var misses = 0, last = ""
-    while Date() < deadline {
+    while Date() < deadline || misses > 0 {
         let el = find(args[2], args[3], contains: args.contains("--contains"))
         if wantGone {
             let readable = !children(app(args[2])).isEmpty

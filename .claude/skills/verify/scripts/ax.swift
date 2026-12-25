@@ -112,7 +112,7 @@ func mouse(_ point: CGPoint, right: Bool) {
     let source = CGEventSource(stateID: .hidSystemState)
     func post(_ type: CGEventType) {
         let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button)
-        // AppKit reads a click count of 0 as "not a click".
+        e?.flags = []
         e?.setIntegerValueField(.mouseEventClickState, value: 1)
         e?.post(tap: .cghidEventTap)
     }
@@ -197,13 +197,20 @@ func requireFrontmost(_ pidArg: String) {
     }
 }
 
-func key(_ code: CGKeyCode, flags: CGEventFlags = []) {
-    for down in [true, false] {
+func key(_ code: CGKeyCode, command: Bool = false) {
+    func post(_ code: CGKeyCode, down: Bool, flags: CGEventFlags) {
         let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
         e?.flags = flags
         e?.post(tap: .cghidEventTap)
         usleep(20_000)
     }
+    let flags: CGEventFlags = command ? .maskCommand : []
+    // Press and release Command itself. With only the flag set, macOS keeps
+    // Command down, and every later click and keystroke becomes a Command one.
+    if command { post(55, down: true, flags: flags) }
+    post(code, down: true, flags: flags)
+    post(code, down: false, flags: flags)
+    if command { post(55, down: false, flags: []) }
 }
 
 let args = CommandLine.arguments
@@ -309,6 +316,7 @@ case "type":
         var c = ch
         for down in [true, false] {
             let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
+            e?.flags = []
             e?.keyboardSetUnicodeString(stringLength: 1, unicodeString: &c)
             e?.post(tap: .cghidEventTap)
         }
@@ -323,9 +331,9 @@ case "key":
     case "escape": key(53)
     case "return": key(36)
     case "tab": key(48)
-    case "cmd-a": key(0, flags: .maskCommand)
-    case "cmd-r": key(15, flags: .maskCommand)
-    case "cmd-w": key(13, flags: .maskCommand)
+    case "cmd-a": key(0, command: true)
+    case "cmd-r": key(15, command: true)
+    case "cmd-w": key(13, command: true)
     default: die("unknown key \(args[3])")
     }
     print("key \(args[3])")

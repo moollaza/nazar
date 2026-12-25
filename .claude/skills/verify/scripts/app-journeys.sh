@@ -87,6 +87,7 @@ mute() {
   open_panel
   row "Mute Notifications"; ax wait ", muted" --contains
   row "Unmute Notifications"; ax gone ", muted" --contains
+  ax find service-row-github
 }
 context_menu() {
   ax key escape || true

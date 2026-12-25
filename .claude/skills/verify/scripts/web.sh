@@ -14,10 +14,11 @@ alive() {
 
 case "${1:-}" in
 up)
-  if alive; then echo "already serving $(cat "$RUN/web.url") (pid $(cat "$RUN/web.pid"))"; exit 0; fi
-  if curl -fs -o /dev/null "$URL/"; then echo "port $PORT is taken by something we did not start; pass another port" >&2; exit 1; fi
+  if ! alive && curl -fs -o /dev/null "$URL/"; then echo "port $PORT is taken by something we did not start; pass another port" >&2; exit 1; fi
   [[ -d "$ROOT/node_modules/@tailwindcss" ]] || { echo "missing packages; run: npm ci" >&2; exit 1; }
   (cd "$ROOT" && npm run --silent build:site) > "$RUN/web-build.log" 2>&1 || { echo "site build failed; see $RUN/web-build.log" >&2; exit 1; }
+  # The running server reads dist/ on each request, so it serves the new build.
+  if alive; then echo "rebuilt; still serving $(cat "$RUN/web.url") (pid $(cat "$RUN/web.pid"))"; exit 0; fi
   python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT/dist" > "$RUN/web.log" 2>&1 &
   echo $! > "$RUN/web.pid"; echo "$URL" > "$RUN/web.url"
   for _ in $(seq 1 40); do
@@ -31,6 +32,8 @@ up)
 doctor)
   alive || { echo "FAIL not running; run: web.sh up"; exit 1; }
   url=$(cat "$RUN/web.url")
+  newer=$(cd "$ROOT" && find website Resources/catalog.json -newer dist/index.html -type f | head -3)
+  [[ -z "$newer" ]] || { echo "FAIL stale build, newer sources: $newer (run web.sh up)"; exit 1; }
   code=$(curl -s -o /dev/null -w '%{http_code}' "$url/")
   n=$(curl -fs "$url/catalog.json" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')
   [[ "$code" == 200 ]] && echo "ok   $url/ -> 200, catalog.json has $n entries, pid $(cat "$RUN/web.pid")" || { echo "FAIL $url/ -> $code"; exit 1; }

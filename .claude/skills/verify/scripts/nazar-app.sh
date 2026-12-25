@@ -84,9 +84,19 @@ stop() {
   rm -f "$RUN/$name.pid"
 }
 
+# Every checkout's verify build shares one bundle ID, so one saved state.
+refuse_other_checkout() {
+  local other
+  if other=$(pgrep -f '/\.verify/DerivedData/Build/Products/Debug/Nazar\.app/Contents/MacOS/Nazar'); then
+    echo "a verify app from another checkout is running (pid $other); quit it from that checkout first" >&2; exit 1
+  fi
+}
+
 cmd=${1:-}; shift || true
 case "$cmd" in
 build)
+  # A build under a running app would leave the old code running and look current.
+  if alive app; then echo "verify app is running (pid $(cat "$RUN/app.pid")); run quit first" >&2; exit 1; fi
   cd "$ROOT"
   xcodebuild -project StatusMonitor.xcodeproj -scheme StatusMonitor -configuration Debug \
     -destination 'platform=macOS' -derivedDataPath "$DERIVED" \
@@ -104,10 +114,7 @@ build)
 launch)
   [[ -x "$EXE" && -x "$AX" ]] || { echo "nothing built; run: nazar-app.sh build" >&2; exit 1; }
   if alive app; then echo "verify app already running (pid $(cat "$RUN/app.pid")); run quit first" >&2; exit 1; fi
-  # Every checkout's verify build shares one bundle ID, so one saved state.
-  if other=$(pgrep -f '/\.verify/DerivedData/Build/Products/Debug/Nazar\.app/Contents/MacOS/Nazar'); then
-    echo "a verify app from another checkout is running (pid $other); quit it from that checkout first" >&2; exit 1
-  fi
+  refuse_other_checkout
   fresh=0; app_args=()
   while [[ $# -gt 0 ]]; do
     case "$1" in --fresh) fresh=1 ;; --) shift; app_args=("$@"); break ;; *) echo "unknown arg $1" >&2; exit 1 ;; esac
@@ -131,6 +138,7 @@ launch)
     sleep 0.5
     alive app || { echo "app exited during launch; see $RUN/stdout.log" >&2; exit 1; }
   done
+  stop app; stop logstream
   echo "app did not log 'App launch complete' within 30s; see $RUN/app.log" >&2; exit 1
   ;;
 
@@ -147,7 +155,7 @@ doctor)
     bid=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")
     ver=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")
     [[ "$bid" == "$BID" ]] && echo "ok   bundle id $bid, version $ver" || { echo "FAIL bundle id is $bid"; ok=0; }
-    newer=$(cd "$ROOT" && find Models Views Services Resources StatusMonitorApp.swift Config -newer "$EXE" -type f | head -3)
+    newer=$(cd "$ROOT" && find Models Views Services Resources StatusMonitorApp.swift Config StatusMonitor.entitlements StatusMonitor.xcodeproj/project.pbxproj -newer "$EXE" -type f | head -3)
     [[ -z "$newer" ]] && echo "ok   build is newer than every source file" || { echo "FAIL stale build, newer sources: $newer (run build)"; ok=0; }
   else
     echo "FAIL not built"; ok=0
@@ -203,6 +211,7 @@ quit)
 
 clean)
   "$0" quit
+  refuse_other_checkout
   reset_state
   echo "cleaned verify state; evidence kept in $STATE/evidence"
   ;;

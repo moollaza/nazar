@@ -122,6 +122,8 @@ def endpoint(entry):
         return APPLE_FEEDS.get(base, base)
     if entry["type"] == "slack":
         return SLACK_CURRENT
+    if entry["type"] == "statusio":
+        return f"https://api.status.io/1.0/status/{entry.get('page_id')}"
     return {
         "statuspage": base + "/api/v2/summary.json",
         "betterstack": base + "/index.json",
@@ -206,6 +208,15 @@ def check(entry, ctx, timeout=20):
             if not isinstance(page, dict) or not isinstance(page.get("status"), str):
                 return False, f"Missing page.status in {entry['type']} JSON", KIND_MALFORMED
             return True, f"status={page['status']}", None
+
+        if entry["type"] == "statusio":
+            result = j.get("result")
+            overall = result.get("status_overall") if isinstance(result, dict) else None
+            if not isinstance(overall, dict) or not isinstance(overall.get("status_code"), int):
+                return False, "Missing status_overall.status_code in Status.io JSON", KIND_MALFORMED
+            if not isinstance(result.get("status"), list):
+                return False, "Missing component list in Status.io JSON", KIND_MALFORMED
+            return True, f"status={overall['status_code']} components={len(result['status'])}", None
 
         if entry["type"] == "datadog":
             # Datadog pages carry no page-level rollup — `components` is the

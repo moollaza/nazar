@@ -19,6 +19,8 @@ struct CatalogEntry: Identifiable, Codable, Equatable {
     /// Bundle ids of this service's Mac apps, for apps whose name does not
     /// match the entry name ("Superhuman" is "Superhuman Mail").
     var appBundleIds: [String]? = nil
+    /// The page's id in Status.io's API, for a `statusio` entry.
+    var pageId: String? = nil
 
     /// Has an id, a name and a URL this build can poll.
     var isUsable: Bool {
@@ -30,6 +32,7 @@ struct CatalogEntry: Identifiable, Codable, Equatable {
         case baseURL = "base_url"
         case componentIds = "component_ids"
         case appBundleIds = "app_bundle_ids"
+        case pageId = "page_id"
     }
 }
 
@@ -199,6 +202,8 @@ struct Provider: Identifiable, Codable, Equatable {
     /// from the catalog on load and when the catalog changes. The saved copy
     /// keeps the scope when the catalog no longer lists the service.
     var componentIds: [String]?
+    /// The page's id in Status.io's API. Read from the catalog like `componentIds`.
+    var pageId: String?
     /// Incidents the user chose to ignore. They don't count toward status or
     /// notify, and an entry is dropped once its incident ends.
     var incidentIgnores: [IncidentIgnore] = []
@@ -206,10 +211,10 @@ struct Provider: Identifiable, Codable, Equatable {
     var countedQuietIncidents: [CountedQuietIncident] = []
 
     enum CodingKeys: String, CodingKey {
-        case id, name, baseURL, type, pollIntervalSeconds, isEnabled, catalogEntryId, isMuted, componentIds, incidentIgnores, countedQuietIncidents
+        case id, name, baseURL, type, pollIntervalSeconds, isEnabled, catalogEntryId, isMuted, componentIds, pageId, incidentIgnores, countedQuietIncidents
     }
 
-    init(name: String, baseURL: String, type: ProviderType = .statuspage, pollIntervalSeconds: Int = 60, isEnabled: Bool = true, catalogEntryId: String? = nil, isMuted: Bool = false, componentIds: [String]? = nil) {
+    init(name: String, baseURL: String, type: ProviderType = .statuspage, pollIntervalSeconds: Int = 60, isEnabled: Bool = true, catalogEntryId: String? = nil, isMuted: Bool = false, componentIds: [String]? = nil, pageId: String? = nil) {
         self.id = UUID()
         self.name = name
         self.baseURL = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -219,10 +224,11 @@ struct Provider: Identifiable, Codable, Equatable {
         self.catalogEntryId = catalogEntryId
         self.isMuted = isMuted
         self.componentIds = componentIds
+        self.pageId = pageId
     }
 
     init(from entry: CatalogEntry) {
-        self.init(name: entry.name, baseURL: entry.baseURL, type: entry.type, catalogEntryId: entry.id, componentIds: entry.componentIds)
+        self.init(name: entry.name, baseURL: entry.baseURL, type: entry.type, catalogEntryId: entry.id, componentIds: entry.componentIds, pageId: entry.pageId)
     }
 
     init(from decoder: Decoder) throws {
@@ -236,6 +242,7 @@ struct Provider: Identifiable, Codable, Equatable {
         catalogEntryId = try container.decodeIfPresent(String.self, forKey: .catalogEntryId)
         isMuted = try container.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
         componentIds = try container.decodeIfPresent([String].self, forKey: .componentIds)
+        pageId = try container.decodeIfPresent(String.self, forKey: .pageId)
         incidentIgnores = try container.decodeIfPresent([IncidentIgnore].self, forKey: .incidentIgnores) ?? []
         countedQuietIncidents = try container.decodeIfPresent([CountedQuietIncident].self, forKey: .countedQuietIncidents) ?? []
     }
@@ -248,7 +255,7 @@ struct Provider: Identifiable, Codable, Equatable {
     /// True when `other` reads the same feed the same way, so one's result
     /// is valid for the other.
     func pollsSameFeed(as other: Provider) -> Bool {
-        type == other.type && watchesSameFeed(as: other)
+        type == other.type && pageId == other.pageId && watchesSameFeed(as: other)
     }
 
     var hasValidURL: Bool {
@@ -262,6 +269,7 @@ struct Provider: Identifiable, Codable, Equatable {
         switch type {
         case .apple: return AppleSystemStatus.feedURL(for: baseURL) != nil
         case .slack: return SlackStatus.isStatusPage(baseURL)
+        case .statusio: return pageId.flatMap(StatusIO.statusURL(pageId:)) != nil
         case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly: return true
         }
     }
@@ -287,6 +295,8 @@ struct Provider: Identifiable, Codable, Equatable {
             return AppleSystemStatus.feedURL(for: baseURL)
         case .slack:
             return SlackStatus.currentURL
+        case .statusio:
+            return pageId.flatMap(StatusIO.statusURL(pageId:))
         }
     }
 
@@ -299,7 +309,7 @@ struct Provider: Identifiable, Codable, Equatable {
         case .slack: return .slack
         case .rss where baseURL == AWSStatus.feedURL: return .aws
         case .rss where url.host == "status.cloud.google.com": return .googleCloud(productIds: componentIds)
-        case .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly, .apple: return nil
+        case .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly, .apple, .statusio: return nil
         }
     }
 
@@ -322,12 +332,14 @@ enum ProviderType: String, Codable, CaseIterable {
     case rss          // Generic RSS/Atom feed
     case apple        // Apple System Status JSON feeds (fixed endpoints)
     case slack        // Slack status API (fixed endpoint)
+    case statusio     // Status.io public API, by the catalog entry's page_id
 
-    /// Apple's and Slack's feeds are fixed endpoints, so users cannot point one at a custom URL.
+    /// Apple's and Slack's feeds are fixed endpoints, and a Status.io page's URL
+    /// doesn't say its API id, so users cannot point one at a custom URL.
     var acceptsCustomURL: Bool {
         switch self {
         case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly: return true
-        case .apple, .slack: return false
+        case .apple, .slack, .statusio: return false
         }
     }
 
@@ -343,6 +355,7 @@ enum ProviderType: String, Codable, CaseIterable {
         case .rss: return "RSS or Atom feed"
         case .apple: return "Apple System Status"
         case .slack: return "Slack"
+        case .statusio: return "Status.io"
         }
     }
 }

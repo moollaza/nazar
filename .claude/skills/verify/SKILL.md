@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Drive Nazar like a user to prove a change works. Builds and runs an isolated copy of the macOS menu bar app (clicks the menu bar icon, the dashboard panel, Settings, the catalog) and serves the static website in a real browser, capturing screenshots, accessibility trees, and app logs as evidence. Use after any change to Views/, Services/, Models/, StatusMonitorApp.swift, Resources/catalog.json, or website/, and before calling such a change done.
+description: Drive Nazar like a user to prove a change works. Builds and runs an isolated copy of the macOS menu bar app (clicks the menu bar icon, the dashboard panel, Settings, the catalog) and builds the website and drives it in a real browser, capturing screenshots, accessibility trees, and app logs as evidence. Use after any change to Views/, Services/, Models/, StatusMonitorApp.swift, Resources/catalog.json, or website/, and before calling such a change done.
 ---
 
 # Verify Nazar
@@ -10,15 +10,27 @@ Two surfaces, two harnesses:
 | Surface | Harness | Runs on |
 |---|---|---|
 | Mac menu bar app (`Nazar.app`) | `scripts/nazar-app.sh` + the `ax` driver (Accessibility API + real mouse/keyboard events) | macOS 14+ with Xcode only |
-| Website (`website/`, usenazar.com) | `scripts/web.sh` + `scripts/web-drive.cjs` (Playwright, Chromium) | macOS or Linux; needs network for the Tailwind CDN |
+| Website (`website/`, usenazar.com) | `scripts/web.sh` + `scripts/web-drive.cjs` (Playwright, Chromium) | macOS or Linux, after `npm ci` |
 
 All paths below are relative to the repo root. `S=.claude/skills/verify/scripts`.
 
-Unit tests (`xcodebuild ... test`) and `npm run test:visual` are not this skill. They prove code paths. This skill proves what a user sees. Run both when a change touches behavior. CI minutes are often exhausted on this repo, so do not count on CI to catch what you skip here.
+Unit tests (`xcodebuild ... test`) and `npm run test:visual` are not this skill. They prove code paths. This skill proves what a user sees. Run both when a change touches behavior. `StatusMonitorUITests` already covers most panel and catalog journeys on every app PR. Use this skill for what those tests do not cover (the icon tooltip, the right-click menu, screenshots of a state) and to show a change working before it has a test.
 
 Read [features/README.md](features/README.md), then the feature file for what you changed. Each one lists the user entry points and the observable end state.
 
 ## Mac app
+
+### Where to run it
+
+The driver moves the real mouse and types on the real keyboard, so do not run it on a person's desktop by default. Use a GitHub Actions Mac:
+
+1. Copy `$S/runner.yml` to `.github/workflows/verify-tmp.yml`, set `branches` to your branch, and push.
+2. Read the `PASS`/`FAIL` lines in the job log and download the `verify-*` artifacts (screenshots and AX trees).
+3. Delete the workflow file before the PR merges.
+
+It runs `build`, then [`app-journeys.sh`](scripts/app-journeys.sh), on macOS 26 (`macos-latest`) and macOS 27 (`xcode-27`). To prove a new journey, add a function and a `check` line to that script.
+
+On a person's own Mac, ask them to reply `go` once they can leave it alone for about 2 minutes, and wait for it.
 
 ### Isolation (why this is safe on the maintainer's own Mac)
 
@@ -58,7 +70,7 @@ Which app that is: the nearest `.app` above the shell. In Terminal, iTerm, or Gh
 
 ```bash
 $S/nazar-app.sh ax statusitem              # left-click the menu bar icon: toggles the dashboard panel
-$S/nazar-app.sh ax statusitem --right      # right-click: context menu (About, Check for Updates…, Preferences…, Send Feedback…, Quit)
+$S/nazar-app.sh ax statusitem --right      # right-click: context menu (About Nazar, Check for Updates…, Preferences…, Send Feedback…, Quit Nazar)
 $S/nazar-app.sh ax wait "Settings and more" --timeout 5   # the panel is open
 $S/nazar-app.sh ax dump                    # whole AX tree: role, labels, center point, size, [disabled]
 $S/nazar-app.sh ax press "Settings and more" # AXPress, or a real click if the element has none; opens the gear menu
@@ -66,25 +78,24 @@ $S/nazar-app.sh ax click "Catalog"                 # real click; refuses if anot
 $S/nazar-app.sh ax focus "catalog-search"         # keyboard focus without a click
 $S/nazar-app.sh ax type "GitHub"
 $S/nazar-app.sh ax press "catalog-toggle-github"   # catalog checkbox
-$S/nazar-app.sh ax rightclick "GitHub, Operational"
-$S/nazar-app.sh ax key escape              # escape | return | tab | cmd-r | cmd-w
+$S/nazar-app.sh ax rightclick "service-row-github"
+$S/nazar-app.sh ax gone "Clear" --timeout 5       # wait until nothing matches
+$S/nazar-app.sh ax key escape              # escape | return | tab | cmd-a | cmd-r | cmd-w
 $S/nazar-app.sh ax windows                 # on-screen windows of the app
 ```
 
 Stable handles in this app, read from the source. Identifiers (`ax` matches them like labels) are the most stable; the same ones drive the XCUITests in `StatusMonitorUITests`.
 
-- Dashboard panel header: `Add a service` (tooltip), `Sort`, and the gear menu `Settings and more` with `Refresh Now`, `Add Custom Status Page…`, `Browse Catalog…`, `Settings…`, `Send Feedback…`, `Quit Nazar`. Filter field `dashboard-filter` (placeholder `Filter or add a service…`). Status line `All operational`, or a count such as `1 issue`. To prove the panel is open, wait for `Settings and more`, never `Nazar` (that matches the application element).
-- Service row: identifier `service-row-<catalogId>` (for example `service-row-github`), label `<Name>, <Status>` (for example `GitHub, Operational`, `GitHub, Major Outage`, `GitHub, Unavailable`, `…, muted`). Right-click it for `View Details`, `Open Status Page`, `Copy Status Page URL`, `Remove <Name>…`, and in Debug `Simulate Degraded`, `Simulate Major Outage`, `Reset to Operational`.
-- Empty dashboard: `No services monitored`, button `Browse Catalog`.
+- Dashboard panel: `Sort` and the gear menu `Settings and more` with `Refresh Now`, `Add Custom Status Page…`, `Browse Catalog`, `Suggest a Service…`, `Report Wrong Service Info…`, `Settings…`, `Send Feedback…`, `Quit Nazar`. Filter field `dashboard-filter`, focused when the panel opens; Escape clears its text, then closes the panel. Footer `All operational`, or a count such as `1 issue`. To prove the panel is open, wait for `Settings and more`, never `Nazar` (that matches the application element).
+- Service row: identifier `service-row-<catalogId>` (for example `service-row-github`), label `<Name>, <Status>` plus `, muted` and the 28-day history summary when they apply. Match the label with `--contains` (`GitHub, Major Outage`). Right-click it for `View Details`, `Open Status Page`, `Copy Status Page URL`, `Report Wrong Service Info…`, `Mute Notifications`, `Remove <Name>…`, and in Debug `Simulate Degraded`, `Simulate Major Outage`, `Reset to Operational`.
+- Empty dashboard: `Welcome to Nazar`, one checkbox per suggested service, `Select None`, `Watch <N> Services`, and `onboarding-browse`.
 - Settings window title `Nazar Settings`; sidebar items `Services`, `Catalog`, `Preferences`, `Feedback`, `Help` (static text: `click`, not `press`). Opening Settings closes the panel.
-- Services tab: `Browse Catalog`, `Add Custom...`; custom sheet fields `Name (e.g. My Service)`, `Status Page URL (e.g. https://status.example.com)`, buttons `Cancel`, `Add`; bad URL message `URL must be a valid https:// address with a host`.
+- Services tab: `Browse Catalog`, `Add Custom...`; custom sheet fields, by placeholder, `My Service` and `https://status.example.com`, a type menu, buttons `Cancel`, `Add`; bad URL message `URL must be a valid https:// address with a host`.
 - Catalog tab: header `Service Catalog`, `<N> monitoring`; field `catalog-search`; one `AXCheckBox` per service, identifier `catalog-toggle-<catalog id>`, value `0`/`1`; `Scan Apps`.
 - Detail view: `detail-back`, `detail-view-status-page`, `Filter components...`.
 - `Check for Updates…` is in Settings and in the menu bar icon's right-click menu.
 
 Prefer `wait` over `sleep`. The panel and Settings animate in; status values arrive after a network poll.
-
-Mouse events are real and the drive runs on the person's own desktop. Before each drive, ask the person to reply `go` once they can leave the Mac alone for about 2 minutes, and wait for it. A macOS VM was rejected for this repo (the smallest Tart image is a 20.8 GB download). Per-PR checks run as XCUITest on GitHub Actions (`StatusMonitorUITests`, in `ci.yml`), which needs no desktop. Use this skill for proof the UI tests do not cover, or to show a change working before tests exist.
 
 - Before every real click `ax` raises the element's window and checks that the window under the point belongs to the verify app (or, for `statusitem`, the menu bar). If another app covers the point it refuses with `refusing to click … covered by <app>` instead of clicking into the user's app. Do not work around this.
 - The dashboard panel closes on any mouse click in another app, including the person using their Mac. If `wait "Settings and more"` fails right after `statusitem`, the panel was closed by outside activity: chain `statusitem` and the next steps in one command, and ask the person to keep hands off.
@@ -122,7 +133,7 @@ Run `clean` after every run, failed ones included. To reclaim disk, `rm -rf .ver
 ## Website
 
 ```bash
-$S/web.sh up        # python http.server on 127.0.0.1:4174 serving website/ as-is (4173 is the Playwright suite's)
+$S/web.sh up        # npm run build:site, then serve dist/ on 127.0.0.1:4174 (4173 is the Playwright suite's)
 $S/web.sh doctor    # 200 on /, catalog.json parses, our PID
 node $S/web-drive.cjs <name> <path> [steps...] [--mobile]
 $S/web.sh down
@@ -137,11 +148,13 @@ node $S/web-drive.cjs catalog-search '/#services' \
   'fill:#catalog-search=zzz-no-such-service' 'see:No services match.' shot:empty
 ```
 
+If Playwright's own Chromium is not installed, set `CHROMIUM_PATH` to a Chromium binary (`/opt/pw-browsers/chromium` in Claude Code cloud sessions). Open each screenshot: a passing step does not prove the page looks right.
+
 Evidence: `.verify/evidence/<run>/web-<name>-NN-<label>.png` plus `.aria.yml` (ARIA snapshot) and `web-<name>.log`. `down` does not touch it.
 
-The driver aborts analytics requests (PostHog via `z.usenazar.com`, Fathom) so verification never shows up in production metrics. It fails the run on any other failed request or page error. In a sandbox that blocks `cdn.jsdelivr.net`, Tailwind does not load, the page renders unstyled with every hidden state visible, and the run fails on purpose: that screenshot is not what users see. Run on a machine with open network.
+The driver aborts analytics requests (PostHog via `z.usenazar.com`, Fathom) so verification never shows up in production metrics. It fails the run on any other failed request or page error.
 
-Production checks need no server: `curl -sI https://usenazar.com/appcast.xml` must 302 to `github.com/moollaza/nazar/releases/latest/download/appcast.xml`.
+The local server does not apply `_headers`, `_redirects`, or clean URLs (`/privacy`); check those on the PR's preview deployment. Production checks need no server: `curl -sI https://usenazar.com/appcast.xml` must 302 to `github.com/moollaza/nazar/releases/latest/download/appcast.xml`, and `/download` to `Nazar.dmg` in the same place.
 
 ## Feature map
 

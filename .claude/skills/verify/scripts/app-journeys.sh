@@ -7,10 +7,12 @@ N="$(cd "$(dirname "$0")" && pwd)/nazar-app.sh"
 ax() { "$N" ax "$@"; }
 shot() { "$N" shot "$1"; }
 failed=0
-# check <feature-id> <function>: the function's commands run with `set -e`.
+# check <feature-id> <function>: the first command that fails fails the journey.
+# Bash ignores `set -e` inside an `if` or `||`, so read the status afterwards.
 check() {
   echo "--- $1"
-  if (set -e; "$2"); then echo "PASS $1"; else echo "FAIL $1"; failed=1; shot "FAIL-$1"; fi
+  (set -e; "$2")
+  if [[ $? == 0 ]]; then echo "PASS $1"; else echo "FAIL $1"; failed=1; shot "FAIL-$1"; fi
 }
 
 open_panel() {

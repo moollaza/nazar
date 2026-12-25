@@ -1,14 +1,14 @@
 # Outage alerts
 
-When a monitored service changes status, Nazar updates the service row, tints the menu bar icon, changes the icon tooltip to `Nazar — N service(s) degraded`, and posts a macOS notification (unless the service is muted or notifications are off). Clicking the notification opens the panel on that service.
+When a monitored service changes status, Nazar updates the service row, changes the menu bar icon, changes the icon tooltip to `Nazar — N service(s) degraded`, and posts a macOS notification (unless the service is muted or notifications are off). Clicking the notification opens the panel on that service.
 
 ## Sub-features
 
-- `alert-row` the row label changes to `<Name>, Degraded` / `<Name>, Major Outage`.
-- `alert-icon` the menu bar icon tooltip changes from `Nazar — All operational` to `Nazar — 1 service degraded`.
+- `alert-row` the row label changes to `<Name>, Degraded` / `<Name>, Major Outage`. **[scripted]**
+- `alert-icon` the menu bar icon tooltip changes from `Nazar — All operational` to `Nazar — 1 service degraded`. Driven by the `alert-row` journey.
 - `alert-notify` a notification is posted for the change.
-- `alert-mute` a muted service changes status without a notification.
-- `alert-recover` `Reset to Operational` returns the row, icon, and tooltip to normal and notifies the recovery.
+- `alert-mute` a muted service changes status without a notification. The script checks only that muting and unmuting change the label.
+- `alert-recover` `Reset to Operational` returns the icon and tooltip to normal, shows `Recovered` on the row, and notifies the recovery. **[scripted]**, except the notification
 
 ## How to get to it (user POV)
 
@@ -19,14 +19,14 @@ When a monitored service changes status, Nazar updates the service row, tints th
 
 Preconditions:
 
-- GitHub monitored (see [app-catalog.md](app-catalog.md)), panel open, row label `GitHub, Operational`.
+- GitHub monitored (see [app-catalog.md](app-catalog.md)), panel open.
 - For `alert-notify`: the verify bundle has notification permission (a person clicks Allow on the first-run prompt, or in System Settings > Notifications > Nazar).
 
-- **Degrade.** Run `ax rightclick "GitHub, Operational"`, `ax press "Simulate Major Outage"`. `ax wait "GitHub, Major Outage"` passes. `log "Simulated status"` shows a line. `shot alert-outage`.
-- **Icon tooltip.** In `ax dump`, the extras menu bar item's help reads `Nazar — 1 service degraded`.
+- **Degrade.** Run `ax rightclick "service-row-github"`, `ax press "Simulate Major Outage"`. `ax wait "GitHub, Major Outage" --contains` passes. `log "Simulated status"` shows a line. `shot alert-outage`.
+- **Icon tooltip.** `ax wait "Nazar — 1 service degraded"` passes (it matches the icon's tooltip).
 - **Notification.** With permission, the full-screen shot shows the banner. Without it, the log shows `Not posting notification … authorization denied`: report `alert-notify` as not verified, not as passed.
-- **Recover.** Right-click the row again, `ax press "Reset to Operational"`. Label and tooltip return to `Operational` and `Nazar — All operational`.
-- **Mute.** Right-click > `Mute Service`. The label gains `, muted`. Simulate again: no notification and no new delivery line in the log.
+- **Recover.** Right-click the row again, `ax press "Reset to Operational"`. The label reads `GitHub, Recovered`, then `Operational` once the badge is cleared, and the tooltip reads `Nazar — All operational`.
+- **Mute.** Right-click > `Mute Notifications`. The label gains `, muted`. Simulate again: no notification and no new delivery line in the log.
 
 ## Gotchas
 

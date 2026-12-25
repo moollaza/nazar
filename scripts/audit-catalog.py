@@ -128,6 +128,7 @@ def endpoint(entry):
         "instatus": base + "/summary.json",
         "datadog": base + "/config.json",
         "pagerduty": base + "/api/impacted_services",
+        "checkly": base + "/api/v1/summary.json",
     }.get(entry["type"], base)
 
 
@@ -199,11 +200,11 @@ def check(entry, ctx, timeout=20):
                 return False, f"component_ids not on page: {', '.join(missing)}", KIND_MALFORMED
             return True, f"indicator={j.get('status', {}).get('indicator', '?')}", None
 
-        if entry["type"] == "instatus":
-            # Instatus nests `status` inside `page`, unlike Atlassian.
+        if entry["type"] in ("instatus", "checkly"):
+            # Both nest `status` inside `page`, unlike Atlassian.
             page = j.get("page")
             if not isinstance(page, dict) or not isinstance(page.get("status"), str):
-                return False, "Missing page.status in Instatus JSON", KIND_MALFORMED
+                return False, f"Missing page.status in {entry['type']} JSON", KIND_MALFORMED
             return True, f"status={page['status']}", None
 
         if entry["type"] == "datadog":

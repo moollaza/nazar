@@ -61,6 +61,8 @@ def try_url(url, ctx):
       2. {url}/index.json — Better Stack JSON:API. Note: some Atlassian pages
          also mirror Statuspage-schema JSON at /index.json (e.g. NetSuite,
          SAP for Me), so both shapes are fingerprinted here.
+      3. {url}/summary.json — Instatus
+      4. {url}/api/v1/summary.json — Checkly
 
     Returns (json_data, platform, type) or (None, None, None).
     """
@@ -82,6 +84,12 @@ def try_url(url, ctx):
             has_scheduled = bool(j.get("scheduled_maintenances"))
             platform = "atlassian" if (has_incidents or has_scheduled) else "incident.io"
             return j, platform, "statuspage"
+
+    for path, ptype in (("/summary.json", "instatus"), ("/api/v1/summary.json", "checkly")):
+        j = fetch_json(url.rstrip("/") + path, ctx)
+        page = j.get("page") if isinstance(j, dict) else None
+        if isinstance(page, dict) and isinstance(page.get("status"), str):
+            return j, ptype, ptype
 
     return None, None, None
 

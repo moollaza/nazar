@@ -515,6 +515,18 @@ class StatusManager {
                     logger.error("PagerDuty schema mismatch for \(provider.name): \(String(describing: error))")
                     updateSnapshot(for: provider, error: .formatNotRecognized)
                 }
+            case .checkly:
+                let components = try await fetchChecklyComponents(provider: provider)
+                guard !hasMoved(provider) else { return }
+                do {
+                    let snapshot = try ChecklyStatus.snapshot(
+                        summary: data, components: components, provider: provider, now: now()
+                    )
+                    applySnapshot(snapshot, for: provider)
+                } catch {
+                    logger.error("Checkly schema mismatch for \(provider.name): \(String(describing: error))")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
+                }
             case .rss:
                 do {
                     try parseRSS(data: data, provider: provider)
@@ -556,7 +568,7 @@ class StatusManager {
     // MARK: - Incident history
 
     /// The last 28 days for `id`, or nil when its status page publishes no
-    /// history Nazar can read (most RSS feeds, Instatus) or none has loaded yet.
+    /// history Nazar can read (most RSS feeds, Instatus, Checkly) or none has loaded yet.
     func history(for id: UUID) -> ServiceHistory? {
         historyStore.history(for: id, now: now())
     }
@@ -577,6 +589,16 @@ class StatusManager {
             throw PollError.tooLarge(data.count)
         }
         return data
+    }
+
+    /// Nil for a page made with Checkly's older editor, which has no component list.
+    private func fetchChecklyComponents(provider: Provider) async throws -> Data? {
+        guard let url = URL(string: "\(provider.baseURL)/api/v1/components.json") else { throw URLError(.badURL) }
+        do {
+            return try await fetch(url, for: provider)
+        } catch PollError.http(404) {
+            return nil
+        }
     }
 
     private func backoffWindow(for provider: Provider, failures: Int) -> Double {

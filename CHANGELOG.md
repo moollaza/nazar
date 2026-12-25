@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.7.0](https://github.com/moollaza/nazar/compare/v1.6.0...v1.7.0) (2026-12-25)
+
+
+### Features
+
+* **dashboard:** add Check for Updates to the gear menu ([#158](https://github.com/moollaza/nazar/issues/158)) ([b035310](https://github.com/moollaza/nazar/commit/b0353106d63db645ad759211a4f95a6f0abc2d39))
+* read Status.io pages and add 56 services ([#152](https://github.com/moollaza/nazar/issues/152)) ([c57d2e6](https://github.com/moollaza/nazar/commit/c57d2e68c5bfaf9154fb968153a89e77ccd9b938))
+* show live AWS services by region, with an entry for each area ([#160](https://github.com/moollaza/nazar/issues/160)) ([cd7ecac](https://github.com/moollaza/nazar/commit/cd7ecac75e30c49aec8e8df13cc29d3d02e2787a))
+* **verify:** add project skill that drives the app and website like a user ([#107](https://github.com/moollaza/nazar/issues/107)) ([7765a22](https://github.com/moollaza/nazar/commit/7765a229322fece88b4e39fc1c0e27329f0b2482))
+
+
+### Bug Fixes
+
+* **dashboard:** name muted and maintenance services in the footer and tooltip ([#161](https://github.com/moollaza/nazar/issues/161)) ([8a8bea7](https://github.com/moollaza/nazar/commit/8a8bea779c66edec9d5c1e2b00ab59de859b94c8))
+* show every open incident and the status they add up to ([#156](https://github.com/moollaza/nazar/issues/156)) ([dcce0b5](https://github.com/moollaza/nazar/commit/dcce0b5e1139ac6a743e7d81f116de17d26ae545))
+* **ui:** make quiet text and search fields easier to read ([#159](https://github.com/moollaza/nazar/issues/159)) ([bdec214](https://github.com/moollaza/nazar/commit/bdec214a8ce9da84caf5bc4017557b9b3ea872f7))
+* **website:** make buttons, counts, links and hero dots easier to see ([#154](https://github.com/moollaza/nazar/issues/154)) ([ad9cbfe](https://github.com/moollaza/nazar/commit/ad9cbfeef66eddffc134e5f87e16bff9b02982b6))
+
+
+### Documentation
+
+* fix problems in the PR where they are spotted ([#155](https://github.com/moollaza/nazar/issues/155)) ([dade0c1](https://github.com/moollaza/nazar/commit/dade0c181e13b0671f72ca3be3bf0eac7d96eab4))
+
 ## [1.6.0](https://github.com/moollaza/nazar/compare/v1.5.0...v1.6.0) (2026-12-25)
 
 

@@ -439,6 +439,16 @@ final class JourneyUITests: XCTestCase {
         XCTAssertTrue(outageLabel.hasPrefix("GitHub, Major Outage"), "Row should read 'GitHub, Major Outage…', got '\(outageLabel)'")
 
         row.rightClick()
+        app.menuItems["Mute Notifications"].click()
+        XCTAssertTrue(app.staticTexts["1 muted issue"].waitForExistence(timeout: 5),
+                      "Footer should still name the outage of a muted service")
+        XCTAssertEqual(app.statusItems.firstMatch.label, "Nazar — 1 muted issue",
+                       "VoiceOver should read the same words on the menu bar icon")
+        row.rightClick()
+        app.menuItems["Unmute Notifications"].click()
+        XCTAssertTrue(app.staticTexts["1 issue"].waitForExistence(timeout: 5))
+
+        row.rightClick()
         app.menuItems["Reset to Operational"].click()
         XCTAssertTrue(app.staticTexts["All operational"].waitForExistence(timeout: 5),
                       "Reset should clear the outage")

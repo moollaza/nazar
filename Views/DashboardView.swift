@@ -70,37 +70,6 @@ struct DashboardView: View {
         return (Array(entries), covering)
     }
 
-    private var isOffline: Bool {
-        !manager.snapshots.isEmpty && manager.snapshots.allSatisfy { $0.error?.isOffline == true }
-    }
-
-    private var mutedIds: Set<UUID> {
-        Set(manager.providers.filter(\.isMuted).map(\.id))
-    }
-
-    /// Providers the user is actively expecting alerts for: not muted, regardless of error state.
-    /// When no page can be read, muted ones count too, so the footer never says "All operational".
-    private var visibleSnapshots: [ProviderSnapshot] {
-        if manager.snapshots.allSatisfy({ $0.error != nil }) { return manager.snapshots }
-        return manager.snapshots.filter { !mutedIds.contains($0.id) }
-    }
-
-    /// Nil when there is nothing to count. Maintenance is planned work, not an
-    /// issue. Every unreachable service is an issue, whatever its last status.
-    static func issueSummary(for snapshots: [ProviderSnapshot]) -> String? {
-        let issues = snapshots.filter { ![.operational, .underMaintenance].contains($0.shownStatus) }.count
-        let unreachable = snapshots.filter { $0.error != nil }.count
-        guard issues > 0 else { return nil }
-        if unreachable == issues { return "\(unreachable) unreachable" }
-        return "\(issues) issue\(issues == 1 ? "" : "s")" + (unreachable > 0 ? " (\(unreachable) unreachable)" : "")
-    }
-
-    /// The menu bar's status, or unknown when that is healthy but a service
-    /// can't be reached.
-    private var footerStatus: ComponentStatus {
-        visibleSnapshots.contains { $0.error != nil } ? max(manager.worstStatus, .unknown) : manager.worstStatus
-    }
-
     private var selectedSnapshot: ProviderSnapshot? {
         guard let id = selectedProviderId else { return nil }
         return manager.snapshots.first(where: { $0.id == id })
@@ -303,26 +272,8 @@ struct DashboardView: View {
 
     private var footer: some View {
         HStack(spacing: 6) {
-            if isOffline {
-                Image(systemName: "wifi.slash")
-                    .font(.caption)
-                    .foregroundStyle(Color(nsColor: ComponentStatus.majorOutage.textColor))
-                Text("Offline")
-                    .font(.caption)
-                    .foregroundStyle(Color(nsColor: ComponentStatus.majorOutage.textColor))
-            } else if !manager.snapshots.isEmpty {
-                Circle()
-                    .fill(Color(nsColor: footerStatus.color))
-                    .frame(width: 8, height: 8)
-                if let summary = Self.issueSummary(for: visibleSnapshots) {
-                    Text(summary)
-                        .font(.caption)
-                        .foregroundStyle(Color(nsColor: footerStatus.textColor))
-                } else {
-                    Text("All operational")
-                        .font(.caption)
-                        .foregroundStyle(.secondaryText)
-                }
+            if let summary = manager.statusSummary {
+                summaryLine(summary)
             }
             Spacer()
             if let lastUpdate = manager.snapshots.compactMap(\.lastUpdated).max() {
@@ -338,6 +289,46 @@ struct DashboardView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+    }
+
+    @ViewBuilder
+    private func summaryLine(_ summary: StatusSummary) -> some View {
+        let textColor = Self.summaryTextColor(summary.mark)
+        switch summary.mark {
+        // The symbols take the dot's width, so the text doesn't move.
+        case .offline:
+            Image(systemName: "wifi.slash")
+                .font(.caption)
+                .foregroundStyle(Color(nsColor: textColor))
+                .frame(width: 8)
+                .accessibilityHidden(true)
+        case .muted:
+            Image(systemName: "speaker.slash.fill")
+                .font(.caption2)
+                .foregroundStyle(Color(nsColor: textColor))
+                .frame(width: 8)
+                .accessibilityHidden(true)
+        case .dot(let status):
+            Circle()
+                .fill(Color(nsColor: status.color))
+                .frame(width: 8, height: 8)
+        }
+        ViewThatFits(in: .horizontal) {
+            Text(summary.text)
+            Text(summary.shortText)
+                .accessibilityLabel(summary.text)
+        }
+        .font(.caption)
+        .lineLimit(1)
+        .foregroundStyle(Color(nsColor: textColor))
+    }
+
+    private static func summaryTextColor(_ mark: StatusSummary.Mark) -> NSColor {
+        switch mark {
+        case .offline: return ComponentStatus.majorOutage.textColor
+        case .muted, .dot(.operational): return .secondaryText
+        case .dot(let status): return status.textColor
+        }
     }
 
     private func removalBar(for provider: Provider) -> some View {

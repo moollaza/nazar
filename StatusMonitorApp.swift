@@ -108,6 +108,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var eventMonitor: Any?
     private var localEventMonitor: Any?
     private var settingsWindow: NSWindow?
+    private var updateNotificationTappedAt: ContinuousClock.Instant?
 
     var isPanelShown: Bool { panel?.isVisible ?? false }
 
@@ -180,6 +181,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         updater.startIfNeeded(arguments: args)
 
         NotificationService.shared.onUpdateNotificationTapped = { [weak self] in
+            self?.updateNotificationTapped()
             self?.updater.checkForUpdates()
         }
         #endif
@@ -237,11 +239,23 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// the status item (notch overflow, a menu bar manager, or the macOS
     /// "Allow in Menu Bar" setting), opening the app again from Finder,
     /// Spotlight, or Launchpad is the only way back in. Show the panel.
+    ///
+    /// macOS also sends a reopen within a second of a click on a notification.
+    /// After an update notification the panel would cover Sparkle's window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let tap = updateNotificationTappedAt, tap.duration(to: .now) < .seconds(1) {
+            return false
+        }
         if !isPanelShown {
             togglePanel()
         }
         return false
+    }
+
+    /// Keeps the panel, which floats above Sparkle's window, out of its way.
+    func updateNotificationTapped() {
+        updateNotificationTappedAt = .now
+        panel.close()
     }
 
     /// Creates the menu bar icon and the panel it toggles.

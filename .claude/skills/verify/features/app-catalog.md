@@ -16,7 +16,7 @@ The catalog lists every verified status page Nazar ships (`Resources/catalog.jso
 - First-run picker > `Browse all <N>+ services`.
 - Dashboard panel > `Settings and more` > `Browse Catalog`.
 - Dashboard panel > `Settings and more` > `Settings…` > sidebar `Catalog`.
-- Menu bar icon right-click > `Preferences…` > sidebar `Catalog`.
+- Menu bar icon right-click > `Settings…` > sidebar `Catalog`.
 - Settings > `Services` > `Browse Catalog`.
 
 ## Driving it with nazar-app.sh
@@ -31,7 +31,7 @@ Preconditions:
 - **See it in the dashboard.** Close Settings (`ax key cmd-w`), run `ax statusitem`, `ax wait "service-row-github" --timeout 20`. `shot cat-dashboard`.
 - **Persist.** Run `quit`, then `launch` (no `--fresh`), `ax statusitem`, `ax wait "service-row-github" --timeout 20`. Passing proves the provider list was saved. `shot cat-persist`.
 - **Remove.** Back in Settings > Catalog, search `GitHub` again and `ax press "catalog-toggle-github"` (value goes to `0`, and the count to `0 monitoring`; custom services are not counted). `log "Removed from catalog"` shows a line and the dashboard shows `Welcome to Nazar`.
-- **Other entry points.** Repeat **Open** through `ax statusitem --right` > `ax press "Preferences…"` and through `ax press "Browse Catalog"` on the Services tab.
+- **Other entry points.** Repeat **Open** through `ax statusitem --right` > `ax press "Settings…"` and through `ax press "Browse Catalog"` on the Services tab.
 
 ## Gotchas
 

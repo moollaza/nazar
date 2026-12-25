@@ -326,6 +326,18 @@ final class JourneyUITests: XCTestCase {
         XCTAssertTrue(report.waitForExistence(timeout: 5), "A catalog service's menu should offer the report form")
     }
 
+    func testGearMenuOffersUpdateCheck() {
+        let app = launch([])
+        openPanelFromMenuBar(app)
+        let gear = app.menuButtons["Settings and more"]
+        XCTAssertTrue(gear.waitForExistence(timeout: 5), "The panel should show the gear menu")
+
+        gear.click()
+        let check = app.menuItems["Check for Updates…"]
+        XCTAssertTrue(check.waitForExistence(timeout: 5), "The gear menu should offer an update check")
+        XCTAssertFalse(check.isEnabled, "The check should be off while the updater is stopped, as in UI tests")
+    }
+
     func testSimulatedOutageUpdatesRowAndResets() {
         let app = launchWithGitHubInPanel()
 

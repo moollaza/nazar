@@ -3,13 +3,14 @@
 #if !MAS
 
 import AppKit
+import Observation
 import Sparkle
 import OSLog
 
 private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "StatusMonitor", category: "updater")
 
 /// Owns Sparkle's updater controller and the "gentle reminder" state the
-/// status-bar menu reads.
+/// status-bar menu, gear menu, and Settings read.
 ///
 /// Nazar runs as `.accessory`, so Sparkle's scheduled update alert would open
 /// behind whatever the user is looking at. Instead we let Sparkle show its
@@ -18,11 +19,12 @@ private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "StatusMo
 /// on screen, Sparkle shows its window anyway (behind other apps) and the menu
 /// title still changes.
 @MainActor
+@Observable
 final class Updater: NSObject, SPUStandardUserDriverDelegate {
 
     /// Created with `startingUpdater: false` so the start decision stays ours
     /// (KTD4) — Debug builds and UI-test runs never schedule a check.
-    private(set) lazy var controller = SPUStandardUpdaterController(
+    @ObservationIgnored private(set) lazy var controller = SPUStandardUpdaterController(
         startingUpdater: false,
         updaterDelegate: nil,
         userDriverDelegate: self
@@ -37,12 +39,16 @@ final class Updater: NSObject, SPUStandardUserDriverDelegate {
 
     private var didStart = false
 
+    /// False until the updater starts and while a background check runs, when
+    /// Sparkle ignores a manual check. Mirrors Sparkle's key-value-observable
+    /// property so SwiftUI sees it change.
+    private(set) var canCheckForUpdates = false
+    @ObservationIgnored private var canCheckObservation: NSKeyValueObservation?
+
     init(notifier: UpdateNotifying = NotificationService.shared) {
         self.notifier = notifier
         super.init()
     }
-
-    var canCheckForUpdates: Bool { controller.updater.canCheckForUpdates }
 
     /// Menu title: reflects a pending background find, otherwise the plain
     /// manual-check label.
@@ -59,6 +65,10 @@ final class Updater: NSObject, SPUStandardUserDriverDelegate {
         guard Self.shouldStartUpdater(isDebugBuild: Self.isDebugBuild, arguments: arguments) else {
             logger.info("Updater not started (debug or UI-test run)")
             return
+        }
+        canCheckObservation = controller.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] _, change in
+            // Sparkle runs on the main thread only.
+            MainActor.assumeIsolated { self?.canCheckForUpdates = change.newValue ?? false }
         }
         controller.startUpdater()
         didStart = true

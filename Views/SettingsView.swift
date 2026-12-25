@@ -49,9 +49,6 @@ extension Notification.Name {
 struct SettingsView: View {
     @Environment(StatusManager.self) var manager
     @State private var selectedTab: SettingsTab = SettingsInitialTab.value
-    /// Starts a Sparkle update check. nil in the App Store build, which has
-    /// no updater, so the update controls are hidden there.
-    var onCheckForUpdates: (() -> Void)?
 
     var body: some View {
         NavigationSplitView {
@@ -70,11 +67,11 @@ struct SettingsView: View {
                     CatalogSettingsView()
                         .environment(manager)
                 case .preferences:
-                    PreferencesSettingsView(onCheckForUpdates: onCheckForUpdates)
+                    PreferencesSettingsView()
                 case .feedback:
                     FeedbackView()
                 case .help:
-                    HelpSettingsView(onCheckForUpdates: onCheckForUpdates)
+                    HelpSettingsView()
                 }
             }
             .frame(minWidth: 450, minHeight: 400)
@@ -545,7 +542,6 @@ struct CatalogSettingsView: View {
 // MARK: - Preferences Tab
 
 struct PreferencesSettingsView: View {
-    var onCheckForUpdates: (() -> Void)?
     @AppStorage("notificationsEnabled") private var notificationsEnabled = true
     @AppStorage(HistorySettings.stripKey) private var showHistoryStrip = HistorySettings.stripDefault
     @AppStorage(HistorySettings.incidentFreeKey) private var showIncidentFree = HistorySettings.incidentFreeDefault
@@ -581,13 +577,13 @@ struct PreferencesSettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            if let onCheckForUpdates {
-                Section("Updates") {
-                    LabeledContent("Software update") {
-                        Button("Check for Updates…", action: onCheckForUpdates)
-                    }
+            #if !MAS
+            Section("Updates") {
+                LabeledContent("Software update") {
+                    CheckForUpdatesButton()
                 }
             }
+            #endif
 
             Section("Notifications") {
                 if systemNotificationsAllowed == false {
@@ -629,8 +625,6 @@ struct PreferencesSettingsView: View {
 // MARK: - Help Tab
 
 struct HelpSettingsView: View {
-    var onCheckForUpdates: (() -> Void)?
-
     private var appVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
     }
@@ -639,9 +633,10 @@ struct HelpSettingsView: View {
         VStack(alignment: .leading, spacing: 16) {
             // App info
             HStack(spacing: 12) {
-                Image(systemName: "antenna.radiowaves.left.and.right")
-                    .font(.system(size: 32))
-                    .foregroundColor(.accentColor)
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 48, height: 48)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading) {
                     Text("Nazar")
                         .font(.title2)
@@ -654,16 +649,16 @@ struct HelpSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                if let onCheckForUpdates {
-                    Button("Check for Updates…", action: onCheckForUpdates)
-                }
+                #if !MAS
+                CheckForUpdatesButton()
+                #endif
             }
 
             Divider()
 
             Text("How It Works")
                 .font(.headline)
-            Text("Nazar polls public status pages (Atlassian Statuspage and RSS feeds) on a configurable interval and shows you the current status of the services you depend on. When a status changes, you get a notification.")
+            Text("Nazar polls public status pages on a configurable interval and shows you the current status of the services you depend on. When a status changes, you get a notification.")
                 .font(.body)
                 .foregroundStyle(.secondary)
 

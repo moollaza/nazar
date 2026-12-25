@@ -95,7 +95,7 @@ context_menu() {
   ax statusitem --right
   ax wait "Check for Updates…" | tee /dev/stderr | grep -q disabled
   shot upd-menu
-  ax press "Preferences…"
+  ax press "Settings…"
   ax wait "Monitored Services"
 }
 custom() {

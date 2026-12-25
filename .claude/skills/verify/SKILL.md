@@ -70,7 +70,7 @@ Which app that is: the nearest `.app` above the shell. In Terminal, iTerm, or Gh
 
 ```bash
 $S/nazar-app.sh ax statusitem              # left-click the menu bar icon: toggles the dashboard panel
-$S/nazar-app.sh ax statusitem --right      # right-click: context menu (About Nazar, Check for Updates…, Preferences…, Send Feedback…, Quit Nazar)
+$S/nazar-app.sh ax statusitem --right      # right-click: context menu (About Nazar, Check for Updates…, Settings…, Send Feedback…, Quit Nazar)
 $S/nazar-app.sh ax wait "Settings and more" --timeout 5   # the panel is open
 $S/nazar-app.sh ax dump                    # whole AX tree: role, labels, center point, size, [disabled]
 $S/nazar-app.sh ax press "Settings and more" # AXPress, or a real click if the element has none; opens the gear menu
@@ -86,14 +86,14 @@ $S/nazar-app.sh ax windows                 # on-screen windows of the app
 
 Stable handles in this app, read from the source. Identifiers (`ax` matches them like labels) are the most stable; the same ones drive the XCUITests in `StatusMonitorUITests`.
 
-- Dashboard panel: `Sort` and the gear menu `Settings and more` with `Refresh Now`, `Add Custom Status Page…`, `Browse Catalog`, `Suggest a Service…`, `Report Wrong Service Info…`, `Settings…`, `Send Feedback…`, `Quit Nazar`. Filter field `dashboard-filter`, focused when the panel opens; Escape clears its text, then closes the panel. Footer `All operational`, or a count such as `1 issue`. To prove the panel is open, wait for `Settings and more`, never `Nazar` (that matches the application element).
+- Dashboard panel: `Sort` and the gear menu `Settings and more` with `Refresh Now`, `Add Custom Status Page…`, `Browse Catalog`, `Suggest a Service…`, `Report Wrong Service Info…`, `Settings…`, `Check for Updates…`, `Send Feedback…`, `Quit Nazar`. Filter field `dashboard-filter`, focused when the panel opens; Escape clears its text, then closes the panel. Footer `All operational`, or a count such as `1 issue`. To prove the panel is open, wait for `Settings and more`, never `Nazar` (that matches the application element).
 - Service row: identifier `service-row-<catalogId>` (for example `service-row-github`), label `<Name>, <Status>` plus `, muted` and the 28-day history summary when they apply. Match the label with `--contains` (`GitHub, Major Outage`). Right-click it for `View Details`, `Open Status Page`, `Copy Status Page URL`, `Report Wrong Service Info…`, `Mute Notifications`, `Remove <Name>…`, and in Debug `Simulate Degraded`, `Simulate Major Outage`, `Reset to Operational`.
 - Empty dashboard: `Welcome to Nazar`, one checkbox per suggested service, `Select None`, `Watch <N> Services`, and `onboarding-browse`.
 - Settings window title `Nazar Settings`; sidebar items `Services`, `Catalog`, `Preferences`, `Feedback`, `Help` (static text: `click`, not `press`). Opening Settings closes the panel.
 - Services tab: `Browse Catalog`, `Add Custom...`; custom sheet fields, by placeholder, `My Service` and `https://status.example.com`, a type menu, buttons `Cancel`, `Add`; bad URL message `URL must be a valid https:// address with a host`.
 - Catalog tab: header `Service Catalog`, `<N> monitoring`; field `catalog-search`; one `AXCheckBox` per service, identifier `catalog-toggle-<catalog id>`, value `0`/`1`; `Scan Apps`.
 - Detail view: `detail-back`, `detail-view-status-page`, `Filter components...`.
-- `Check for Updates…` is in Settings and in the menu bar icon's right-click menu.
+- `Check for Updates…` is in the gear menu, in Settings (`Preferences` and `Help`), and in the menu bar icon's right-click menu.
 
 Prefer `wait` over `sleep`. The panel and Settings animate in; status values arrive after a network poll.
 

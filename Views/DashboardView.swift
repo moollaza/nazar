@@ -262,6 +262,9 @@ struct DashboardView: View {
                 logger.info("Opening Settings window")
                 onOpenSettings?(.services)
             }
+            #if !MAS
+            CheckForUpdatesButton()
+            #endif
             Button("Send Feedback…") { onOpenSettings?(.feedback) }
 
             Divider()
@@ -499,6 +502,25 @@ struct DashboardView: View {
         }
     }
 }
+
+// MARK: - Check for Updates
+
+#if !MAS
+/// The update check for the gear menu and Settings. The title changes once a
+/// background check has found an update.
+struct CheckForUpdatesButton: View {
+    @Environment(Updater.self) private var updater
+
+    var body: some View {
+        Button(updater.menuItemTitle) {
+            // The panel floats above Sparkle's window.
+            NSApp.windows.first { $0 is FloatingPanel }?.close()
+            updater.checkForUpdates()
+        }
+        .disabled(!updater.canCheckForUpdates)
+    }
+}
+#endif
 
 // MARK: - Service Request
 

@@ -75,7 +75,7 @@ struct ServiceDetailView: View {
                 isAutoIgnored: snapshot.autoIgnoredIds.contains(incident.id),
                 hasNewUpdate: ignored && snapshot.newUpdateIds.union(markedIds).contains(incident.id),
                 onToggle: { markedIds.remove(incident.id) },
-                onToggleIgnore: incident.hasEnded ? nil : {
+                onToggleIgnore: {
                     markedIds.remove(incident.id)
                     if ignored {
                         onStopIgnoringIncident(incident.id)
@@ -185,7 +185,7 @@ struct ServiceDetailView: View {
                 }
 
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    Text("Updated \(coarseTimeAgo(snapshot.lastUpdated, now: context.date))"
+                    Text((snapshot.lastUpdated.map { "Updated \(coarseTimeAgo($0, now: context.date))" } ?? "Never updated")
                          + ignoredSummary)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -305,7 +305,7 @@ struct ServiceDetailView: View {
                         .padding(.vertical, 32)
                     } else if snapshot.activeIncidents.isEmpty && snapshot.ignoredIncidents.isEmpty {
                         VStack(spacing: 8) {
-                            Text("No component data available")
+                            Text("No active incidents")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }

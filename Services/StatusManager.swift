@@ -1094,13 +1094,17 @@ class StatusManager {
         // 1. Resolved family beats everything else. "Resolved: Major outage"
         //    describes a healed incident, not an active one.
         //    AWS closes one with "Service is operating normally: <what broke>".
-        if text.contains("resolved") || text.contains("completed") || text.contains("closed")
-            || title.lowercased().contains("operating normally") {
-            return .operational
-        }
+        //    A "Status:" line is believed over the rest of the text, which can
+        //    say "until this is resolved".
+        let soundsOver = text.contains("resolved") || text.contains("completed") || text.contains("closed")
+            || title.lowercased().contains("operating normally")
+        let statesOpen = rssStatesOpen(description)
+        guard statesOpen ?? !soundsOver else { return .operational }
 
-        // 2. Explicit severity words from generic status-page phrasing.
-        if text.contains("major") || text.contains("outage") || text.contains("critical") {
+        // 2. Explicit severity words from generic status-page phrasing. A
+        //    "partial outage" is left for rule 4.
+        if text.contains("major") || text.contains("critical")
+            || text.replacingOccurrences(of: "partial outage", with: "").contains("outage") {
             return .majorOutage
         }
 
@@ -1133,12 +1137,25 @@ class StatusManager {
         //    "All systems operational" entries).
         if text.contains("operational") { return .operational }
 
+        // 7. Stated open, with nothing said about how bad it is. Some feeds
+        //    leave finished maintenance open, so that stays unrated.
+        if statesOpen == true, !text.contains("maintenance") { return .degradedPerformance }
+
         return .unknown
     }
 
-    /// Some feeds list items oldest first, and the overall status comes from
-    /// the first item. Items without a date keep their feed order, after the
-    /// dated ones.
+    /// Whether an incident is open, from the "Status: Investigating" line that
+    /// many feeds put in each item. Nil without one.
+    nonisolated static func rssStatesOpen(_ description: String) -> Bool? {
+        let ended = "resolved|completed?|closed|postmortem"
+        let line = #"\bstatus:(\s|<[^>]*>)*(\#(ended)|investigating|identified|monitoring|in progress|verifying)\b"#
+        guard let match = description.range(of: line, options: [.regularExpression, .caseInsensitive]) else { return nil }
+        return description[match].range(of: "(\(ended))$", options: [.regularExpression, .caseInsensitive]) == nil
+    }
+
+    /// Some feeds list items oldest first, and `rssIncidents` trusts the newest
+    /// item most. Items without a date keep their feed order, after the dated
+    /// ones.
     nonisolated static func newestFirst(_ items: [RSSItem]) -> [RSSItem] {
         items.enumerated().sorted { a, b in
             switch (a.element.pubDate, b.element.pubDate) {
@@ -1155,6 +1172,10 @@ class StatusManager {
     /// incident with those items as its update timeline. AWS reuses its keys, so
     /// there an item that says the incident ended closes it: older items belong
     /// to an earlier incident.
+    ///
+    /// Many feeds keep old items that never say they ended. The newest item is
+    /// always believed. An older one counts as open only when the feed says so
+    /// and its text rates it.
     nonisolated static func rssIncidents(from items: [RSSItem], feed: String = "", now: Date = Date()) -> [IncidentSnapshot] {
         struct Event {
             let id: String
@@ -1179,9 +1200,11 @@ class StatusManager {
             current[key.id] = events.count
             events.append(Event(id: count == 0 ? key.id : "\(key.id)#\(count)", key: key, items: [item], isOpenInPast: !ended))
         }
-        return events.map { event in
+        return events.enumerated().map { position, event in
             let latest = event.items[0]
             let status = event.key.status(of: latest)
+            let saysEnded = event.key.saysEnded(latest)
+            let isLeftOver = position > 0 && (status == .unknown || !event.key.saysOpen(latest))
             let updates: [IncidentUpdateSnapshot] = event.items.count < 2 ? [] : event.items.enumerated().map { index, item in
                 IncidentUpdateSnapshot(
                     id: "\(event.id)-\(event.items.count - index)",
@@ -1198,8 +1221,8 @@ class StatusManager {
                 latestUpdate: latest.description,
                 updatedAt: latest.pubDate,
                 updates: updates,
-                hasEnded: event.key.saysEnded(latest),
-                isQuiet: event.key.isAWS && !event.key.saysEnded(latest)
+                hasEnded: saysEnded || isLeftOver,
+                isQuiet: event.key.isAWS && !saysEnded
                     && latest.pubDate.map { now.timeIntervalSince($0) > AWSStatus.quietPeriod } == true,
                 idIsReused: event.key.isReused,
                 impactIsItsOwn: event.key.statesSeverity
@@ -1212,29 +1235,19 @@ class StatusManager {
         let items = Self.newestFirst(try parser.parse())
 
         let incidents = Self.rssIncidents(from: items, feed: provider.baseURL, now: now())
-        // AWS events are told apart by region, so each open one counts. The
-        // worst goes first, because the panel shows only a few and it sets the
-        // status.
-        let countsEach = incidents.contains(where: \.idIsReused)
-        let worstFirst = incidents.sorted { ($0.impact, $0.updatedAt ?? .distantPast) > ($1.impact, $1.updatedAt ?? .distantPast) }
-
-        // Heuristic: check titles/descriptions for outage keywords.
-        // Empty feed → operational (no recent items on a status-page feed
-        // typically means no incidents).
-        let newest: ComponentStatus = items.first.map { item in
-            Self.rssStatusHeuristic(title: item.title, description: item.description)
-        } ?? .operational
 
         let snapshot = ProviderSnapshot(
             id: provider.id,
             name: provider.name,
-            overallStatus: countsEach ? worstFirst.first?.impact ?? .operational : newest,
+            // No open incident, or an empty feed, means no trouble.
+            overallStatus: incidents.filter { !$0.hasEnded }.map(\.impact).max() ?? .operational,
             components: [],
-            activeIncidents: countsEach ? worstFirst : incidents,
+            activeIncidents: incidents,
             lastUpdated: Date(),
             error: nil,
-            rollup: countsEach ? .incidents : .newestIncident,
-            alertsOnNewIncidents: countsEach
+            rollup: .incidents,
+            // AWS events are told apart by region.
+            alertsOnNewIncidents: incidents.contains(where: \.idIsReused)
         )
         applySnapshot(snapshot, for: provider)
     }
@@ -1264,6 +1277,7 @@ class StatusManager {
         let snapshot = parsed.applying(kept, countedQuiet: keptQuiet)
 
         let previousStatus = previousStatuses[provider.id]
+        let shownBefore = Set(snapshots.first { $0.id == provider.id }?.activeIncidents.map(\.id) ?? [])
 
         if let idx = snapshots.firstIndex(where: { $0.id == provider.id }) {
             snapshots[idx] = snapshot
@@ -1284,6 +1298,10 @@ class StatusManager {
         // Read mute from the current provider, not the captured one.
         if !current.isMuted, let prev = previousStatus,
            !newIncidents.isEmpty || (prev != snapshot.overallStatus && !wentQuiet) {
+            // With nothing open, the feed item that ended names the recovery.
+            let ended = parsed.activeIncidents.filter { $0.hasEnded && $0.impact == .operational }
+            let named = newIncidents.first ?? snapshot.activeIncidents.first
+                ?? ended.first { shownBefore.contains($0.id) } ?? ended.first
             let more = newIncidents.count > 1 ? " (+\(newIncidents.count - 1) more)" : ""
             let changeCount = prev == snapshot.overallStatus ? 1 : recordTransition(for: provider.id)
             notifier.notify(
@@ -1291,7 +1309,7 @@ class StatusManager {
                 provider: current.name,
                 from: prev,
                 to: snapshot.overallStatus,
-                incident: (newIncidents.first ?? snapshot.activeIncidents.first).map { $0.name + more },
+                incident: named.map { $0.name + more },
                 recentChangeCount: changeCount
             )
         }
@@ -1366,7 +1384,7 @@ class StatusManager {
                 overallStatus: .unknown,
                 components: [],
                 activeIncidents: [],
-                lastUpdated: Date(),
+                lastUpdated: nil,
                 error: error
             )
             snapshots.append(snapshot)

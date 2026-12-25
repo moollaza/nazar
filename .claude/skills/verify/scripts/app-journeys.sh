@@ -73,8 +73,14 @@ outage() {
   open_panel
   row "Simulate Major Outage"
   ax wait "GitHub, Major Outage" --contains
-  ax wait "Nazar — 1 service degraded"
+  ax wait "Nazar — 1 issue"
   shot alert-outage
+  row "Mute Notifications"
+  ax wait "Nazar — 1 muted issue"
+  ax wait "1 muted issue"
+  shot alert-outage-muted
+  row "Unmute Notifications"
+  ax wait "Nazar — 1 issue"
 }
 recover() {
   open_panel

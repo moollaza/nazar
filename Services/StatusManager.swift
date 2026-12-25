@@ -22,6 +22,9 @@ class StatusManager {
 
     var onWorstStatusChanged: ((ComponentStatus) -> Void)?
     var onPollCycleComplete: (() -> Void)?
+    /// Runs on every recalculation, because the tooltip can change when the
+    /// worst status doesn't.
+    var onStatusRecalculated: (() -> Void)?
     /// Fires after a provider is added. AppDelegate uses it to ask for
     /// notification permission when alerts first matter, not at launch.
     var onProviderAdded: (() -> Void)?
@@ -379,9 +382,6 @@ class StatusManager {
         previousStatuses[providerId] = shown.overallStatus
         previousIncidents[providerId] = shown.countedIncidents
         recalcWorstStatus()
-        // The menu bar tooltip counts services, so it changes even when the
-        // worst status doesn't.
-        onPollCycleComplete?()
     }
 
     /// Undoes adding all of AWS in place of its areas.
@@ -1505,18 +1505,45 @@ class StatusManager {
     }
 
     func recalcWorstStatus() {
-        let mutedIds = Set(providers.filter(\.isMuted).map(\.id))
+        let muted = mutedIds
         // Include errored snapshots: they carry the last-good overallStatus,
-        // and `.unknown` (no prior data) has severity 1 so it surfaces above
-        // "operational" but is overridden by any real degraded/outage state.
+        // and `.unknown` (no prior data) surfaces above "operational" but is
+        // overridden by any real degraded/outage state.
         let newStatus = snapshots
-            .filter { !mutedIds.contains($0.id) }
-            .map(\.overallStatus)
-            .max() ?? .operational
+            .filter { !muted.contains($0.id) }
+            .max { Self.iconRank($0) < Self.iconRank($1) }?
+            .overallStatus ?? .operational
         if newStatus != worstStatus {
             worstStatus = newStatus
             onWorstStatusChanged?(newStatus)
         }
+        onStatusRecalculated?()
+    }
+
+    /// Which status the menu bar icon shows. `severity` ranks maintenance with
+    /// degraded and above unknown, but here any issue outranks planned work.
+    private static func iconRank(_ snapshot: ProviderSnapshot) -> Int {
+        switch snapshot.overallStatus {
+        case .operational: return 0
+        case .unknown: return snapshot.error == nil ? 3 : 1
+        case .underMaintenance: return 2
+        case .degradedPerformance: return 4
+        case .partialOutage: return 5
+        case .majorOutage: return 6
+        }
+    }
+
+    /// Nil before the first check.
+    var statusSummary: StatusSummary? {
+        StatusSummary(snapshots: snapshots, mutedIds: mutedIds, worst: worstStatus)
+    }
+
+    var menuBarTooltip: String {
+        statusSummary.map { "Nazar — \($0.text)" } ?? "Nazar"
+    }
+
+    private var mutedIds: Set<UUID> {
+        Set(providers.filter(\.isMuted).map(\.id))
     }
 
     /// Count of providers whose most recent poll failed.

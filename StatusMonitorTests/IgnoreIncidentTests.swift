@@ -86,7 +86,7 @@ final class IgnoreIncidentTests: XCTestCase {
         XCTAssertEqual(manager.snapshots[0].overallStatus, .majorOutage)
 
         var refreshes = 0
-        manager.onPollCycleComplete = { refreshes += 1 }
+        manager.onStatusRecalculated = { refreshes += 1 }
         manager.ignoreIncident("i-uae", for: provider.id)
         XCTAssertEqual(refreshes, 1, "The menu bar tooltip follows at once")
 

@@ -43,7 +43,9 @@
 		C0FFEE0000000000000AWVW09 /* AWSServicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000AWVW11 /* AWSServicesView.swift */; };
 		C0FFEE0000000000000AWVW10 /* AWSServicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000AWVW11 /* AWSServicesView.swift */; };
 		C0FFEE0000000000000HIST01 /* ServiceHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST03 /* ServiceHistory.swift */; };
+		C0FFEE0000000000000SUMM01 /* StatusSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000SUMM03 /* StatusSummary.swift */; };
 		C0FFEE0000000000000HIST02 /* ServiceHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST03 /* ServiceHistory.swift */; };
+		C0FFEE0000000000000SUMM02 /* StatusSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000SUMM03 /* StatusSummary.swift */; };
 		C0FFEE0000000000000HIST04 /* ServiceHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST05 /* ServiceHistoryTests.swift */; };
 		A1B2C3D4E5F60718293A4B5D /* RecoveryTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5E /* RecoveryTracker.swift */; };
 		C47A10000000000000000003 /* CatalogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A10000000000000000001 /* CatalogStore.swift */; };
@@ -134,6 +136,7 @@
 		C0FFEE0000000000000SRCH11 /* SearchField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchField.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000AWVW11 /* AWSServicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWSServicesView.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000HIST03 /* ServiceHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceHistory.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000SUMM03 /* StatusSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusSummary.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000HIST05 /* ServiceHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceHistoryTests.swift; sourceTree = "<group>"; };
 		8673B2752F884C760063B14E /* StatusManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusManager.swift; sourceTree = "<group>"; };
 		8673B2772F884C760063B14E /* StatusMonitor.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = StatusMonitor.entitlements; sourceTree = "<group>"; };
@@ -272,6 +275,7 @@
 			children = (
 				8673B2712F884C760063B14E /* Models.swift */,
 				C0FFEE0000000000000HIST03 /* ServiceHistory.swift */,
+				C0FFEE0000000000000SUMM03 /* StatusSummary.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -552,6 +556,7 @@
 				A1B2C3D4E5F60718293A4B5C /* RecoveryTracker.swift in Sources */,
 				C47A10000000000000000002 /* CatalogStore.swift in Sources */,
 				C0FFEE0000000000000HIST01 /* ServiceHistory.swift in Sources */,
+				C0FFEE0000000000000SUMM01 /* StatusSummary.swift in Sources */,
 				C0FFEE0000000000000HIST06 /* HistoryStore.swift in Sources */,
 				C0FFEE0000000000000HFED06 /* HistoryFeed.swift in Sources */,
 				C0FFEE0000000000000AWSS06 /* AWSStatus.swift in Sources */,
@@ -584,6 +589,7 @@
 				A1B2C3D4E5F60718293A4B5D /* RecoveryTracker.swift in Sources */,
 				C47A10000000000000000003 /* CatalogStore.swift in Sources */,
 				C0FFEE0000000000000HIST02 /* ServiceHistory.swift in Sources */,
+				C0FFEE0000000000000SUMM02 /* StatusSummary.swift in Sources */,
 				C0FFEE0000000000000HIST07 /* HistoryStore.swift in Sources */,
 				C0FFEE0000000000000HFED07 /* HistoryFeed.swift in Sources */,
 				C0FFEE0000000000000AWSS07 /* AWSStatus.swift in Sources */,

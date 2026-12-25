@@ -141,14 +141,95 @@ final class StatusManagerTests: XCTestCase {
         XCTAssertEqual(makeSnapshot(status: .majorOutage).shownStatusLabel, "Major Outage")
     }
 
-    func testFooterCountsAnOutageBesideAnUnreachableService() {
-        let outage = makeSnapshot(status: .majorOutage)
-        let unreachable = makeSnapshot(status: .operational, error: .network(.timedOut))
-        let healthy = makeSnapshot(status: .operational)
-        XCTAssertEqual(DashboardView.issueSummary(for: [outage, unreachable, healthy]), "2 issues (1 unreachable)")
-        XCTAssertEqual(DashboardView.issueSummary(for: [outage, healthy]), "1 issue")
-        XCTAssertEqual(DashboardView.issueSummary(for: [unreachable, healthy]), "1 unreachable")
-        XCTAssertNil(DashboardView.issueSummary(for: [healthy, makeSnapshot(status: .underMaintenance)]))
+    // MARK: - Summary line
+
+    /// One service of the summary cases below.
+    private struct Watched {
+        let status: ComponentStatus
+        var muted = false
+        var error: PollError?
+    }
+
+    private func watch(_ services: [Watched]) {
+        manager.providers = services.indices.map {
+            Provider(name: "Service \($0)", baseURL: "https://\($0).example.com", isMuted: services[$0].muted)
+        }
+        manager.snapshots = zip(manager.providers, services).map {
+            makeSnapshot(id: $0.id, name: $0.name, status: $1.status, error: $1.error)
+        }
+        manager.recalcWorstStatus()
+    }
+
+    func testSummaryWording() {
+        let fine = Watched(status: .operational)
+        let outage = Watched(status: .partialOutage)
+        let works = Watched(status: .underMaintenance)
+        let down = Watched(status: .operational, error: .network(.timedOut))
+        let offline = Watched(status: .operational, error: .network(.notConnectedToInternet))
+        func muted(_ service: Watched) -> Watched { Watched(status: service.status, muted: true, error: service.error) }
+
+        let cases: [(services: [Watched], mark: StatusSummary.Mark, text: String)] = [
+            ([fine, muted(fine)], .dot(.operational), "All operational"),
+            ([fine, outage], .dot(.partialOutage), "1 issue"),
+            ([fine, Watched(status: .unknown)], .dot(.unknown), "1 issue"),
+            ([fine, down], .dot(.unknown), "1 unreachable"),
+            ([fine, outage, down], .dot(.partialOutage), "2 issues (1 unreachable)"),
+            ([fine, muted(outage)], .muted, "1 muted issue"),
+            ([muted(outage)], .muted, "1 muted issue"),
+            ([fine, muted(outage), muted(down)], .muted, "2 muted issues"),
+            ([fine, outage, muted(Watched(status: .majorOutage))], .dot(.partialOutage), "2 issues (1 muted)"),
+            ([fine, outage, down, muted(outage)], .dot(.partialOutage), "3 issues (1 muted, 1 unreachable)"),
+            ([fine, down, muted(outage)], .dot(.unknown), "2 issues (1 muted, 1 unreachable)"),
+            ([fine, works], .dot(.underMaintenance), "1 in maintenance"),
+            ([fine, muted(works)], .muted, "1 muted in maintenance"),
+            ([fine, works, muted(works)], .dot(.underMaintenance), "2 in maintenance (1 muted)"),
+            ([fine, works, muted(outage)], .dot(.underMaintenance), "1 in maintenance, 1 muted issue"),
+            ([fine, works, down], .dot(.underMaintenance), "1 in maintenance, 1 unreachable"),
+            ([fine, muted(outage), muted(works)], .muted, "1 muted issue"),
+            ([fine, outage, works, muted(works)], .dot(.partialOutage), "1 issue"),
+            ([down, muted(down)], .dot(.unknown), "2 unreachable"),
+            ([offline, muted(offline)], .offline, "Offline"),
+        ]
+        for (services, mark, text) in cases {
+            watch(services)
+            XCTAssertEqual(manager.statusSummary?.text, text)
+            XCTAssertEqual(manager.statusSummary?.mark, mark, text)
+        }
+    }
+
+    func testShortSummaryDropsTheNotes() {
+        let works = Watched(status: .underMaintenance), down = Watched(status: .operational, error: .network(.timedOut))
+        watch([works, Watched(status: .underMaintenance, muted: true), down, Watched(status: .majorOutage, muted: true), Watched(status: .operational)])
+        XCTAssertEqual(manager.statusSummary?.text, "2 in maintenance (1 muted), 2 issues (1 muted, 1 unreachable)")
+        XCTAssertEqual(manager.statusSummary?.shortText, "2 in maintenance, 2 issues")
+    }
+
+    func testAnIssueOutranksMaintenanceInAnyOrder() {
+        for issue in [ComponentStatus.degradedPerformance, .unknown] {
+            let services = [Watched(status: issue), Watched(status: .underMaintenance)]
+            for order in [services, services.reversed()] {
+                watch(order)
+                XCTAssertEqual(manager.worstStatus, issue)
+                XCTAssertEqual(manager.statusSummary?.mark, .dot(issue))
+                XCTAssertEqual(manager.statusSummary?.text, "1 issue")
+            }
+        }
+    }
+
+    func testTooltipFollowsMuteAndRemove() {
+        let manager = StatusManager(defaults: UserDefaults(suiteName: "tooltip-\(UUID().uuidString)")!)
+        self.manager = manager
+        manager.providers = []
+        XCTAssertEqual(manager.menuBarTooltip, "Nazar", "Nothing has been checked yet")
+
+        watch([Watched(status: .majorOutage), Watched(status: .partialOutage), Watched(status: .partialOutage)])
+        var tooltips: [String] = []
+        manager.onStatusRecalculated = { [unowned manager] in tooltips.append(manager.menuBarTooltip) }
+        // The worst status stays a major outage throughout.
+        manager.toggleMute(for: manager.providers[1])
+        manager.toggleMute(for: manager.providers[1])
+        manager.removeProvider(manager.providers[2])
+        XCTAssertEqual(tooltips, ["Nazar — 3 issues (1 muted)", "Nazar — 3 issues", "Nazar — 2 issues"])
     }
 
     // MARK: - Refresh coalescing

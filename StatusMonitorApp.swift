@@ -187,13 +187,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Status changes → update menu bar icon
         statusManager.onWorstStatusChanged = { [weak self] status in
             self?.updateMenuBarIcon(for: status)
-            self?.updateTooltip()
         }
 
-        // Update tooltip after every poll cycle (not just worst-status changes)
+        statusManager.onStatusRecalculated = { [weak self] in self?.updateTooltip() }
+
         statusManager.onPollCycleComplete = { [weak self] in
             guard let self else { return }
-            self.updateTooltip()
             if self.isPanelShown { self.statusManager.markRecoveriesSeen() }
             NotificationService.shared.refreshAuthorizationStatusIfStale()
         }
@@ -269,7 +268,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             button.action = #selector(handleStatusBarClick)
             button.target = self
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            button.toolTip = "Nazar — All operational"
+            updateTooltip()
         }
 
         // Floating panel (clean rectangle, no popover arrow)
@@ -364,15 +363,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateTooltip() {
-        let degradedCount = statusManager.snapshots
-            .filter { $0.error == nil && $0.overallStatus != .operational }
-            .count
-        if degradedCount == 0 {
-            statusItem.button?.toolTip = "Nazar — All operational"
-        } else {
-            let s = degradedCount == 1 ? "service" : "services"
-            statusItem.button?.toolTip = "Nazar — \(degradedCount) \(s) degraded"
-        }
+        let tooltip = statusManager.menuBarTooltip
+        statusItem?.button?.toolTip = tooltip
+        // Otherwise VoiceOver reads the icon's own label, such as "Operational".
+        statusItem?.button?.setAccessibilityLabel(tooltip)
     }
 
     // MARK: - Panel Positioning & Toggle

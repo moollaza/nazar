@@ -195,7 +195,7 @@
   </head>
   <body class="bg-surface text-text-primary antialiased">
 
-    <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-on-accent">Skip to content</a>
+    <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-20 focus:z-[60] focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-on-accent">Skip to content</a>
 
     <!-- Nav -->
     <header class="relative z-50 w-full border-b border-border-subtle bg-surface/80 backdrop-blur-lg">
@@ -312,10 +312,10 @@
                 </button>
               </div>
 
-              <div class="ml-auto mt-4 flex w-full max-w-[420px] items-center justify-center gap-2" role="group" aria-label="Step through the Nazar demo">
-                <button type="button" class="hero-dot relative h-2 w-2 overflow-hidden rounded-full bg-text-tertiary/30" data-hero-dot data-fathom-event="hero.demo.step_1" aria-current="true" aria-label="Step 1: all services healthy"><span class="hero-dot-fill"></span></button>
-                <button type="button" class="hero-dot relative h-2 w-2 overflow-hidden rounded-full bg-text-tertiary/30" data-hero-dot data-fathom-event="hero.demo.step_2" aria-current="false" aria-label="Step 2: a service goes down and notifies you"><span class="hero-dot-fill"></span></button>
-                <button type="button" class="hero-dot relative h-2 w-2 overflow-hidden rounded-full bg-text-tertiary/30" data-hero-dot data-fathom-event="hero.demo.step_3" aria-current="false" aria-label="Step 3: open the service to see what is wrong"><span class="hero-dot-fill"></span></button>
+              <div class="ml-auto mt-4 flex w-full max-w-[420px] items-center justify-center gap-4" role="group" aria-label="Step through the Nazar demo">
+                <button type="button" class="hero-dot relative h-2 w-2 overflow-hidden rounded-full bg-text-tertiary/85 aria-[current=true]:bg-accent/40" data-hero-dot data-fathom-event="hero.demo.step_1" aria-current="true" aria-label="Step 1: all services healthy"><span class="hero-dot-fill"></span></button>
+                <button type="button" class="hero-dot relative h-2 w-2 overflow-hidden rounded-full bg-text-tertiary/85 aria-[current=true]:bg-accent/40" data-hero-dot data-fathom-event="hero.demo.step_2" aria-current="false" aria-label="Step 2: a service goes down and notifies you"><span class="hero-dot-fill"></span></button>
+                <button type="button" class="hero-dot relative h-2 w-2 overflow-hidden rounded-full bg-text-tertiary/85 aria-[current=true]:bg-accent/40" data-hero-dot data-fathom-event="hero.demo.step_3" aria-current="false" aria-label="Step 3: open the service to see what is wrong"><span class="hero-dot-fill"></span></button>
               </div>
 
             </div>
@@ -467,7 +467,7 @@
           <div id="catalog-results" class="mt-8">
             <div id="catalog-loading" class="py-16 text-center text-sm text-text-tertiary">Loading catalog…</div>
             <ul id="catalog-list" class="hidden grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"></ul>
-            <p id="catalog-empty" class="hidden py-16 text-center text-sm text-text-tertiary">No services match. <a id="catalog-empty-submit" class="text-accent underline-offset-2 hover:underline" href="https://github.com/moollaza/nazar/issues/new?template=service_request.yml" target="_blank" rel="noopener noreferrer" data-fathom-event="services.request.click">Request it on GitHub →</a></p>
+            <p id="catalog-empty" class="hidden py-16 text-center text-sm text-text-tertiary">No services match. <a id="catalog-empty-submit" class="text-accent underline decoration-accent/40 underline-offset-2 transition hover:decoration-accent" href="https://github.com/moollaza/nazar/issues/new?template=service_request.yml" target="_blank" rel="noopener noreferrer" data-fathom-event="services.request.click">Request it on GitHub →</a></p>
           </div>
 
           <div id="catalog-footer" class="mt-8 flex flex-col items-center gap-3 text-sm text-text-tertiary sm:flex-row sm:justify-between">
@@ -483,7 +483,7 @@
             </nav>
           </div>
 
-          <p class="mt-6 text-center text-sm text-text-tertiary sm:text-left">Status comes from each company's own status page. Something wrong? <a id="catalog-report" class="ml-1 rounded-sm px-0.5 text-accent underline-offset-2 outline-offset-2 hover:underline" href="https://github.com/moollaza/nazar/issues/new?template=service_problem.yml" target="_blank" rel="noopener noreferrer" data-fathom-event="services.problem.click">Report a problem →</a></p>
+          <p class="mt-6 text-center text-sm text-text-tertiary sm:text-left">Status comes from each company's own status page. Something wrong? <a id="catalog-report" class="ml-1 rounded-sm px-0.5 text-accent underline decoration-accent/40 underline-offset-2 outline-offset-2 transition hover:decoration-accent" href="https://github.com/moollaza/nazar/issues/new?template=service_problem.yml" target="_blank" rel="noopener noreferrer" data-fathom-event="services.problem.click">Report a problem →</a></p>
         </div>
       </section>
 
@@ -519,7 +519,7 @@
                 <span class="ml-4 text-text-tertiary transition group-open:rotate-45" aria-hidden="true">+</span>
               </summary>
               <div class="px-6 pb-5 text-sm leading-relaxed text-text-secondary">
-                Nazar reads each company's own status page, so it is only as current as that page. Each week we also test every service's feed to catch broken or moved pages. If something looks wrong, <a class="text-accent underline-offset-2 hover:underline" href="https://github.com/moollaza/nazar/issues/new?template=service_problem.yml" target="_blank" rel="noopener noreferrer" data-fathom-event="faq.problem.click">report it on GitHub</a>.
+                Nazar reads each company's own status page, so it is only as current as that page. Each week we also test every service's feed to catch broken or moved pages. If something looks wrong, <a class="text-accent underline decoration-accent/40 underline-offset-2 transition hover:decoration-accent" href="https://github.com/moollaza/nazar/issues/new?template=service_problem.yml" target="_blank" rel="noopener noreferrer" data-fathom-event="faq.problem.click">report it on GitHub</a>.
               </div>
             </details>
 
@@ -585,7 +585,7 @@
           <p class="mt-4 text-lg text-text-secondary">Let Nazar watch the services you depend on while you get back to work.</p>
           <div class="mt-10 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-4">
             <a href="/download" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-transparent bg-accent px-6 py-3 text-sm font-semibold text-on-accent transition hover:bg-accent-hover sm:w-auto" data-fathom-event="cta.download.click">
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v14M6 13l6 6 6-6"/></svg>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
               Download for macOS
             </a>
             <a href="https://github.com/moollaza/nazar" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-border-subtle bg-surface-raised px-6 py-3 text-sm font-medium text-text-secondary transition hover:border-text-tertiary hover:text-text-primary sm:w-auto" target="_blank" rel="noopener noreferrer" data-fathom-event="cta.github.click">
@@ -867,7 +867,7 @@
 
             btn.append(document.createTextNode(cat + ' '));
             const badge = document.createElement('span');
-            badge.className = 'ml-1 opacity-60';
+            badge.className = 'ml-1 opacity-80';
             badge.textContent = String(count);
             btn.append(badge);
 

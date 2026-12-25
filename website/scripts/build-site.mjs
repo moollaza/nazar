@@ -1,8 +1,8 @@
 // Builds the deployable site into dist/: copies in the app's catalog, compiles
 // Tailwind, writes the first catalog page into index.html for crawlers that
-// skip JavaScript, and generates the /services/ directory. Workers Builds runs
-// this through the `build.command` in wrangler.jsonc.
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+// skip JavaScript, generates the /services/ directory, and adds analytics to
+// every page. Workers Builds runs this through the `build.command` in wrangler.jsonc.
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -110,3 +110,12 @@ const directory = template
 if (directory.includes('{{')) throw new Error('unfilled placeholder in services.template.html');
 mkdirSync(`${OUT}services`, { recursive: true });
 writeFileSync(`${OUT}services/index.html`, directory);
+
+// Every page gets PostHog and Fathom here, so a new page cannot miss them.
+const analytics = readFileSync(`${SITE}scripts/analytics.partial.html`, 'utf8');
+for (const file of readdirSync(OUT, { recursive: true }).filter((f) => f.endsWith('.html'))) {
+  const html = readFileSync(`${OUT}${file}`, 'utf8');
+  if (/metrics\.js|usefathom\.com\/script/.test(html)) throw new Error(`${file} has its own analytics tag; the build adds it`);
+  if (html.split('</head>').length !== 2) throw new Error(`${file} needs exactly one </head>`);
+  writeFileSync(`${OUT}${file}`, html.replace('</head>', () => `${analytics.trimStart()}  </head>`));
+}

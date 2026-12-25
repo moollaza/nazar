@@ -45,7 +45,7 @@
             <svg data-theme-icon="light" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
             <svg data-theme-icon="dark" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
           </button>
-          <a href="/download" class="btn btn-primary btn-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>Download</a>
+          <a href="/download" data-fathom-event="directory.download.click" class="btn btn-primary btn-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>Download</a>
         </div>
       </nav>
     </header>
@@ -53,7 +53,7 @@
     <main id="main" class="wrap wrap-wide">
       <h1>Services Nazar watches</h1>
       <p class="lead">Nazar watches these {{total}} services for outages. Add any of them in one click from the menu bar.</p>
-      <p class="report">Found an issue or have a suggestion? <a href="https://github.com/moollaza/nazar/issues/new/choose" rel="noopener noreferrer">Report on GitHub</a></p>
+      <p class="report">Found an issue or have a suggestion? <a href="https://github.com/moollaza/nazar/issues/new/choose" data-fathom-event="directory.problem.click" rel="noopener noreferrer">Report on GitHub</a></p>
 
       <nav class="category-index" aria-label="Categories">
 {{index}}
@@ -67,7 +67,7 @@
     <footer class="site-footer">
       <div class="wrap wrap-wide">
         <a href="/">&larr; Back to Nazar</a>
-        <p class="report">Found an issue or have a suggestion? <a href="https://github.com/moollaza/nazar/issues/new/choose" rel="noopener noreferrer">Report on GitHub</a></p>
+        <p class="report">Found an issue or have a suggestion? <a href="https://github.com/moollaza/nazar/issues/new/choose" data-fathom-event="directory.problem.click" rel="noopener noreferrer">Report on GitHub</a></p>
         <a href="https://github.com/moollaza/nazar" rel="noopener noreferrer">GitHub</a>
       </div>
     </footer>
@@ -100,6 +100,5 @@
         });
       })();
     </script>
-    <script src="https://cdn.usefathom.com/script.js" data-site="BEFUXWLN" data-included-domains="usenazar.com,www.usenazar.com" defer></script>
   </body>
 </html>

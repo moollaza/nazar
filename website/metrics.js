@@ -47,7 +47,9 @@ const UI_HOST = 'https://us.posthog.com';
     person_profiles: 'never',
     disable_session_recording: true,
     before_send: (event) => {
-      if (event) event.properties.$geoip_disable = true;
+      // Previews and local builds load this file too. Fathom's tag has the same limit.
+      if (!event || !/^(www\.)?usenazar\.com$/.test(location.hostname)) return null;
+      event.properties.$geoip_disable = true;
       return event;
     },
     capture_exceptions: {

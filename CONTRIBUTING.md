@@ -63,14 +63,8 @@ Scope is optional but helpful. Keep the first line under ~72 chars; use the body
 Releases are semi-automated via [release-please](https://github.com/googleapis/release-please):
 
 1. When commits with `feat:` or `fix:` land on `main`, the **Release PR** is opened/updated automatically with the bumped version + a generated `CHANGELOG.md`.
-2. Merging the Release PR creates a git tag + empty GitHub release.
-3. A maintainer builds the notarized DMG locally and uploads it:
-
-   ```
-   git checkout vX.Y.Z
-   scripts/release.sh
-   gh release upload vX.Y.Z build/release/Nazar-X.Y.Z.dmg
-   ```
+2. Merging the Release PR creates a git tag + a draft GitHub release.
+3. A maintainer runs `scripts/release.sh` from the tag. It builds the notarized DMG, uploads it with the appcast, and publishes the draft. See README "Releasing".
 
 The DMG build step runs locally (not in CI) because notarization needs the Developer ID cert + Keychain credentials, which aren't stored in GitHub.
 

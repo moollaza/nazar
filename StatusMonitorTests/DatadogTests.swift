@@ -175,6 +175,89 @@ final class DatadogTests: XCTestCase {
         XCTAssertEqual(ordered.map(\.id), ["a", "b"])
     }
 
+    @MainActor
+    func testMaintenanceIsDatedByItsPostNotItsStart() async {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        let manager = StatusManager(session: URLSession(configuration: config), notifier: StatusManagerPollTests.NotificationSpy())
+        let provider = Provider(name: "Jasper", baseURL: "https://status.jasper.ai", type: .datadog)
+        manager.providers = [provider]
+        manager.snapshots = []
+        let json = """
+        {"name": "Jasper Status", "components": [{"id": "c1", "name": "Application", "position": 0, "status": "operational", "type": "Component"}],
+         "maintenances": [{"id": "m1", "title": "Database upgrade", "scheduledDescription": "Planned upgrade.", "currentStatus": "in_progress",
+           "startDate": "2026-12-03T14:00:00Z", "publishedDate": "2026-12-01T14:00:00Z",
+           "lastModifiedAt": "2026-12-02T14:00:00Z", "timeline": []}]}
+        """
+        StubURLProtocol.register(url: URL(string: "https://status.jasper.ai/config.json")!, response: (Data(json.utf8), 200))
+        defer { StubURLProtocol.clearStubs() }
+        await manager.poll(provider: provider)
+        XCTAssertEqual(manager.snapshots.first?.activeIncidents.first?.updatedAt, StatusDate.parse("2026-12-02T14:00:00Z"))
+    }
+
+    // MARK: - Parsing a page
+
+    @MainActor
+    private func poll(_ json: String) async throws -> ProviderSnapshot {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        let manager = StatusManager(session: URLSession(configuration: config), notifier: StatusManagerPollTests.NotificationSpy())
+        let provider = Provider(name: "DNSimple", baseURL: "https://status.dnsimplestatus.com", type: .datadog)
+        manager.providers = [provider]
+        manager.snapshots = []
+        StubURLProtocol.register(url: URL(string: "https://status.dnsimplestatus.com/config.json")!, response: (Data(json.utf8), 200))
+        defer { StubURLProtocol.clearStubs() }
+        await manager.poll(provider: provider)
+        return try XCTUnwrap(manager.snapshots.first)
+    }
+
+    /// Trimmed from https://status.dnsimplestatus.com/config.json: components
+    /// sit in groups, and maintenance history has no `resolved` field.
+    private func groupedPage(api: String = "operational", maintenances: String) -> String {
+        """
+        {"name": "DNSimple Status",
+         "components": [
+           {"id": "g1", "name": "Production Web", "position": 1, "type": "ComponentGroup", "components": [
+             {"id": "c2", "name": "API", "position": 1, "status": "\(api)", "type": "Component"},
+             {"id": "c1", "name": "Website", "position": 0, "status": "operational", "type": "Component"}]},
+           {"id": "c0", "name": "DNS", "position": 0, "status": "operational", "type": "Component"}],
+         "incidents": [],
+         "maintenances": [\(maintenances)]}
+        """
+    }
+
+    private func maintenance(_ id: String, _ status: String) -> String {
+        """
+        {"id": "\(id)", "title": "Upgrade \(id)", "currentStatus": "\(status)", "scheduledDescription": "Planned.",
+         "publishedDate": "2026-12-01T08:56:25.285832Z", "startDate": "2026-12-01T09:00:00Z",
+         "completedDate": "2026-12-01T19:00:00Z", "lastModifiedAt": "2026-12-01T19:00:03.707848Z", "timeline": []}
+        """
+    }
+
+    @MainActor
+    func testOnlyMaintenanceInProgressIsActive() async throws {
+        for status in ["completed", "canceled", "scheduled"] {
+            let page = try await poll(groupedPage(maintenances: maintenance("m1", status)))
+            XCTAssertTrue(page.activeIncidents.isEmpty, status)
+            XCTAssertEqual(page.overallStatus, .operational, status)
+        }
+
+        let running = try await poll(groupedPage(maintenances: maintenance("m1", "completed") + "," + maintenance("m2", "in_progress")))
+        XCTAssertEqual(running.activeIncidents.map(\.id), ["m2"])
+        XCTAssertEqual(running.activeIncidents.first?.status, "In Progress")
+        XCTAssertEqual(running.overallStatus, .underMaintenance)
+    }
+
+    @MainActor
+    func testGroupMembersCarryTheStatus() async throws {
+        let healthy = try await poll(groupedPage(maintenances: ""))
+        XCTAssertEqual(healthy.components.map(\.name), ["DNS", "Website (Production Web)", "API (Production Web)"])
+        XCTAssertEqual(healthy.overallStatus, .operational, "A group without a status must not read as Unknown")
+
+        let down = try await poll(groupedPage(api: "down", maintenances: ""))
+        XCTAssertEqual(down.overallStatus, .majorOutage)
+    }
+
     // MARK: - Provider wiring
 
     func testDatadogProviderUsesConfigEndpoint() {

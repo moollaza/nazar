@@ -3,7 +3,7 @@
 
 Discovery copies a page's <title> or Statuspage `page.name`, so names arrive as
 "Cohere Status Page", "Server Status | Nexcess" or "Braze, Inc.". The app shows
-the name in the menu bar panel and builds the fallback icon's initials from it.
+the name in the menu bar panel.
 
 Usage:
   python3 scripts/check-catalog-names.py          # exit 1 if any name is flagged
@@ -32,6 +32,11 @@ RULES = [
     ("status-page words", re.compile(
         r"\b(status(es)?|statuspage|page|operational|updates|incidents?|uptime)\b"
         r"|[a-z]status\b|^status\b",
+        re.I,
+    )),
+    ("retired marker", re.compile(
+        r"\b(decommissioned|deprecated|discontinued|retired|sunset(ted)?|defunct|obsolete"
+        r"|end[- ]of[- ]life|eol|inactive)\b",
         re.I,
     )),
     ("legal suffix", re.compile(

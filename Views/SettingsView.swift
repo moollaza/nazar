@@ -139,17 +139,14 @@ struct ServicesSettingsView: View {
             } else {
                 Table(sortedProviders, sortOrder: $sortOrder) {
                     TableColumn("Service", value: \.name) { provider in
-                        HStack(spacing: 8) {
-                            ServiceIconView(name: provider.name, catalogId: provider.catalogEntryId)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(provider.name)
-                                    .font(.system(.body, weight: .medium))
-                                Text(provider.baseURL)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(provider.name)
+                                .font(.system(.body, weight: .medium))
+                            Text(provider.baseURL)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                         }
                     }
 
@@ -261,36 +258,39 @@ struct AddCustomServiceView: View {
             Text("Add Custom Service")
                 .font(.headline)
 
-            TextField("Name (e.g. My Service)", text: $name)
-                .textFieldStyle(.roundedBorder)
+            Form {
+                TextField("Name", text: $name, prompt: Text("My Service"))
 
-            TextField("Status Page URL (e.g. https://status.example.com)", text: $url)
-                .textFieldStyle(.roundedBorder)
+                // `verbatim`, because SwiftUI turns a URL in a literal into a blue link.
+                TextField("URL", text: $url, prompt: Text(verbatim: type == .rss ? "https://status.example.com/history.rss" : "https://status.example.com"))
 
-            Picker("Type", selection: $type) {
-                ForEach(ProviderType.allCases, id: \.self) { t in
-                    Text(t.rawValue).tag(t)
+                Picker("Type", selection: $type) {
+                    ForEach(ProviderType.allCases.filter(\.acceptsCustomURL), id: \.self) { t in
+                        Text(t.displayName).tag(t)
+                    }
                 }
-            }
-            .pickerStyle(.segmented)
+                .pickerStyle(.menu)
 
-            Text("Supports Atlassian Statuspage, incident.io, Better Stack, Instatus, and Datadog status pages, plus RSS/Atom feeds. For everything except RSS, use the status page base URL (e.g. https://status.example.com). For RSS, provide the full feed URL.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            Toggle("Suggest this service for the built-in catalog", isOn: $suggestForCatalog)
-                .font(.caption)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            if let message = validationMessage {
-                HStack(spacing: 4) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(Color(nsColor: ComponentStatus.partialOutage.textColor))
-                    Text(message)
+                // The error replaces the hint, so the sheet keeps its height while the user types.
+                Group {
+                    if let message = validationMessage {
+                        HStack(spacing: 4) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(Color(nsColor: ComponentStatus.partialOutage.textColor))
+                            Text(message)
+                        }
+                    } else {
+                        Text(type == .rss ? "Enter the full address of the feed." : "Enter the main address of the status page.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .font(.caption)
-                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Toggle("Suggest this service for the built-in catalog", isOn: $suggestForCatalog)
+                    .font(.caption)
             }
+            .formStyle(.columns)
+            .textFieldStyle(.roundedBorder)
 
             HStack {
                 Button("Cancel") { dismiss() }
@@ -298,8 +298,8 @@ struct AddCustomServiceView: View {
                 Button("Add") {
                     manager.addProvider(candidate)
                     logger.info("Added custom provider: \(trimmedName)")
-                    if suggestForCatalog, let url = catalogRequestURL() {
-                        NSWorkspace.shared.open(url)
+                    if suggestForCatalog {
+                        NSWorkspace.shared.open(ServiceRequest.url(name: trimmedName, statusURL: trimmedURL))
                     }
                     dismiss()
                 }
@@ -310,24 +310,13 @@ struct AddCustomServiceView: View {
         .padding(20)
         .frame(width: 400)
     }
-
-    /// Opens the catalog request issue form with the name and URL already filled in.
-    private func catalogRequestURL() -> URL? {
-        var components = URLComponents(string: "https://github.com/moollaza/nazar/issues/new")
-        components?.queryItems = [
-            URLQueryItem(name: "template", value: "service_request.yml"),
-            URLQueryItem(name: "title", value: "[Service]: \(trimmedName)"),
-            URLQueryItem(name: "service-name", value: trimmedName),
-            URLQueryItem(name: "status-url", value: trimmedURL),
-        ]
-        return components?.url
-    }
 }
 
 // MARK: - Catalog Tab
 
 struct CatalogSettingsView: View {
     @Environment(StatusManager.self) var manager
+    @Environment(CatalogStore.self) var catalogStore
     @State private var searchText = ""
     @State private var selectedCategory: String? = nil
     @State private var visibleCount = 100
@@ -337,7 +326,7 @@ struct CatalogSettingsView: View {
     private static let pageSize = 100
     private static let suggestedTag = "__suggested__"
 
-    private var catalog: Catalog { Catalog.shared }
+    private var catalog: Catalog { catalogStore.catalog }
 
     private var monitoredIds: Set<String> {
         Set(manager.providers.compactMap(\.catalogEntryId))
@@ -558,6 +547,8 @@ struct CatalogSettingsView: View {
 struct PreferencesSettingsView: View {
     var onCheckForUpdates: (() -> Void)?
     @AppStorage("notificationsEnabled") private var notificationsEnabled = true
+    @AppStorage(HistorySettings.stripKey) private var showHistoryStrip = HistorySettings.stripDefault
+    @AppStorage(HistorySettings.incidentFreeKey) private var showIncidentFree = HistorySettings.incidentFreeDefault
     @State private var systemNotificationsAllowed: Bool? = nil
 
     var body: some View {
@@ -577,6 +568,17 @@ struct PreferencesSettingsView: View {
                         }
                     }
                 ))
+            }
+
+            Section("Service history") {
+                Toggle("28-day strip", isOn: $showHistoryStrip)
+                Toggle(isOn: $showIncidentFree) {
+                    Text("Incident-free %")
+                    Text("Share of the last 28 days with no open incident")
+                }
+                Text("Shown for services whose status page publishes its incident history.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             if let onCheckForUpdates {

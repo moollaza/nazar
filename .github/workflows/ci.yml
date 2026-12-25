@@ -51,7 +51,7 @@ jobs:
           echo "$files"
           # Anything NOT matched here is treated as app code (fail-safe:
           # unknown paths trigger a build rather than silently skipping it).
-          app_files=$(printf '%s\n' "$files" | grep -vE '^(website/|workers/|docs/|\.github/workflows/visual\.yml$|package(-lock)?\.json$|playwright\.config\.js$|[^/]*\.md$|LICENSE$)' || true)
+          app_files=$(printf '%s\n' "$files" | grep -vE '^(website/|wrangler\.jsonc$|docs/|\.github/workflows/visual\.yml$|package(-lock)?\.json$|playwright\.config\.js$|[^/]*\.md$|LICENSE$)' || true)
           if [ -n "$app_files" ]; then
             echo "app=true" >> "$GITHUB_OUTPUT"
           else
@@ -75,6 +75,9 @@ jobs:
 
       - name: Check catalog names
         run: python3 scripts/check-catalog-names.py
+
+      - name: Check the /download redirect matches the release DMG name
+        run: python3 scripts/check-download-redirect.py
 
   build-and-test:
     name: Build + Test
@@ -174,6 +177,12 @@ jobs:
             || fail "App Store CFBundleName is not Nazar"
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$mas_plist")" = com.moollapps.Nazar ] \
             || fail "App Store bundle ID is not com.moollapps.Nazar"
+
+          # Both flavors launch without a Dock icon.
+          for app in "$dmg_app" "$mas_app"; do
+            [ "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$app/Contents/Info.plist")" = true ] \
+              || fail "LSUIElement is not true in $app"
+          done
 
           echo "Both flavors are correct."
 

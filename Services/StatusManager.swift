@@ -22,8 +22,17 @@ class StatusManager {
 
     var onWorstStatusChanged: ((ComponentStatus) -> Void)?
     var onPollCycleComplete: (() -> Void)?
+    /// Fires after a provider is added. AppDelegate uses it to ask for
+    /// notification permission when alerts first matter, not at launch.
+    var onProviderAdded: (() -> Void)?
     private var timers: [UUID: Timer] = [:]
     private var previousStatuses: [UUID: ComponentStatus] = [:]
+    /// The incidents that counted toward each `previousStatuses` entry, on
+    /// pages where a new one is news of its own.
+    private var previousIncidents: [UUID: [IncidentSnapshot]] = [:]
+    /// Each provider's last parsed snapshot before ignored incidents are
+    /// removed, so ignoring or un-ignoring updates the panel without a poll.
+    private var parsedSnapshots: [UUID: ProviderSnapshot] = [:]
     private var failureCounts: [UUID: Int] = [:]
     private var lastFailure: [UUID: Date] = [:]
     /// Timestamps of status transitions per provider. Used to surface a
@@ -32,10 +41,12 @@ class StatusManager {
     /// Notification Center.
     private var transitionTimes: [UUID: [Date]] = [:]
     private(set) var recovery: RecoveryTracker
+    let historyStore = HistoryStore()
     private var sleepObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
 
     let session: URLSession
+    let catalogStore: CatalogStore
     let notifier: NotificationServicing
     let defaults: UserDefaults
     /// Injectable clock so tests can drive backoff deterministically.
@@ -56,25 +67,15 @@ class StatusManager {
         return URLSession(configuration: config)
     }()
 
-    private static let iso8601: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
-
-    private static let iso8601NoFraction: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime]
-        return f
-    }()
-
     init(
         session: URLSession = StatusManager.defaultSession,
+        catalogStore: CatalogStore? = nil,
         notifier: NotificationServicing = NotificationService.shared,
         defaults: UserDefaults = .standard,
         now: @escaping () -> Date = Date.init
     ) {
         self.session = session
+        self.catalogStore = catalogStore ?? CatalogStore()
         self.notifier = notifier
         self.defaults = defaults
         self.now = now
@@ -82,6 +83,7 @@ class StatusManager {
         loadProviders()
         recovery.load(knownProviders: Set(providers.map(\.id)))
         observeSleepWake()
+        self.catalogStore.onChange = { [weak self] in self?.applyCatalog() }
     }
 
     // Avoid the back-deployed MainActor deinit path on newer Swift toolchains,
@@ -134,7 +136,8 @@ class StatusManager {
         do {
             let saved = try JSONDecoder().decode([Provider].self, from: data)
             if !saved.isEmpty {
-                providers = saved
+                providers = saved.map { withCatalogFeed($0) }
+                if providers != saved { saveProviders() }
                 if !defaults.bool(forKey: "hasCompletedOnboarding") {
                     defaults.set(true, forKey: "hasCompletedOnboarding")
                 }
@@ -149,6 +152,59 @@ class StatusManager {
             logger.error("Failed to decode persisted providers (\(error.localizedDescription)). Backed up raw data at \(backupKey).")
             providers = []
         }
+    }
+
+    /// A catalog service polls what its catalog entry says now: URL, type
+    /// and component scope are read from the catalog on load and when the
+    /// catalog changes, so a catalog fix (a moved page, a new scope) reaches
+    /// services added before it. A service the catalog does not list keeps
+    /// its saved feed.
+    private func withCatalogFeed(_ provider: Provider) -> Provider {
+        guard let id = provider.catalogEntryId,
+              let entry = catalogStore.catalog.entries.first(where: { $0.id == id }) else { return provider }
+        let current = Provider(from: entry)
+        var provider = provider
+        provider.baseURL = current.baseURL
+        provider.type = current.type
+        provider.componentIds = current.componentIds
+        provider.pageId = current.pageId
+        return provider
+    }
+
+    /// Moves catalog services to their entry's current feed after the
+    /// catalog changed, and polls each moved service now. The new feed starts
+    /// with no earlier status, so a difference between the two feeds is not
+    /// reported as an outage or a recovery.
+    private func applyCatalog() {
+        var changed = false
+        for index in providers.indices {
+            let old = providers[index]
+            let updated = withCatalogFeed(old)
+            guard updated != old else { continue }
+            providers[index] = updated
+            changed = true
+            guard !updated.pollsSameFeed(as: old) else { continue }
+            forgetPolls(of: updated.id)
+            if isPolling && updated.isEnabled {
+                Task { await poll(provider: updated, force: true) }
+            }
+        }
+        guard changed else { return }
+        saveProviders()
+        recalcWorstStatus()
+    }
+
+    /// Drops everything learned from polling a service's current feed.
+    private func forgetPolls(of id: UUID) {
+        snapshots.removeAll { $0.id == id }
+        previousStatuses.removeValue(forKey: id)
+        previousIncidents.removeValue(forKey: id)
+        parsedSnapshots.removeValue(forKey: id)
+        failureCounts.removeValue(forKey: id)
+        lastFailure.removeValue(forKey: id)
+        transitionTimes.removeValue(forKey: id)
+        historyStore.remove(id)
+        clearRecovery(for: id)
     }
 
     func saveProviders() {
@@ -168,13 +224,16 @@ class StatusManager {
 
     func clearRecovery(for id: UUID) { recovery.clear(for: id) }
 
+    /// Reads the catalog again because the caller may hold an entry from
+    /// before the last refresh.
     @discardableResult
-    func addProvider(_ provider: Provider) -> Bool {
+    func addProvider(_ newProvider: Provider) -> Bool {
+        let provider = withCatalogFeed(newProvider)
         guard provider.hasValidURL else {
             logger.error("Refused to add provider with invalid URL: \(provider.baseURL)")
             return false
         }
-        guard !providers.contains(where: { $0.baseURL == provider.baseURL }) else {
+        guard !providers.contains(where: { $0.watchesSameFeed(as: provider) }) else {
             logger.warning("Refused to add duplicate provider: \(provider.baseURL)")
             return false
         }
@@ -186,6 +245,7 @@ class StatusManager {
         if !defaults.bool(forKey: "hasCompletedOnboarding") {
             defaults.set(true, forKey: "hasCompletedOnboarding")
         }
+        onProviderAdded?()
         logger.info("Added provider: \(provider.name)")
         return true
     }
@@ -206,16 +266,64 @@ class StatusManager {
         recalcWorstStatus()
     }
 
+    func ignoreIncident(_ incidentId: String, for providerId: UUID) {
+        guard let page = parsedSnapshots[providerId],
+              let incident = page.activeIncidents.first(where: { $0.id == incidentId }) else { return }
+        updateIgnores(for: providerId) {
+            $0.incidentIgnores = page.ignoring(incident, with: $0.incidentIgnores)
+            $0.countedQuietIncidents.removeAll { $0.id == incidentId }
+        }
+    }
+
+    func stopIgnoringIncident(_ incidentId: String, for providerId: UUID) {
+        let quiet = parsedSnapshots[providerId]?.activeIncidents.first { $0.id == incidentId && $0.isQuiet }
+        updateIgnores(for: providerId) {
+            $0.incidentIgnores.removeAll { $0.id == incidentId }
+            if let quiet { $0.countedQuietIncidents.append(CountedQuietIncident(quiet)) }
+        }
+    }
+
+    /// Records that the user has seen the latest update of each ignored incident
+    /// in `incidentIds`.
+    func markUpdatesSeen(_ incidentIds: Set<String>, for providerId: UUID) {
+        guard let idx = providers.firstIndex(where: { $0.id == providerId }),
+              let page = parsedSnapshots[providerId],
+              let snapIdx = snapshots.firstIndex(where: { $0.id == providerId }) else { return }
+        for incident in page.activeIncidents where incidentIds.contains(incident.id) {
+            for index in providers[idx].incidentIgnores.indices where providers[idx].incidentIgnores[index].matches(incident) {
+                providers[idx].incidentIgnores[index].markSeen(incident)
+            }
+        }
+        saveProviders()
+        snapshots[snapIdx].markUpdatesSeen(incidentIds)
+    }
+
+    private func updateIgnores(for providerId: UUID, _ change: (inout Provider) -> Void) {
+        guard let idx = providers.firstIndex(where: { $0.id == providerId }) else { return }
+        change(&providers[idx])
+        saveProviders()
+        guard let parsed = parsedSnapshots[providerId],
+              let snapIdx = snapshots.firstIndex(where: { $0.id == providerId }) else { return }
+        var shown = parsed.applying(providers[idx].incidentIgnores, countedQuiet: providers[idx].countedQuietIncidents)
+        // A failed poll keeps showing the last good data with its error.
+        shown.error = snapshots[snapIdx].error
+        shown.lastUpdated = snapshots[snapIdx].lastUpdated
+        snapshots[snapIdx] = shown
+        // The user made this change, so it is not a status transition to
+        // notify about on the next poll.
+        previousStatuses[providerId] = shown.overallStatus
+        previousIncidents[providerId] = shown.countedIncidents
+        recalcWorstStatus()
+        // The menu bar tooltip counts services, so it changes even when the
+        // worst status doesn't.
+        onPollCycleComplete?()
+    }
+
     func removeProvider(_ provider: Provider) {
         timers[provider.id]?.invalidate()
         timers.removeValue(forKey: provider.id)
         providers.removeAll { $0.id == provider.id }
-        snapshots.removeAll { $0.id == provider.id }
-        previousStatuses.removeValue(forKey: provider.id)
-        failureCounts.removeValue(forKey: provider.id)
-        lastFailure.removeValue(forKey: provider.id)
-        transitionTimes.removeValue(forKey: provider.id)
-        clearRecovery(for: provider.id)
+        forgetPolls(of: provider.id)
         saveProviders()
         recalcWorstStatus()
     }
@@ -269,6 +377,12 @@ class StatusManager {
 
     private let maxConcurrentPolls = 6
 
+    /// The user's Refresh: polls every service and checks the catalog.
+    func refreshNow() {
+        pollAll()
+        catalogStore.checkNow()
+    }
+
     /// Manually refresh every enabled provider. Coalesces concurrent invocations
     /// via `isRefreshing` so rapid Cmd+R / button clicks don't spawn overlapping
     /// task groups. `force: true` bypasses the per-provider backoff window so
@@ -303,6 +417,8 @@ class StatusManager {
     // Internal (not private) so tests can drive the full pipeline end-to-end
     // against an injected URLSession. Not public; still hidden outside the module.
     func poll(provider: Provider, force: Bool = false) async {
+        guard !hasMoved(provider) else { return }
+
         // Exponential backoff: skip if we failed recently, unless the caller
         // is forcing (user-initiated refresh bypasses backoff).
         // `max(0, ...)` guards against wall-clock rollback (NTP/timezone) that
@@ -317,89 +433,180 @@ class StatusManager {
             }
         }
 
+        historyStore.sync(provider)
+
         guard let url = provider.apiURL else {
             recordFailure(for: provider)
-            updateSnapshot(for: provider, error: "Invalid URL — must be https:// with a valid host")
+            updateSnapshot(for: provider, error: .invalidURL)
             return
         }
 
         do {
-            let (data, response) = try await session.data(from: url)
-            guard let http = response as? HTTPURLResponse else {
-                recordFailure(for: provider)
-                updateSnapshot(for: provider, error: "Non-HTTP response")
-                return
-            }
-            guard (200...299).contains(http.statusCode) else {
-                logger.error("Poll HTTP \(http.statusCode) for \(provider.name)")
-                recordFailure(for: provider)
-                updateSnapshot(for: provider, error: httpErrorMessage(for: http.statusCode))
-                return
-            }
-            guard data.count <= maxResponseBytes else {
-                logger.error("Poll response too large for \(provider.name): \(data.count) bytes")
-                recordFailure(for: provider)
-                updateSnapshot(for: provider, error: "Response too large (\(data.count / 1_000_000) MB)")
-                return
-            }
-
-            // Success — reset backoff
-            failureCounts[provider.id] = 0
+            let data = try await fetch(url, for: provider)
+            guard !hasMoved(provider) else { return }
 
             switch provider.type {
+            case .apple:
+                do {
+                    let snapshot = try AppleSystemStatus.snapshot(from: data, provider: provider, now: now())
+                    applySnapshot(snapshot, for: provider)
+                } catch AppleSystemStatus.FeedError.disasterRecovery {
+                    updateSnapshot(for: provider, error: .temporarilyUnavailable)
+                } catch {
+                    logger.error("Apple schema mismatch for \(provider.name): \(String(describing: error))")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
+                }
+            case .slack:
+                do {
+                    let snapshot = try SlackStatus.snapshot(from: data, provider: provider, now: now())
+                    applySnapshot(snapshot, for: provider)
+                } catch {
+                    logger.error("Slack schema mismatch for \(provider.name): \(String(describing: error))")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
+                }
+            case .statusio:
+                do {
+                    let snapshot = try StatusIO.snapshot(from: data, provider: provider, now: now())
+                    applySnapshot(snapshot, for: provider)
+                } catch {
+                    logger.error("Status.io schema mismatch for \(provider.name): \(String(describing: error))")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
+                }
             case .statuspage:
                 do {
                     try parseStatuspage(data: data, provider: provider)
                 } catch let error as DecodingError {
                     logger.error("Statuspage schema mismatch for \(provider.name): \(String(describing: error))")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 }
             case .betterstack:
                 do {
                     try parseBetterStack(data: data, provider: provider)
                 } catch let error as DecodingError {
                     logger.error("Better Stack schema mismatch for \(provider.name): \(String(describing: error))")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 } catch {
                     logger.error("Better Stack parse failed for \(provider.name): \(error.localizedDescription)")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 }
             case .instatus:
                 do {
                     try parseInstatus(data: data, provider: provider)
                 } catch let error as DecodingError {
                     logger.error("Instatus schema mismatch for \(provider.name): \(String(describing: error))")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 } catch {
                     logger.error("Instatus parse failed for \(provider.name): \(error.localizedDescription)")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 }
             case .datadog:
                 do {
                     try parseDatadog(data: data, provider: provider)
                 } catch let error as DecodingError {
                     logger.error("Datadog schema mismatch for \(provider.name): \(String(describing: error))")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 } catch {
                     logger.error("Datadog parse failed for \(provider.name): \(error.localizedDescription)")
-                    updateSnapshot(for: provider, error: "Status format not recognized")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
+                }
+            case .pagerduty:
+                // The primary response is only the impacted services. The other
+                // three requests run first so a failure in any of them counts
+                // as a failed poll, before the backoff reset below.
+                let extra = try await fetchPagerDutyExtras(provider: provider)
+                guard !hasMoved(provider) else { return }
+                do {
+                    let page = try PagerDutyPage(
+                        impacted: data, enums: extra.enums, services: extra.services, posts: extra.posts
+                    )
+                    parsePagerDuty(page, provider: provider)
+                } catch let error as DecodingError {
+                    logger.error("PagerDuty schema mismatch for \(provider.name): \(String(describing: error))")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
+                }
+            case .checkly:
+                let components = try await fetchChecklyComponents(provider: provider)
+                guard !hasMoved(provider) else { return }
+                do {
+                    let snapshot = try ChecklyStatus.snapshot(
+                        summary: data, components: components, provider: provider, now: now()
+                    )
+                    applySnapshot(snapshot, for: provider)
+                } catch {
+                    logger.error("Checkly schema mismatch for \(provider.name): \(String(describing: error))")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
                 }
             case .rss:
                 do {
                     try parseRSS(data: data, provider: provider)
                 } catch {
                     logger.error("RSS parse failed for \(provider.name): \(error.localizedDescription)")
-                    updateSnapshot(for: provider, error: "Could not parse RSS feed")
+                    updateSnapshot(for: provider, error: .feedNotParsed)
                 }
             }
+
+            // Success — reset backoff
+            failureCounts[provider.id] = 0
+            historyStore.refreshIfNeeded(provider: provider, session: session, now: now()) { [weak self] p in
+                self?.providers.first { $0.id == p.id }?.pollsSameFeed(as: p) == true
+            }
+        } catch where hasMoved(provider) {
+            logger.debug("Dropped a failed poll of the old feed for \(provider.name)")
+        } catch let error as PollError {
+            recordFailure(for: provider)
+            updateSnapshot(for: provider, error: error)
         } catch let urlError as URLError {
             logger.error("Network error [\(urlError.code.rawValue)] for \(provider.name): \(urlError.localizedDescription)")
             recordFailure(for: provider)
-            updateSnapshot(for: provider, error: networkErrorMessage(for: urlError))
+            updateSnapshot(for: provider, error: .network(urlError.code))
         } catch {
             logger.error("Poll failed for \(provider.name): \(error.localizedDescription)")
             recordFailure(for: provider)
-            updateSnapshot(for: provider, error: "Unable to read status page")
+            updateSnapshot(for: provider, error: .unreadable)
+        }
+    }
+
+    /// True when a catalog change moved the service to another feed after
+    /// `provider` was captured. A poll of the old feed must not report: its
+    /// result could hide the new feed's or send a false alert.
+    private func hasMoved(_ provider: Provider) -> Bool {
+        guard let current = providers.first(where: { $0.id == provider.id }) else { return false }
+        return !current.pollsSameFeed(as: provider)
+    }
+
+    // MARK: - Incident history
+
+    /// The last 28 days for `id`, or nil when its status page publishes no
+    /// history Nazar can read (most RSS feeds, Instatus, Checkly, Status.io) or none has loaded yet.
+    func history(for id: UUID) -> ServiceHistory? {
+        historyStore.history(for: id, now: now())
+    }
+
+    /// GETs one status endpoint and returns its body only for a 2xx response
+    /// within `maxResponseBytes`.
+    private func fetch(_ url: URL, for provider: Provider) async throws -> Data {
+        let (data, response) = try await session.data(from: url)
+        guard let http = response as? HTTPURLResponse else {
+            throw PollError.nonHTTP
+        }
+        guard (200...299).contains(http.statusCode) else {
+            logger.error("Poll HTTP \(http.statusCode) for \(provider.name) at \(url.path)")
+            throw PollError.http(http.statusCode)
+        }
+        guard data.count <= maxResponseBytes else {
+            logger.error("Poll response too large for \(provider.name): \(data.count) bytes")
+            throw PollError.tooLarge(data.count)
+        }
+        return data
+    }
+
+    /// Nil for a page made with Checkly's older editor, which has no component list.
+    private func fetchChecklyComponents(provider: Provider) async throws -> Data? {
+        guard let url = URL(string: "\(provider.baseURL)/api/v1/components.json") else { throw URLError(.badURL) }
+        do {
+            return try await fetch(url, for: provider)
+        } catch PollError.http(404) {
+            return nil
         }
     }
 
@@ -407,29 +614,6 @@ class StatusManager {
         let base = min(Double(provider.pollIntervalSeconds) * pow(2, Double(min(failures, 5))), 3600)
         // Jitter in ±50% so many providers failing together don't retry in lockstep.
         return base * Double.random(in: 0.5...1.5)
-    }
-
-    private func httpErrorMessage(for code: Int) -> String {
-        switch code {
-        case 401, 403: return "Access denied (\(code))"
-        case 404: return "Status page not found (404) — URL may have changed"
-        case 429: return "Rate limited (429)"
-        case 500...599: return "Status page unavailable (\(code))"
-        case 300...399: return "Unexpected redirect (\(code))"
-        default: return "HTTP \(code)"
-        }
-    }
-
-    private func networkErrorMessage(for error: URLError) -> String {
-        switch error.code {
-        case .notConnectedToInternet: return "No internet connection"
-        case .timedOut: return "Request timed out"
-        case .cannotFindHost, .dnsLookupFailed: return "Cannot find host"
-        case .cannotConnectToHost: return "Cannot connect to host"
-        case .secureConnectionFailed, .serverCertificateUntrusted:
-            return "Secure connection failed"
-        default: return "Network error"
-        }
     }
 
     private func recordFailure(for provider: Provider) {
@@ -442,34 +626,19 @@ class StatusManager {
 
     // MARK: - Statuspage JSON Parsing
 
-    private static func parseDate(_ string: String) -> Date? {
-        if let date = iso8601.date(from: string) ?? iso8601NoFraction.date(from: string) {
-            return date
-        }
-        // ISO8601DateFormatter only accepts exactly three fractional digits.
-        // Datadog timestamps carry anywhere from two to six ("...:19.244657Z"),
-        // so pad or truncate to three and try once more.
-        guard let normalized = normalizingFractionalSeconds(string) else { return nil }
-        return iso8601.date(from: normalized)
-    }
-
-    /// Rewrites the fractional-seconds field of an ISO8601 string to exactly
-    /// three digits. Returns nil when the string carries no fractional part.
-    private static func normalizingFractionalSeconds(_ string: String) -> String? {
-        guard let dot = string.firstIndex(of: ".") else { return nil }
-        let afterDot = string.index(after: dot)
-        guard let endOffset = string[afterDot...].firstIndex(where: { !$0.isNumber }) else { return nil }
-        let digits = string[afterDot..<endOffset]
-        guard !digits.isEmpty else { return nil }
-        let padded = digits.count >= 3
-            ? String(digits.prefix(3))
-            : String(digits) + String(repeating: "0", count: 3 - digits.count)
-        return String(string[..<afterDot]) + padded + String(string[endOffset...])
-    }
-
     private func parseStatuspage(data: Data, provider: Provider) throws {
-        let decoder = JSONDecoder()
-        let summary = try decoder.decode(StatuspageSummary.self, from: data)
+        let page = try JSONDecoder().decode(StatuspageSummary.self, from: data)
+        let summary: StatuspageSummary
+        if let ids = provider.componentIds {
+            guard let scoped = page.scoped(to: ids) else {
+                logger.error("No followed components on the status page for \(provider.name)")
+                updateSnapshot(for: provider, error: .followedComponentsMissing)
+                return
+            }
+            summary = scoped
+        } else {
+            summary = page
+        }
 
         let indicatorStatus = ComponentStatus(fromIndicator: summary.status.indicator)
 
@@ -499,28 +668,32 @@ class StatusManager {
 
         // Merge in-progress scheduled maintenances into active incidents so
         // the UI reflects ongoing maintenance windows. Atlassian reports
-        // these in `scheduled_maintenances` with `status: "in_progress"`,
-        // not in `incidents`.
-        let inProgressMaint = (summary.scheduledMaintenances ?? []).filter { $0.status == "in_progress" }
-        let combinedIncidents = ((summary.incidents ?? []) + inProgressMaint).prefix(5)
+        // these in `scheduled_maintenances` with `status: "in_progress"`, then
+        // `"verifying"` until they are done, not in `incidents`.
+        let openMaintenances = (summary.scheduledMaintenances ?? []).filter { ["in_progress", "verifying"].contains($0.status) }
+        let combined = (summary.incidents ?? []).map { ($0, ComponentStatus(fromIndicator: $0.impact)) }
+            + openMaintenances.map { ($0, .underMaintenance) }
 
-        let incidents = combinedIncidents.map { incident -> IncidentSnapshot in
-            let updates = (incident.incidentUpdates ?? []).map { update in
+        let incidents = combined.map { incident, impact -> IncidentSnapshot in
+            let incidentUpdates = incident.incidentUpdates ?? []
+            let updates = incidentUpdates.enumerated().map { index, update in
                 IncidentUpdateSnapshot(
-                    id: update.id,
+                    // Counted from the oldest, so it stays put when one is added.
+                    id: update.id ?? "\(incident.id)-\(incidentUpdates.count - index)",
                     status: update.status,
                     body: update.body ?? "",
-                    createdAt: update.createdAt.flatMap(Self.parseDate)
+                    createdAt: update.createdAt.flatMap(StatusDate.parse)
                 )
             }
             return IncidentSnapshot(
                 id: incident.id,
                 name: incident.name,
-                impact: ComponentStatus(fromIndicator: incident.impact),
+                impact: impact,
                 status: incident.status,
                 latestUpdate: incident.incidentUpdates?.first?.body,
-                updatedAt: Self.parseDate(incident.updatedAt),
-                updates: updates
+                updatedAt: StatusDate.parse(incident.updatedAt),
+                updates: updates,
+                componentIds: incident.components?.map(\.id) ?? []
             )
         }
 
@@ -529,9 +702,16 @@ class StatusManager {
             name: provider.name,
             overallStatus: overall,
             components: components,
-            activeIncidents: Array(incidents),
+            activeIncidents: incidents,
             lastUpdated: Date(),
-            error: nil
+            error: nil,
+            // The indicator is normally the worst component. When it is worse,
+            // the page is counting incidents too. A scoped page's always is
+            // one: it is worked out from the incidents.
+            rollup: indicatorStatus > componentMax || provider.componentIds != nil
+                ? .componentsAndIncidents : .components(countsNewIncidents: true),
+            unlistedComponents: indicatorStatus > max(componentMax, incidents.map(\.impact).max() ?? .operational)
+                ? [.page(indicatorStatus)] : []
         )
         applySnapshot(snapshot, for: provider)
     }
@@ -553,19 +733,22 @@ class StatusManager {
                 // falling through to `.unknown` and outranking a healthy page.
                 impact: incident.impact.map(ComponentStatus.init(fromInstatus:)) ?? pageStatus,
                 status: (incident.status ?? "").capitalized,
-                latestUpdate: nil,
-                updatedAt: incident.updatedAt.flatMap(Self.parseDate)
+                latestUpdate: incident.lastUpdate?.message,
+                updatedAt: (incident.lastUpdate?.createdAt ?? incident.updatedAt).flatMap(StatusDate.parse),
+                impactIsItsOwn: incident.impact != nil
             )
         }
 
-        let maintenances = (summary.activeMaintenances ?? []).map { maint -> IncidentSnapshot in
+        // Instatus lists maintenance here weeks before it starts.
+        let started = (summary.activeMaintenances ?? []).filter { $0.status?.uppercased() != "NOTSTARTEDYET" }
+        let maintenances = started.map { maint -> IncidentSnapshot in
             IncidentSnapshot(
                 id: maint.id,
                 name: maint.name,
                 impact: .underMaintenance,
                 status: (maint.status ?? "").capitalized,
-                latestUpdate: nil,
-                updatedAt: maint.start.flatMap(Self.parseDate)
+                latestUpdate: maint.lastUpdate?.message,
+                updatedAt: (maint.lastUpdate?.createdAt ?? maint.updatedAt).flatMap(StatusDate.parse)
             )
         }
 
@@ -573,8 +756,7 @@ class StatusManager {
         // report UP while carrying an open DEGRADEDPERFORMANCE incident — so
         // the worst signal wins, matching how the Statuspage parser treats
         // indicators that lag their components.
-        // Capped after combining, matching the other parsers' limit of five.
-        let combined = Array((incidents + maintenances).prefix(5))
+        let combined = incidents + maintenances
         let incidentMax = combined.map(\.impact).max() ?? .operational
         let overall = max(pageStatus, incidentMax)
 
@@ -585,26 +767,32 @@ class StatusManager {
             components: [],
             activeIncidents: combined,
             lastUpdated: Date(),
-            error: nil
+            error: nil,
+            unlistedComponents: [.page(pageStatus)]
         )
         applySnapshot(snapshot, for: provider)
     }
 
     // MARK: - Datadog Status Page Parsing
 
+    /// An incident keeps listing a component after it recovers.
+    private static func stillAffected(_ components: [DatadogComponent]?) -> [String] {
+        (components ?? []).filter { $0.status.map(ComponentStatus.init(fromDatadog:)) != .operational }.map(\.id)
+    }
+
     private func parseDatadog(data: Data, provider: Provider) throws {
         let decoder = JSONDecoder()
         let config = try decoder.decode(DatadogConfig.self, from: data)
+        historyStore.record(config.historyIntervals, for: provider, now: now())
 
-        let components = config.components
-            .sorted { ($0.position ?? Int.max) < ($1.position ?? Int.max) }
-            .map { comp in
-                ComponentSnapshot(
-                    id: comp.id,
-                    name: comp.name,
-                    status: ComponentStatus(fromDatadog: comp.status ?? "")
-                )
-            }
+        // Named "API (EU)" like the Statuspage parser's grouped components.
+        let components = config.flattenedComponents.map { comp, group in
+            ComponentSnapshot(
+                id: comp.id,
+                name: group.map { "\(comp.name) (\($0))" } ?? comp.name,
+                status: ComponentStatus(fromDatadog: comp.status ?? "")
+            )
+        }
 
         // Datadog publishes no page-level rollup, so the components are the
         // only status signal on the page.
@@ -627,28 +815,32 @@ class StatusManager {
                         .max() ?? componentMax,
                     status: (incident.currentStatus ?? "").capitalized,
                     latestUpdate: incident.timeline?.first?.description ?? incident.description,
-                    updatedAt: (incident.lastModifiedAt ?? incident.publishedDate).flatMap(Self.parseDate),
-                    updates: updates
+                    updatedAt: (incident.lastModifiedAt ?? incident.publishedDate).flatMap(StatusDate.parse),
+                    updates: updates,
+                    componentIds: Self.stillAffected(incident.componentsAffected),
+                    listsComponents: incident.componentsAffected?.isEmpty == false,
+                    impactIsItsOwn: incident.componentsAffected?.isEmpty == false
                 )
             } ?? []
 
         let maintenances = config.maintenances?
-            .filter { $0.resolved != true }
+            .filter(\.isInProgress)
             .map { maint -> IncidentSnapshot in
                 IncidentSnapshot(
                     id: maint.id,
-                    name: maint.title ?? maint.description ?? "Scheduled maintenance",
+                    name: maint.title ?? maint.scheduledDescription ?? "Scheduled maintenance",
                     impact: .underMaintenance,
                     status: (maint.currentStatus ?? "").capitalized,
-                    latestUpdate: maint.timeline?.first?.description ?? maint.description,
-                    updatedAt: (maint.scheduledStartDate ?? maint.lastModifiedAt ?? maint.publishedDate)
-                        .flatMap(Self.parseDate),
-                    updates: Self.datadogUpdates(maint.timeline)
+                    latestUpdate: maint.timeline?.first?.description ?? maint.scheduledDescription,
+                    updatedAt: (maint.lastModifiedAt ?? maint.publishedDate)
+                        .flatMap(StatusDate.parse),
+                    updates: Self.datadogUpdates(maint.timeline),
+                    componentIds: Self.stillAffected(maint.componentsAffected),
+                    listsComponents: maint.componentsAffected?.isEmpty == false
                 )
             } ?? []
 
-        // Capped after combining, matching the other parsers' limit of five.
-        let combined = Array((incidents + maintenances).prefix(5))
+        let combined = incidents + maintenances
         let incidentMax = combined.map(\.impact).max() ?? .operational
         let overall = max(componentMax, incidentMax)
 
@@ -670,21 +862,140 @@ class StatusManager {
                 id: entry.id,
                 status: entry.status ?? "update",
                 body: entry.description ?? "",
-                createdAt: (entry.createdAt ?? entry.startedAt).flatMap(Self.parseDate)
+                createdAt: (entry.createdAt ?? entry.startedAt).flatMap(StatusDate.parse)
             )
         }
+    }
+
+    // MARK: - PagerDuty Status Page Parsing
+
+    /// Fetches the three PagerDuty endpoints that go with `/api/impacted_services`.
+    private func fetchPagerDutyExtras(provider: Provider) async throws -> (enums: Data, services: Data, posts: Data) {
+        let api = "\(provider.baseURL)/api"
+        guard let enumsURL = URL(string: "\(api)/post_enums"),
+              let servicesURL = URL(string: "\(api)/services"),
+              let postsURL = URL(string: "\(api)/posts?is_featured=true&limit=500") else {
+            throw URLError(.badURL)
+        }
+        async let enums = fetch(enumsURL, for: provider)
+        async let services = fetch(servicesURL, for: provider)
+        async let posts = fetch(postsURL, for: provider)
+        return try await (enums, services, posts)
+    }
+
+    private func parsePagerDuty(_ page: PagerDutyPage, provider: Provider) {
+        let enumsById = Dictionary(page.enums.postEnums.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func severity(_ id: String) -> ComponentStatus {
+            enumsById[id]?.layoutSettings?.key.map(ComponentStatus.init(fromPagerDuty:)) ?? .unknown
+        }
+
+        var impactByService: [String: ComponentStatus] = [:]
+        for impact in page.impacted.impactedServices {
+            impactByService[impact.serviceId] = max(
+                impactByService[impact.serviceId] ?? .operational,
+                severity(impact.impactSeverityId)
+            )
+        }
+
+        let components = page.services.services
+            .filter { $0.isActive != false }
+            .map { service in
+                ComponentSnapshot(
+                    id: service.id,
+                    name: service.displayName ?? service.name,
+                    status: impactByService[service.id] ?? .operational
+                )
+            }
+        // An impacted service missing from the service list still counts.
+        let listed = Set(components.map(\.id))
+        let unlisted = impactByService
+            .filter { !listed.contains($0.key) }
+            .map { ComponentSnapshot(id: $0.key, name: $0.key, status: $0.value) }
+        let componentMax = (components + unlisted).map(\.status).max() ?? .operational
+
+        // Featured posts include maintenance that has not started yet, so the
+        // post's current status decides whether it is open.
+        let closedStates: Set<String> = ["scheduled", "resolved", "completed"]
+        // Incidents before maintenance, then the most recently updated first.
+        let posts = page.posts.posts.sorted { a, b in
+            if a.isMaintenance != b.isMaintenance { return !a.isMaintenance }
+            return (a.lastUpdateAt ?? 0) > (b.lastUpdateAt ?? 0)
+        }
+        let incidents = posts.compactMap { post -> IncidentSnapshot? in
+            let state = post.latestUpdate?.statusId.flatMap { enumsById[$0] }
+            if let current = state?.state, closedStates.contains(current) {
+                return nil
+            }
+            let isMaintenance = post.isMaintenance
+            let impacts = (post.latestUpdate?.impacts ?? []).map { (id: $0.serviceId, status: severity($0.severityId)) }
+            let updates = (post.updates ?? []).reversed().map { update in
+                IncidentUpdateSnapshot(
+                    id: update.id,
+                    status: update.statusId.flatMap { enumsById[$0]?.name } ?? "update",
+                    body: Self.plainText(fromHTML: update.message ?? ""),
+                    createdAt: update.reportedAt.map(Self.date(fromMilliseconds:))
+                )
+            }
+            return IncidentSnapshot(
+                id: post.id,
+                name: post.title ?? (isMaintenance ? "Scheduled maintenance" : "Incident"),
+                impact: impacts.map(\.status).max()
+                    ?? (isMaintenance ? .underMaintenance : componentMax),
+                status: (state?.name ?? "").capitalized,
+                latestUpdate: updates.first?.body,
+                updatedAt: post.lastUpdateAt.map(Self.date(fromMilliseconds:)),
+                updates: updates,
+                componentIds: impacts.filter { $0.status != .operational }.map(\.id),
+                listsComponents: !impacts.isEmpty,
+                impactIsItsOwn: isMaintenance || !impacts.isEmpty
+            )
+        }
+
+        let incidentMax = incidents.map(\.impact).max() ?? .operational
+
+        let snapshot = ProviderSnapshot(
+            id: provider.id,
+            name: provider.name,
+            overallStatus: max(componentMax, incidentMax),
+            components: components,
+            activeIncidents: incidents,
+            lastUpdated: Date(),
+            error: nil,
+            unlistedComponents: unlisted
+        )
+        applySnapshot(snapshot, for: provider)
+    }
+
+    private static func date(fromMilliseconds ms: Int64) -> Date {
+        Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
+    }
+
+    /// PagerDuty and Slack update messages are HTML fragments: mostly text,
+    /// `<br />`, paragraphs and lists.
+    nonisolated static func plainText(fromHTML html: String) -> String {
+        var text = html.replacingOccurrences(of: "<br\\s*/?>|</p>|</li>", with: "\n", options: [.regularExpression, .caseInsensitive])
+        text = text.replacingOccurrences(of: "<li(\\s[^>]*)?>", with: "• ", options: [.regularExpression, .caseInsensitive])
+        text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        for (entity, char) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&nbsp;", " "), ("&amp;", "&")] {
+            text = text.replacingOccurrences(of: entity, with: char)
+        }
+        text = text.replacingOccurrences(of: "[ \t]+\n", with: "\n", options: .regularExpression)
+        text = text.replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func parseBetterStack(data: Data, provider: Provider) throws {
         let decoder = JSONDecoder()
         let index = try decoder.decode(BetterStackIndex.self, from: data)
         let included = index.included ?? []
+        historyStore.record(index.historyIntervals(now: now()), for: provider, now: now())
 
         // Section id → display name lookup, so grouped resources render like
         // Statuspage children (e.g. "API (Core services)").
         var sectionNames: [String: String] = [:]
         for item in included where item.type == "status_page_section" {
-            if let name = item.attributes?.name {
+            // A page can leave its section untitled.
+            if let name = item.attributes?.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty {
                 sectionNames[item.id] = name
             }
         }
@@ -697,7 +1008,7 @@ class StatusManager {
             .compactMap { resource -> ComponentSnapshot? in
                 guard let publicName = resource.attributes?.publicName else { return nil }
                 var displayName = publicName
-                if let sectionId = resource.attributes?.statusPageSectionId,
+                if let sectionId = resource.attributes?.statusPageSectionId?.value,
                    let sectionName = sectionNames[sectionId] {
                     displayName = "\(publicName) (\(sectionName))"
                 }
@@ -716,7 +1027,7 @@ class StatusManager {
         let reports = included
             .filter { $0.type == "status_report" && $0.attributes?.reportAggregateState != "resolved" }
 
-        let incidents = reports.prefix(5).map { report -> IncidentSnapshot in
+        let incidents = reports.map { report -> IncidentSnapshot in
             let updateItems = (report.relationships?.statusUpdates?.data ?? [])
                 .compactMap { ref -> IncidentUpdateSnapshot? in
                     guard let update = updatesById[ref.id] else { return nil }
@@ -724,15 +1035,18 @@ class StatusManager {
                         id: update.id,
                         status: "update",
                         body: update.attributes?.message ?? "",
-                        createdAt: update.attributes?.publishedAt.flatMap(Self.parseDate)
+                        createdAt: update.attributes?.publishedAt.flatMap(StatusDate.parse)
                     )
                 }
+                // Better Stack lists a report's updates in no date order.
+                .sorted { ($0.createdAt ?? .distantPast) > ($1.createdAt ?? .distantPast) }
             let impact: ComponentStatus
             if report.attributes?.reportType == "maintenance" {
                 impact = .underMaintenance
             } else {
                 impact = ComponentStatus(fromBetterStack: report.attributes?.reportAggregateState ?? "")
             }
+            let affected = report.attributes?.affectedResources ?? []
             return IncidentSnapshot(
                 id: report.id,
                 name: report.attributes?.title ?? "Incident",
@@ -740,7 +1054,9 @@ class StatusManager {
                 status: report.attributes?.reportType == "maintenance" ? "maintenance" : (report.attributes?.reportAggregateState ?? "ongoing"),
                 latestUpdate: updateItems.first?.body,
                 updatedAt: updateItems.first?.createdAt,
-                updates: updateItems
+                updates: updateItems,
+                componentIds: affected.filter { $0.status != "resolved" }.compactMap(\.resourceId?.value),
+                listsComponents: !affected.isEmpty
             )
         }
 
@@ -756,9 +1072,12 @@ class StatusManager {
             name: provider.name,
             overallStatus: overall,
             components: components,
-            activeIncidents: Array(incidents),
+            activeIncidents: incidents,
             lastUpdated: Date(),
-            error: nil
+            error: nil,
+            rollup: .components(countsNewIncidents: false),
+            // The page can count a resource it doesn't name or monitor.
+            unlistedComponents: aggregateStatus > componentMax ? [.page(aggregateStatus)] : []
         )
         applySnapshot(snapshot, for: provider)
     }
@@ -766,11 +1085,17 @@ class StatusManager {
     // MARK: - RSS Parsing (basic)
 
     nonisolated static func rssStatusHeuristic(title: String, description: String) -> ComponentStatus {
+        // Negated impact ("There will be no service impact") describes a
+        // harmless notice, so drop it before the keyword rules read it.
         let text = (title + " " + description).lowercased()
+            .replacingOccurrences(of: "no service impact", with: "")
+            .replacingOccurrences(of: "no impact", with: "")
 
         // 1. Resolved family beats everything else. "Resolved: Major outage"
         //    describes a healed incident, not an active one.
-        if text.contains("resolved") || text.contains("completed") || text.contains("closed") {
+        //    AWS closes one with "Service is operating normally: <what broke>".
+        if text.contains("resolved") || text.contains("completed") || text.contains("closed")
+            || title.lowercased().contains("operating normally") {
             return .operational
         }
 
@@ -811,47 +1136,132 @@ class StatusManager {
         return .unknown
     }
 
+    /// Some feeds list items oldest first, and the overall status comes from
+    /// the first item. Items without a date keep their feed order, after the
+    /// dated ones.
+    nonisolated static func newestFirst(_ items: [RSSItem]) -> [RSSItem] {
+        items.enumerated().sorted { a, b in
+            switch (a.element.pubDate, b.element.pubDate) {
+            case let (x?, y?) where x != y: return x > y
+            case (.some, nil): return true
+            case (nil, .some): return false
+            default: return a.offset < b.offset
+            }
+        }.map(\.element)
+    }
+
+    /// One incident per event, newest first. Some feeds post one item per
+    /// update, so `items` (newest first) that share an event key become one
+    /// incident with those items as its update timeline. AWS reuses its keys, so
+    /// there an item that says the incident ended closes it: older items belong
+    /// to an earlier incident.
+    nonisolated static func rssIncidents(from items: [RSSItem], feed: String = "", now: Date = Date()) -> [IncidentSnapshot] {
+        struct Event {
+            let id: String
+            let key: RSSEventKey
+            var items: [RSSItem]
+            /// True once `items` reaches back before the incident's end.
+            var isOpenInPast: Bool
+        }
+        var events: [Event] = []
+        var current: [String: Int] = [:]
+        var counts: [String: Int] = [:]
+        for item in items {
+            let key = RSSEventKey(item, feed: feed)
+            let ended = key.saysEnded(item)
+            if let index = current[key.id], !(key.isReused && ended && events[index].isOpenInPast) {
+                events[index].items.append(item)
+                if !ended { events[index].isOpenInPast = true }
+                continue
+            }
+            let count = counts[key.id, default: 0]
+            counts[key.id] = count + 1
+            current[key.id] = events.count
+            events.append(Event(id: count == 0 ? key.id : "\(key.id)#\(count)", key: key, items: [item], isOpenInPast: !ended))
+        }
+        return events.map { event in
+            let latest = event.items[0]
+            let status = event.key.status(of: latest)
+            let updates: [IncidentUpdateSnapshot] = event.items.count < 2 ? [] : event.items.enumerated().map { index, item in
+                IncidentUpdateSnapshot(
+                    id: "\(event.id)-\(event.items.count - index)",
+                    status: event.key.status(of: item).label,
+                    body: item.description,
+                    createdAt: item.pubDate
+                )
+            }
+            return IncidentSnapshot(
+                id: event.id,
+                name: event.key.region.map { "\(latest.title) (\($0))" } ?? latest.title,
+                impact: status,
+                status: status.label,
+                latestUpdate: latest.description,
+                updatedAt: latest.pubDate,
+                updates: updates,
+                hasEnded: event.key.saysEnded(latest),
+                isQuiet: event.key.isAWS && !event.key.saysEnded(latest)
+                    && latest.pubDate.map { now.timeIntervalSince($0) > AWSStatus.quietPeriod } == true,
+                idIsReused: event.key.isReused,
+                impactIsItsOwn: event.key.statesSeverity
+            )
+        }
+    }
+
     private func parseRSS(data: Data, provider: Provider) throws {
         let parser = RSSStatusParser(data: data)
-        let items = try parser.parse()
+        let items = Self.newestFirst(try parser.parse())
+
+        let incidents = Self.rssIncidents(from: items, feed: provider.baseURL, now: now())
+        // AWS events are told apart by region, so each open one counts. The
+        // worst goes first, because the panel shows only a few and it sets the
+        // status.
+        let countsEach = incidents.contains(where: \.idIsReused)
+        let worstFirst = incidents.sorted { ($0.impact, $0.updatedAt ?? .distantPast) > ($1.impact, $1.updatedAt ?? .distantPast) }
 
         // Heuristic: check titles/descriptions for outage keywords.
         // Empty feed → operational (no recent items on a status-page feed
         // typically means no incidents).
-        let overall: ComponentStatus = items.first.map { item in
+        let newest: ComponentStatus = items.first.map { item in
             Self.rssStatusHeuristic(title: item.title, description: item.description)
         } ?? .operational
-
-        let incidents = items.prefix(5).map { item -> IncidentSnapshot in
-            let itemStatus = Self.rssStatusHeuristic(title: item.title, description: item.description)
-            return IncidentSnapshot(
-                id: item.guid ?? item.title,
-                name: item.title,
-                impact: itemStatus,
-                status: itemStatus.label,
-                latestUpdate: item.description,
-                updatedAt: item.pubDate
-            )
-        }
 
         let snapshot = ProviderSnapshot(
             id: provider.id,
             name: provider.name,
-            overallStatus: overall,
+            overallStatus: countsEach ? worstFirst.first?.impact ?? .operational : newest,
             components: [],
-            activeIncidents: Array(incidents),
+            activeIncidents: countsEach ? worstFirst : incidents,
             lastUpdated: Date(),
-            error: nil
+            error: nil,
+            rollup: countsEach ? .incidents : .newestIncident,
+            alertsOnNewIncidents: countsEach
         )
         applySnapshot(snapshot, for: provider)
     }
 
     // MARK: - Snapshot Management
 
-    private func applySnapshot(_ snapshot: ProviderSnapshot, for provider: Provider) {
+    private func applySnapshot(_ parsed: ProviderSnapshot, for provider: Provider, isSimulated: Bool = false) {
         // Guard against races: the provider may have been removed while this
         // poll was in flight, and its mute state may have been toggled.
-        guard let current = providers.first(where: { $0.id == provider.id }) else { return }
+        guard let currentIdx = providers.firstIndex(where: { $0.id == provider.id }) else { return }
+
+        // `parsed` holds every open incident, so an ignore that matches none of
+        // them is for one that ended.
+        let ignores = providers[currentIdx].incidentIgnores
+        let kept = isSimulated ? ignores : parsed.keeping(ignores)
+        let countedQuiet = providers[currentIdx].countedQuietIncidents
+        let keptQuiet = isSimulated ? countedQuiet : countedQuiet.compactMap { choice in
+            parsed.activeIncidents.first { choice.matches($0) && !$0.hasEnded }.map(CountedQuietIncident.init)
+        }
+        if kept != ignores || keptQuiet != countedQuiet {
+            providers[currentIdx].incidentIgnores = kept
+            providers[currentIdx].countedQuietIncidents = keptQuiet
+            saveProviders()
+        }
+        let current = providers[currentIdx]
+        parsedSnapshots[provider.id] = parsed
+        let snapshot = parsed.applying(kept, countedQuiet: keptQuiet)
 
         let previousStatus = previousStatuses[provider.id]
 
@@ -861,25 +1271,55 @@ class StatusManager {
             snapshots.append(snapshot)
         }
 
+        let earlier = previousIncidents[provider.id] ?? []
+        let counted = snapshot.countedIncidents
+        let newIncidents = counted.filter { incident in !earlier.contains(where: incident.continues) }
+        // An incident that only went quiet has not recovered. When every one
+        // that set the earlier status did, the better status is not announced.
+        let worst = earlier.filter { $0.impact == previousStatus }
+        let wentQuiet = previousStatus.map { snapshot.overallStatus < $0 } == true && !worst.isEmpty
+            && worst.allSatisfy { old in parsed.activeIncidents.contains { $0.isQuiet && $0.continues(old) } }
+
         // Notify on status change (not on first poll, skip if muted).
         // Read mute from the current provider, not the captured one.
-        if !current.isMuted, let prev = previousStatus, prev != snapshot.overallStatus {
-            let changeCount = recordTransition(for: provider.id)
+        if !current.isMuted, let prev = previousStatus,
+           !newIncidents.isEmpty || (prev != snapshot.overallStatus && !wentQuiet) {
+            let more = newIncidents.count > 1 ? " (+\(newIncidents.count - 1) more)" : ""
+            let changeCount = prev == snapshot.overallStatus ? 1 : recordTransition(for: provider.id)
             notifier.notify(
                 providerId: current.id,
                 provider: current.name,
                 from: prev,
                 to: snapshot.overallStatus,
-                incident: snapshot.activeIncidents.first?.name,
+                incident: (newIncidents.first ?? snapshot.activeIncidents.first).map { $0.name + more },
                 recentChangeCount: changeCount
             )
         }
 
-        recordRecovery(for: provider.id, from: previousStatus, to: snapshot.overallStatus)
+        if !wentQuiet {
+            recordRecovery(for: provider.id, from: previousStatus, to: snapshot.overallStatus)
+        }
         previousStatuses[provider.id] = snapshot.overallStatus
+        if !isSimulated { previousIncidents[provider.id] = counted }
         recalcWorstStatus()
         onPollCycleComplete?()
     }
+
+    #if DEBUG
+    /// Shows a made-up status, with an incident to go with a bad one, until
+    /// the next poll.
+    func simulate(_ status: ComponentStatus, for id: UUID) {
+        guard let provider = providers.first(where: { $0.id == id }) else { return }
+        let incident = IncidentSnapshot(
+            id: "simulated", name: "Simulated \(status.label)", impact: status, status: "investigating",
+            latestUpdate: "This incident is simulated.", updatedAt: now())
+        applySnapshot(ProviderSnapshot(
+            id: id, name: provider.name, overallStatus: status,
+            components: snapshots.first { $0.id == id }?.components ?? [],
+            activeIncidents: status == .operational ? [] : [incident],
+            lastUpdated: now(), error: nil), for: provider, isSimulated: true)
+    }
+    #endif
 
     func recordRecovery(for id: UUID, from previous: ComponentStatus?, to current: ComponentStatus) {
         recovery.record(for: id, from: previous, to: current)
@@ -900,7 +1340,7 @@ class StatusManager {
     /// Marks a provider's snapshot as errored while preserving the last-good
     /// status/components/incidents. This way a transient parse or network
     /// failure mid-incident doesn't wipe user-visible state back to green.
-    private func updateSnapshot(for provider: Provider, error: String) {
+    private func updateSnapshot(for provider: Provider, error: PollError) {
         guard providers.contains(where: { $0.id == provider.id }) else { return }
 
         let snapshot: ProviderSnapshot
@@ -913,7 +1353,10 @@ class StatusManager {
                 components: prior.error == nil ? prior.components : [],
                 activeIncidents: prior.error == nil ? prior.activeIncidents : [],
                 lastUpdated: prior.lastUpdated, // keep last-known-good time
-                error: error
+                error: error,
+                ignoredIncidents: prior.error == nil ? prior.ignoredIncidents : [],
+                autoIgnoredIds: prior.error == nil ? prior.autoIgnoredIds : [],
+                newUpdateIds: prior.error == nil ? prior.newUpdateIds : []
             )
             snapshots[idx] = snapshot
         } else {

@@ -23,6 +23,9 @@ protocol NotificationServicing: AnyObject {
 /// build still compiles this file.
 @MainActor
 protocol UpdateNotifying: AnyObject {
+    /// Whether an update notification would show up on screen. When it
+    /// wouldn't, the updater lets Sparkle show its own window instead.
+    var canShowUpdateNotification: Bool { get }
     /// Announce that a background update check found `version`.
     func notifyUpdateAvailable(version: String)
     /// Pull the announcement back once the user has engaged with the update.
@@ -45,10 +48,14 @@ class NotificationService: NSObject, UNUserNotificationCenterDelegate, Notificat
     /// Called when the user taps an "update available" notification.
     var onUpdateNotificationTapped: (@MainActor @Sendable () -> Void)?
 
-    /// Cached authorization state. Refreshed after `requestPermission` and each
-    /// app foreground event. Consulted before each `notify` so we don't enqueue
-    /// requests that the system will silently drop.
+    /// Cached notification settings. Refreshed at launch, after
+    /// `requestPermission`, and at most every few minutes while polls run, so
+    /// a change in System Settings is picked up without a relaunch. Consulted
+    /// before each `notify` so we don't enqueue requests that the system will
+    /// silently drop.
     private var authorizationStatus: UNAuthorizationStatus = .notDetermined
+    private var alertStyle: UNAlertStyle = .none
+    private var lastSettingsRefresh: Date = .distantPast
 
     /// The init is nonisolated so the `shared` static can initialize without
     /// needing the main actor. Main-actor setup (delegate wiring, initial
@@ -63,12 +70,23 @@ class NotificationService: NSObject, UNUserNotificationCenterDelegate, Notificat
         refreshAuthorizationStatus()
     }
 
+    /// Called after every provider poll, so it skips the XPC round trip when
+    /// the cached settings are recent.
+    func refreshAuthorizationStatusIfStale(now: Date = Date()) {
+        guard now.timeIntervalSince(lastSettingsRefresh) >= 300 else { return }
+        refreshAuthorizationStatus()
+    }
+
     func refreshAuthorizationStatus() {
+        lastSettingsRefresh = Date()
         UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
             // Callback fires on a UN-internal queue — hop back to main before
             // touching mutable state.
+            let status = settings.authorizationStatus
+            let style = settings.alertStyle
             Task { @MainActor in
-                self?.authorizationStatus = settings.authorizationStatus
+                self?.authorizationStatus = status
+                self?.alertStyle = style
             }
         }
     }
@@ -131,6 +149,7 @@ class NotificationService: NSObject, UNUserNotificationCenterDelegate, Notificat
     /// - Base: "Operational → Degraded"
     /// - With incident: "Operational → Degraded — <incident>"
     /// - Flapping: "Operational → Degraded (3rd change in the last hour)"
+    /// - New incident, same status: "Another incident: <incident>"
     /// - Both: "Operational → Degraded — <incident> (3rd change in the last hour)"
     nonisolated static func makeRequest(
         providerId: UUID,
@@ -165,10 +184,12 @@ class NotificationService: NSObject, UNUserNotificationCenterDelegate, Notificat
     }
 
     nonisolated static func makeBody(from: ComponentStatus, to: ComponentStatus, incident: String?, recentChangeCount: Int) -> String {
+        // Leave ~60 chars for the arrow + labels + flap suffix.
+        let trimmedIncident = incident.map { String($0.prefix(140)) }
+        // The level the service already had, so there is no change to show.
+        if from == to, let trimmedIncident { return "Another incident: \(trimmedIncident)" }
         var body = "\(from.label) → \(to.label)"
-        if let incident {
-            // Leave ~60 chars for the arrow + labels + flap suffix.
-            let trimmedIncident = String(incident.prefix(140))
+        if let trimmedIncident {
             body += " — \(trimmedIncident)"
         }
         if recentChangeCount > 1 {
@@ -191,6 +212,23 @@ class NotificationService: NSObject, UNUserNotificationCenterDelegate, Notificat
     /// Separate category from outage alerts so the tap handler can tell the
     /// two apart, and so users can mute one without the other.
     nonisolated static let updateCategoryIdentifier = "update"
+
+    var canShowUpdateNotification: Bool {
+        Self.notificationsAppearOnScreen(authorizationStatus: authorizationStatus, alertStyle: alertStyle)
+    }
+
+    /// Provisional authorization and the "None" alert style both deliver to
+    /// Notification Center without a banner, which nobody sees in time.
+    nonisolated static func notificationsAppearOnScreen(authorizationStatus: UNAuthorizationStatus, alertStyle: UNAlertStyle) -> Bool {
+        switch authorizationStatus {
+        case .authorized, .ephemeral:
+            return alertStyle != .none
+        case .denied, .notDetermined, .provisional:
+            return false
+        @unknown default:
+            return false
+        }
+    }
 
     func notifyUpdateAvailable(version: String) {
         // Deliberately not gated on `notificationsEnabled`: that preference

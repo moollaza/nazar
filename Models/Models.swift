@@ -13,14 +13,30 @@ struct CatalogEntry: Identifiable, Codable, Equatable {
     let type: ProviderType  // .statuspage or .rss
     let category: String    // e.g. "Developer Tools"
     let platform: String?   // "atlassian", "incident.io", etc.
+    /// Statuspage component ids this entry follows when its page is shared
+    /// with other products. Nil follows the whole page.
+    var componentIds: [String]? = nil
+    /// Bundle ids of this service's Mac apps, for apps whose name does not
+    /// match the entry name ("Superhuman" is "Superhuman Mail").
+    var appBundleIds: [String]? = nil
+    /// The page's id in Status.io's API, for a `statusio` entry.
+    var pageId: String? = nil
+
+    /// Has an id, a name and a URL this build can poll.
+    var isUsable: Bool {
+        !id.isEmpty && !name.isEmpty && Provider(from: self).hasValidURL
+    }
 
     enum CodingKeys: String, CodingKey {
         case id, name, type, category, platform
         case baseURL = "base_url"
+        case componentIds = "component_ids"
+        case appBundleIds = "app_bundle_ids"
+        case pageId = "page_id"
     }
 }
 
-// MARK: - Catalog (static bundled data)
+// MARK: - Catalog (immutable snapshot)
 
 struct Catalog {
     let entries: [CatalogEntry]
@@ -29,26 +45,70 @@ struct Catalog {
     /// Pre-computed category counts for picker display
     let categoryCounts: [(String, Int)]
 
-    static let shared: Catalog = {
-        // catalog.json ships in the app bundle and is generated + validated
-        // by `scripts/audit-catalog.py`. A missing or malformed file is a
-        // build regression, not a runtime condition — fail loud in DEBUG so
-        // the problem surfaces immediately, and gracefully fall back to an
-        // empty catalog in release so the app still launches.
-        guard let url = Bundle.main.url(forResource: "catalog", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let entries = try? JSONDecoder().decode([CatalogEntry].self, from: data) else {
-            catalogLogger.error("Failed to load catalog.json — shipping a broken bundle?")
-            assertionFailure("catalog.json missing or malformed — check scripts/audit-catalog.py")
-            return Catalog(entries: [], categories: [], categoryCounts: [])
-        }
+    init(entries: [CatalogEntry]) {
         let sorted = entries.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         let categories = Array(Set(sorted.map(\.category))).sorted()
         var countsByCategory: [String: Int] = [:]
         for entry in sorted { countsByCategory[entry.category, default: 0] += 1 }
-        let categoryCounts = categories.map { ($0, countsByCategory[$0] ?? 0) }.sorted { $0.1 > $1.1 }
-        catalogLogger.info("Loaded \(sorted.count) catalog entries")
-        return Catalog(entries: sorted, categories: categories, categoryCounts: categoryCounts)
+        self.entries = sorted
+        self.categories = categories
+        self.categoryCounts = categories.map { ($0, countsByCategory[$0] ?? 0) }.sorted { $0.1 > $1.1 }
+    }
+
+    enum DecodeError: Error {
+        case noValidEntries
+    }
+
+    /// Decodes a catalog file: the bundled copy, the cache and the hosted
+    /// copy all pass through here. The file is a JSON array. An element this
+    /// build cannot use (a `type` it does not know, a missing field, a base
+    /// URL that is not https) is skipped, so a newer catalog degrades to the
+    /// entries an older app understands. The first entry with an id wins, so a
+    /// duplicate cannot move a service. A file with no usable entry throws,
+    /// so an empty or garbage file never replaces a good catalog.
+    static func decode(_ data: Data) throws -> Catalog {
+        let elements = try JSONDecoder().decode([LossyEntry].self, from: data)
+        var ids: Set<String> = []
+        let entries = elements.compactMap(\.entry).filter { $0.isUsable && ids.insert($0.id).inserted }
+        guard !entries.isEmpty else { throw DecodeError.noValidEntries }
+        let skipped = elements.count - entries.count
+        if skipped > 0 {
+            catalogLogger.warning("Skipped \(skipped) unusable catalog entries")
+        }
+        return Catalog(entries: entries)
+    }
+
+    private struct LossyEntry: Decodable {
+        let entry: CatalogEntry?
+        init(from decoder: Decoder) throws {
+            entry = try? CatalogEntry(from: decoder)
+        }
+    }
+
+    nonisolated private static var bundledURL: URL? {
+        Bundle.main.url(forResource: "catalog", withExtension: "json")
+    }
+
+    /// When the bundled file was written on the machine that built the app. Its
+    /// content can be older: checking out a tag writes the file again.
+    nonisolated static var bundledDate: Date? {
+        bundledURL.flatMap(CatalogStore.modificationDate)
+    }
+
+    /// The catalog.json that ships in the app bundle, generated and validated
+    /// by `scripts/audit-catalog.py`. A missing or malformed file is a build
+    /// regression, not a runtime condition: fail loud in DEBUG, and fall back
+    /// to an empty catalog in release so the app still launches.
+    static let bundled: Catalog = {
+        guard let url = bundledURL,
+              let data = try? Data(contentsOf: url),
+              let catalog = try? Catalog.decode(data) else {
+            catalogLogger.error("Failed to load catalog.json — shipping a broken bundle?")
+            assertionFailure("catalog.json missing or malformed — check scripts/audit-catalog.py")
+            return Catalog(entries: [])
+        }
+        catalogLogger.info("Loaded \(catalog.entries.count) bundled catalog entries")
+        return catalog
     }()
 
     func entries(in category: String) -> [CatalogEntry] {
@@ -80,44 +140,49 @@ struct Catalog {
             .map(\.entry)
     }
 
-    /// Returns catalog entries that match installed applications in /Applications.
-    /// Uses strict matching to avoid false positives (e.g. "Obsidian" != "Obsidian Security").
+    /// Returns catalog entries that match installed applications.
     func suggestFromInstalledApps() -> [CatalogEntry] {
-        let fm = FileManager.default
         var appNames: Set<String> = []
-
         for dir in ["/Applications", NSHomeDirectory() + "/Applications"] {
-            if let contents = try? fm.contentsOfDirectory(atPath: dir) {
-                for item in contents where item.hasSuffix(".app") {
-                    let name = item.replacingOccurrences(of: ".app", with: "").lowercased()
-                    appNames.insert(name)
-                    // Also insert without common suffixes
-                    let normalized = name
-                        .replacingOccurrences(of: " desktop", with: "")
-                        .replacingOccurrences(of: ".us", with: "")
-                    if normalized != name { appNames.insert(normalized) }
-                }
+            guard let contents = try? FileManager.default.contentsOfDirectory(atPath: dir) else { continue }
+            for item in contents where item.hasSuffix(".app") {
+                appNames.insert(String(item.dropLast(".app".count)))
             }
         }
+        return suggestions(forAppNames: appNames) { bundleId in
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) != nil
+        }
+    }
 
-        guard !appNames.isEmpty else { return [] }
+    /// Returns catalog entries for these app names (without ".app") and
+    /// installed bundle ids.
+    ///
+    /// An entry matches when one of its `appBundleIds` is installed, when an
+    /// app name equals the entry name, or when an app name extends it ("GitHub
+    /// Desktop" matches GitHub). A catalog name that extends the app name is a
+    /// different product, often from a different company, so it never matches
+    /// by name: the "Sync" app is not "Sync for YNAB", and "Obsidian" is not
+    /// "Obsidian Security". Give such an entry `appBundleIds` instead.
+    func suggestions(forAppNames rawNames: Set<String>, isInstalled: (String) -> Bool) -> [CatalogEntry] {
+        var appNames: Set<String> = []
+        for raw in rawNames {
+            let name = raw.lowercased()
+            appNames.insert(name)
+            appNames.insert(name
+                .replacingOccurrences(of: " desktop", with: "")
+                .replacingOccurrences(of: ".us", with: ""))
+        }
+        appNames = appNames.filter { $0.count >= 4 }
 
         return entries.filter { entry in
+            if entry.appBundleIds?.contains(where: isInstalled) == true { return true }
             let entryName = entry.name.lowercased()
             guard entryName.count >= 4 else { return false }
-
-            return appNames.contains(where: { appName in
-                guard appName.count >= 4 else { return false }
-                // Exact match: "figma" == "figma"
-                if appName == entryName { return true }
-                // App name equals full catalog entry name (handles "1password" == "1password")
-                // Entry name starts with app name and next char is a space/separator
-                // e.g. "github" matches "github" but not "github desktop"
-                // App name starts with entry name: "grammarly desktop" matches "grammarly"
-                if appName.hasPrefix(entryName + " ") || appName.hasPrefix(entryName + "-") { return true }
-                if entryName.hasPrefix(appName + " ") || entryName.hasPrefix(appName + "-") { return true }
-                return false
-            })
+            return appNames.contains { appName in
+                appName == entryName
+                    || appName.hasPrefix(entryName + " ")
+                    || appName.hasPrefix(entryName + "-")
+            }
         }
     }
 }
@@ -133,12 +198,23 @@ struct Provider: Identifiable, Codable, Equatable {
     var isEnabled: Bool
     var catalogEntryId: String?  // matches CatalogEntry.id if created from catalog
     var isMuted: Bool
+    /// Component ids to follow on a shared page. `StatusManager` reads them
+    /// from the catalog on load and when the catalog changes. The saved copy
+    /// keeps the scope when the catalog no longer lists the service.
+    var componentIds: [String]?
+    /// The page's id in Status.io's API. Read from the catalog like `componentIds`.
+    var pageId: String?
+    /// Incidents the user chose to ignore. They don't count toward status or
+    /// notify, and an entry is dropped once its incident ends.
+    var incidentIgnores: [IncidentIgnore] = []
+    /// Quiet incidents the user chose to count, dropped once they end.
+    var countedQuietIncidents: [CountedQuietIncident] = []
 
     enum CodingKeys: String, CodingKey {
-        case id, name, baseURL, type, pollIntervalSeconds, isEnabled, catalogEntryId, isMuted
+        case id, name, baseURL, type, pollIntervalSeconds, isEnabled, catalogEntryId, isMuted, componentIds, pageId, incidentIgnores, countedQuietIncidents
     }
 
-    init(name: String, baseURL: String, type: ProviderType = .statuspage, pollIntervalSeconds: Int = 60, isEnabled: Bool = true, catalogEntryId: String? = nil, isMuted: Bool = false) {
+    init(name: String, baseURL: String, type: ProviderType = .statuspage, pollIntervalSeconds: Int = 60, isEnabled: Bool = true, catalogEntryId: String? = nil, isMuted: Bool = false, componentIds: [String]? = nil, pageId: String? = nil) {
         self.id = UUID()
         self.name = name
         self.baseURL = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -147,10 +223,12 @@ struct Provider: Identifiable, Codable, Equatable {
         self.isEnabled = isEnabled
         self.catalogEntryId = catalogEntryId
         self.isMuted = isMuted
+        self.componentIds = componentIds
+        self.pageId = pageId
     }
 
     init(from entry: CatalogEntry) {
-        self.init(name: entry.name, baseURL: entry.baseURL, type: entry.type, catalogEntryId: entry.id)
+        self.init(name: entry.name, baseURL: entry.baseURL, type: entry.type, catalogEntryId: entry.id, componentIds: entry.componentIds, pageId: entry.pageId)
     }
 
     init(from decoder: Decoder) throws {
@@ -163,6 +241,21 @@ struct Provider: Identifiable, Codable, Equatable {
         isEnabled = try container.decode(Bool.self, forKey: .isEnabled)
         catalogEntryId = try container.decodeIfPresent(String.self, forKey: .catalogEntryId)
         isMuted = try container.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
+        componentIds = try container.decodeIfPresent([String].self, forKey: .componentIds)
+        pageId = try container.decodeIfPresent(String.self, forKey: .pageId)
+        incidentIgnores = try container.decodeIfPresent([IncidentIgnore].self, forKey: .incidentIgnores) ?? []
+        countedQuietIncidents = try container.decodeIfPresent([CountedQuietIncident].self, forKey: .countedQuietIncidents) ?? []
+    }
+
+    /// True when both poll the same page for the same components.
+    func watchesSameFeed(as other: Provider) -> Bool {
+        baseURL == other.baseURL && componentIds.map { Set($0) } == other.componentIds.map { Set($0) }
+    }
+
+    /// True when `other` reads the same feed the same way, so one's result
+    /// is valid for the other.
+    func pollsSameFeed(as other: Provider) -> Bool {
+        type == other.type && pageId == other.pageId && watchesSameFeed(as: other)
     }
 
     var hasValidURL: Bool {
@@ -173,7 +266,12 @@ struct Provider: Identifiable, Codable, Equatable {
               !host.isEmpty else {
             return false
         }
-        return true
+        switch type {
+        case .apple: return AppleSystemStatus.feedURL(for: baseURL) != nil
+        case .slack: return SlackStatus.isStatusPage(baseURL)
+        case .statusio: return pageId.flatMap(StatusIO.statusURL(pageId:)) != nil
+        case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly: return true
+        }
     }
 
     var apiURL: URL? {
@@ -189,6 +287,29 @@ struct Provider: Identifiable, Codable, Equatable {
             return URL(string: "\(baseURL)/summary.json")
         case .datadog:
             return URL(string: "\(baseURL)/config.json")
+        case .pagerduty:
+            return URL(string: "\(baseURL)/api/impacted_services")
+        case .checkly:
+            return URL(string: "\(baseURL)/api/v1/summary.json")
+        case .apple:
+            return AppleSystemStatus.feedURL(for: baseURL)
+        case .slack:
+            return SlackStatus.currentURL
+        case .statusio:
+            return pageId.flatMap(StatusIO.statusURL(pageId:))
+        }
+    }
+
+    /// Incident history, for the providers that publish it apart from their
+    /// status endpoint. Datadog's and Better Stack's status already carries it.
+    var historyFeed: HistoryFeed? {
+        guard hasValidURL, let url = URL(string: baseURL) else { return nil }
+        switch type {
+        case .statuspage: return .statuspage(url.appendingPathComponent("api/v2/incidents.json"), componentIds: componentIds)
+        case .slack: return .slack
+        case .rss where baseURL == AWSStatus.feedURL: return .aws
+        case .rss where url.host == "status.cloud.google.com": return .googleCloud(productIds: componentIds)
+        case .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly, .apple, .statusio: return nil
         }
     }
 
@@ -203,10 +324,40 @@ struct Provider: Identifiable, Codable, Equatable {
 
 enum ProviderType: String, Codable, CaseIterable {
     case statuspage   // Atlassian Statuspage JSON API
-    case rss          // Generic RSS/Atom feed
     case betterstack  // Better Stack status page JSON:API (index.json)
     case instatus     // Instatus status page JSON (summary.json)
     case datadog      // Datadog status page JSON (config.json)
+    case pagerduty    // PagerDuty status page JSON (/api/impacted_services and siblings)
+    case checkly      // Checkly status page JSON (/api/v1/summary.json and components.json)
+    case rss          // Generic RSS/Atom feed
+    case apple        // Apple System Status JSON feeds (fixed endpoints)
+    case slack        // Slack status API (fixed endpoint)
+    case statusio     // Status.io public API, by the catalog entry's page_id
+
+    /// Apple's and Slack's feeds are fixed endpoints, and a Status.io page's URL
+    /// doesn't say its API id, so users cannot point one at a custom URL.
+    var acceptsCustomURL: Bool {
+        switch self {
+        case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly: return true
+        case .apple, .slack, .statusio: return false
+        }
+    }
+
+    /// Name shown in the UI. The raw values are saved in user settings and the catalog, so they can't change.
+    var displayName: String {
+        switch self {
+        case .statuspage: return "Statuspage or incident.io"
+        case .betterstack: return "Better Stack"
+        case .instatus: return "Instatus"
+        case .datadog: return "Datadog"
+        case .pagerduty: return "PagerDuty"
+        case .checkly: return "Checkly"
+        case .rss: return "RSS or Atom feed"
+        case .apple: return "Apple System Status"
+        case .slack: return "Slack"
+        case .statusio: return "Status.io"
+        }
+    }
 }
 
 // MARK: - Atlassian Statuspage API Response
@@ -276,17 +427,78 @@ struct StatuspageIncident: Codable, Identifiable {
     let createdAt: String?
     let updatedAt: String
     let incidentUpdates: [StatuspageIncidentUpdate]?
+    let components: [StatuspageComponentRef]?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, status, impact
+        case id, name, status, impact, components
         case createdAt = "created_at"
         case updatedAt = "updated_at"
         case incidentUpdates = "incident_updates"
     }
 }
 
-struct StatuspageIncidentUpdate: Codable, Identifiable {
+extension StatuspageSummary {
+    /// The part of a shared page that covers one product: the listed
+    /// components, the children of listed groups, and the incidents and
+    /// maintenances tagged with them. Untagged incidents are dropped, since
+    /// on a shared page they are mostly about other products. The page-wide
+    /// indicator covers every product, so the scoped indicator is the worst
+    /// impact among the kept incidents. Nil when no listed component is on
+    /// the page.
+    func scoped(to ids: [String]) -> StatuspageSummary? {
+        let listed = Set(ids)
+        let followed = Set(components
+            .filter { $0.group != true && $0.isFollowed(by: listed) }
+            .map(\.id))
+        guard !followed.isEmpty else { return nil }
+
+        let isTagged: (StatuspageIncident) -> Bool = { incident in
+            incident.components?.contains { $0.isFollowed(by: listed) } == true
+        }
+        let keptIncidents = incidents?.filter(isTagged)
+        let impacts = ["none", "minor", "major", "critical"]
+        let worst = (keptIncidents ?? []).compactMap { impacts.firstIndex(of: $0.impact) }.max() ?? 0
+
+        return StatuspageSummary(
+            page: page,
+            status: StatuspageOverall(indicator: impacts[worst], description: ""),
+            // Groups stay so child components keep their group name.
+            components: components.filter { $0.group == true || followed.contains($0.id) },
+            incidents: keptIncidents,
+            scheduledMaintenances: scheduledMaintenances?.filter(isTagged)
+        )
+    }
+}
+
+/// An affected component as listed on an incident.
+struct StatuspageComponentRef: Codable {
     let id: String
+    let groupId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case groupId = "group_id"
+    }
+}
+
+/// A component that a scoped entry follows when its own id or its group's
+/// id is listed.
+protocol StatuspageComponentMember {
+    var id: String { get }
+    var groupId: String? { get }
+}
+
+extension StatuspageComponentMember {
+    func isFollowed(by listed: Set<String>) -> Bool {
+        listed.contains(id) || groupId.map(listed.contains) == true
+    }
+}
+
+extension StatuspageComponent: StatuspageComponentMember {}
+extension StatuspageComponentRef: StatuspageComponentMember {}
+
+struct StatuspageIncidentUpdate: Codable {
+    let id: String?          // optional: some incident.io pages send updates without one
     let status: String
     let body: String?        // optional — incident.io variants sometimes omit body
     let createdAt: String?   // optional — some responses omit created_at on silently-created updates
@@ -308,7 +520,7 @@ struct StatuspageIncidentUpdate: Codable, Identifiable {
 //     "included": [
 //       { "id": "…", "type": "status_page_resource",
 //         "attributes": { "public_name": "API", "status": "operational",
-//                         "status_page_section_id": "…" } },
+//                         "status_page_section_id": 163 } },
 //       { "id": "…", "type": "status_page_section", "attributes": { "name": "Core" } },
 //       { "id": "…", "type": "status_report",
 //         "attributes": { "title": "…", "report_type": "incident",
@@ -352,7 +564,8 @@ struct BetterStackAttributes: Codable {
     // status_page_resource
     let publicName: String?        // display name of the monitored resource
     let status: String?            // "operational", "degraded", "downtime", "maintenance", "not_monitored"
-    let statusPageSectionId: String?
+    let statusPageSectionId: BetterStackReferenceID?
+    let statusHistory: BetterStackHistory?
     // status_page_section
     let name: String?              // section display name
     // status_update
@@ -362,14 +575,76 @@ struct BetterStackAttributes: Codable {
     let title: String?
     let reportType: String?        // "incident", "maintenance", …
     let reportAggregateState: String?  // "resolved" means the report is closed
+    let affectedResources: [BetterStackAffectedResource]?
 
     enum CodingKeys: String, CodingKey {
         case name, status, message, title
         case publicName = "public_name"
         case statusPageSectionId = "status_page_section_id"
+        case statusHistory = "status_history"
         case publishedAt = "published_at"
         case reportType = "report_type"
         case reportAggregateState = "aggregate_state"
+        case affectedResources = "affected_resources"
+    }
+}
+
+/// A resource's chart, one entry per day. Empty when it can't be read, so a
+/// change there can't fail the page's current status.
+struct BetterStackHistory: Codable {
+    struct Day: Codable {
+        let day: String
+        let status: String
+        let downtimeDuration: Double?
+        let maintenanceDuration: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case day, status
+            case downtimeDuration = "downtime_duration"
+            case maintenanceDuration = "maintenance_duration"
+        }
+    }
+
+    let days: [Day]
+
+    init(from decoder: Decoder) throws {
+        days = (try? decoder.singleValueContainer().decode([Day].self)) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(days)
+    }
+}
+
+struct BetterStackAffectedResource: Codable {
+    let resourceId: BetterStackReferenceID?
+    let status: String?
+
+    enum CodingKeys: String, CodingKey {
+        case status
+        case resourceId = "status_page_resource_id"
+    }
+}
+
+/// Better Stack refers to a section or resource by number or string, while
+/// that item's own `id` is a string. Either form is read, so a type change
+/// can't fail the whole page.
+struct BetterStackReferenceID: Codable {
+    let value: String
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let number = try? container.decode(Int.self) {
+            value = String(number)
+        } else {
+            value = try container.decode(String.self)
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(value)
     }
 }
 
@@ -391,7 +666,7 @@ struct BetterStackRef: Codable {
 
 // MARK: - Normalized Status Model (internal)
 
-enum ComponentStatus: String, Codable, Comparable {
+enum ComponentStatus: String, Codable, Comparable, CaseIterable {
     case operational
     case degradedPerformance = "degraded_performance"
     case partialOutage = "partial_outage"
@@ -412,6 +687,12 @@ enum ComponentStatus: String, Codable, Comparable {
 
     static func < (lhs: ComponentStatus, rhs: ComponentStatus) -> Bool {
         lhs.severity < rhs.severity
+    }
+
+    /// No worse than `known`. Maintenance and degraded rank the same, but a
+    /// component that is degraded after maintenance is a new problem.
+    func isCovered(by known: ComponentStatus) -> Bool {
+        severity <= known.severity && !(self == .degradedPerformance && known == .underMaintenance)
     }
 
     var label: String {
@@ -498,14 +779,44 @@ enum ComponentStatus: String, Codable, Comparable {
         }
     }
 
-    var iconInfo: (name: String, color: NSColor) {
-        switch self {
-        case .operational: return ("checkmark.circle.fill", color)
-        case .degradedPerformance, .partialOutage: return ("exclamationmark.triangle.fill", color)
-        case .underMaintenance: return ("wrench.fill", color)
-        case .majorOutage: return ("xmark.circle.fill", color)
-        case .unknown: return ("questionmark.circle.fill", color)
+    /// Menu bar icon. Operational is a template image, so it follows the
+    /// menu bar like other status items. Other states draw in `color`:
+    /// `contentTintColor` tints only template images, so a non-template
+    /// symbol would draw in its default black. The tint fills the symbol's
+    /// own shape at draw time, which keeps glyph cutouts (the x in
+    /// `xmark.circle.fill`) and resolves `color` for the menu bar's appearance.
+    var menuBarImage: NSImage? {
+        guard let symbol = menuBarSymbol else { return nil }
+        guard self != .operational else {
+            symbol.isTemplate = true
+            return symbol
         }
+        let color = color
+        let image = NSImage(size: symbol.size, flipped: false) { rect in
+            symbol.draw(in: rect)
+            color.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
+        image.accessibilityDescription = label
+        return image
+    }
+
+    /// SF Symbol for this status in the menu bar and the panel.
+    var symbolName: String {
+        switch self {
+        case .operational: return "checkmark.circle.fill"
+        case .degradedPerformance, .partialOutage: return "exclamationmark.triangle.fill"
+        case .underMaintenance: return "wrench.fill"
+        case .majorOutage: return "xmark.circle.fill"
+        case .unknown: return "questionmark.circle.fill"
+        }
+    }
+
+    /// The untinted symbol behind `menuBarImage`.
+    var menuBarSymbol: NSImage? {
+        NSImage(systemSymbolName: symbolName, accessibilityDescription: label)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 14, weight: .medium))
     }
 
     init(fromStatuspage raw: String) {
@@ -547,6 +858,19 @@ enum ComponentStatus: String, Codable, Comparable {
         case "partialoutage", "minoroutage": self = .partialOutage
         case "down", "outage", "majoroutage", "fulloutage": self = .majorOutage
         case "maintenance", "undermaintenance": self = .underMaintenance
+        default: self = .unknown
+        }
+    }
+
+    /// Maps the last segment of a PagerDuty post-enum key (for example
+    /// `incident/impacts/partial_outage`) to Nazar's model. The enum ids
+    /// differ on every page, but these keys are fixed by PagerDuty.
+    init(fromPagerDuty key: String) {
+        switch PagerDutyPostEnum.state(fromKey: key) {
+        case "operational": self = .operational
+        case "partial_outage": self = .partialOutage
+        case "outage": self = .majorOutage
+        case "maintenance": self = .underMaintenance
         default: self = .unknown
         }
     }
@@ -595,6 +919,7 @@ struct InstatusIncident: Codable {
     let impact: String?
     let url: String?
     let updatedAt: String?
+    let lastUpdate: InstatusUpdate?
 }
 
 struct InstatusMaintenance: Codable {
@@ -604,6 +929,14 @@ struct InstatusMaintenance: Codable {
     let status: String?
     let duration: Int?
     let url: String?
+    let updatedAt: String?
+    let lastUpdate: InstatusUpdate?
+}
+
+/// The newest message posted on an incident or maintenance.
+struct InstatusUpdate: Codable {
+    let message: String?
+    let createdAt: String?
 }
 
 // MARK: - Datadog Status Page Response
@@ -624,14 +957,30 @@ struct DatadogConfig: Codable {
     let components: [DatadogComponent]
     let incidents: [DatadogIncident]?
     let maintenances: [DatadogMaintenance]?
+
+    /// The components in page order, with each group replaced by its members.
+    var flattenedComponents: [(component: DatadogComponent, group: String?)] {
+        DatadogComponent.inPageOrder(components).flatMap { top in
+            top.components.map { members in
+                DatadogComponent.inPageOrder(members).map { ($0, top.name) }
+            } ?? [(top, nil)]
+        }
+    }
 }
 
 struct DatadogComponent: Codable {
     let id: String
     let name: String
+    /// Missing on a group, whose members carry the status.
     let status: String?
     let position: Int?
     let type: String?
+    /// A group's members.
+    let components: [DatadogComponent]?
+
+    static func inPageOrder(_ components: [DatadogComponent]) -> [DatadogComponent] {
+        components.sorted { ($0.position ?? Int.max) < ($1.position ?? Int.max) }
+    }
 }
 
 struct DatadogIncident: Codable {
@@ -647,19 +996,24 @@ struct DatadogIncident: Codable {
     let timeline: [DatadogTimelineEntry]?
 }
 
-/// Maintenances share the incident shape, plus the scheduled window.
+/// `maintenances` is history too, but unlike incidents its entries carry no
+/// `resolved` flag: `currentStatus` goes scheduled, in_progress, completed,
+/// or ends as canceled.
 struct DatadogMaintenance: Codable {
     let id: String
     let title: String?
-    let description: String?
+    let scheduledDescription: String?
     let currentStatus: String?
-    let resolved: Bool?
-    let scheduledStartDate: String?
-    let scheduledEndDate: String?
+    let startDate: String?
+    /// The planned end until the maintenance completes.
+    let completedDate: String?
     let publishedDate: String?
     let lastModifiedAt: String?
     let componentsAffected: [DatadogComponent]?
     let timeline: [DatadogTimelineEntry]?
+
+    var isInProgress: Bool { currentStatus?.lowercased() == "in_progress" }
+    var isCompleted: Bool { currentStatus?.lowercased() == "completed" }
 }
 
 /// One posted update on an incident or maintenance. Datadog returns these
@@ -672,6 +1026,214 @@ struct DatadogTimelineEntry: Codable {
     let startedAt: String?
 }
 
+// MARK: - PagerDuty Status Page Response
+
+// PagerDuty-hosted status pages are a client-rendered app. Its data comes from
+// four public endpoints under `{base_url}/api/`, and a poll needs all four:
+//
+// - `impacted_services`: the services with an open impact, and the impact's
+//   severity id. A healthy page returns an empty list. This is the status.
+// - `post_enums`: maps each severity and status id to a fixed key such as
+//   `incident/impacts/outage`. The ids differ on every page.
+// - `services`: the service names.
+// - `posts?is_featured=true`: open incidents and scheduled or in-progress
+//   maintenances, with their updates.
+//
+// The page's embedded `globalStatusHeadline` is static text the page owner
+// typed, not a status, so it is not read.
+struct PagerDutyPage {
+    let impacted: PagerDutyImpactedServices
+    let enums: PagerDutyPostEnums
+    let services: PagerDutyServices
+    let posts: PagerDutyPosts
+
+    init(impacted: Data, enums: Data, services: Data, posts: Data) throws {
+        let decoder = JSONDecoder()
+        self.impacted = try decoder.decode(PagerDutyImpactedServices.self, from: impacted)
+        self.enums = try decoder.decode(PagerDutyPostEnums.self, from: enums)
+        self.services = try decoder.decode(PagerDutyServices.self, from: services)
+        self.posts = try decoder.decode(PagerDutyPosts.self, from: posts)
+    }
+}
+
+struct PagerDutyImpactedServices: Codable {
+    let impactedServices: [PagerDutyImpactedService]
+
+    enum CodingKeys: String, CodingKey {
+        case impactedServices = "impacted_services"
+    }
+}
+
+struct PagerDutyImpactedService: Codable {
+    let serviceId: String
+    let impactSeverityId: String
+
+    enum CodingKeys: String, CodingKey {
+        case serviceId = "service_id"
+        case impactSeverityId = "impact_severity_id"
+    }
+}
+
+struct PagerDutyPostEnums: Codable {
+    let postEnums: [PagerDutyPostEnum]
+
+    enum CodingKeys: String, CodingKey {
+        case postEnums = "post_enums"
+    }
+}
+
+struct PagerDutyPostEnum: Codable {
+    let id: String
+    let name: String
+    let layoutSettings: LayoutSettings?
+
+    struct LayoutSettings: Codable {
+        let key: String?
+    }
+
+    /// The last segment of the key: `in_progress` for `maintenance/status/in_progress`.
+    var state: String? { layoutSettings?.key.map(Self.state(fromKey:)) }
+
+    static func state(fromKey key: String) -> String {
+        key.split(separator: "/").last.map(String.init) ?? key
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name
+        case layoutSettings = "layout_settings"
+    }
+}
+
+struct PagerDutyServices: Codable {
+    let services: [PagerDutyService]
+}
+
+struct PagerDutyService: Codable {
+    let id: String
+    let name: String
+    let displayName: String?
+    /// Missing means active.
+    let isActive: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name
+        case displayName = "display_name"
+        case isActive = "is_active"
+    }
+}
+
+struct PagerDutyPosts: Codable {
+    let posts: [PagerDutyPost]
+}
+
+struct PagerDutyPost: Codable {
+    let id: String
+    let title: String?
+    let postType: String?
+    let lastUpdateAt: Int64?
+    let latestUpdate: PagerDutyPostUpdate?
+    /// Oldest first.
+    let updates: [PagerDutyPostUpdate]?
+
+    var isMaintenance: Bool { postType == "maintenance" }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, updates
+        case postType = "post_type"
+        case lastUpdateAt = "last_update_at"
+        case latestUpdate = "latest_update"
+    }
+}
+
+struct PagerDutyPostUpdate: Codable {
+    let id: String
+    let message: String?
+    /// Milliseconds since the Unix epoch.
+    let reportedAt: Int64?
+    let statusId: String?
+    let impacts: [PagerDutyImpact]?
+
+    enum CodingKeys: String, CodingKey {
+        case id, message, impacts
+        case reportedAt = "reported_at"
+        case statusId = "status_id"
+    }
+}
+
+struct PagerDutyImpact: Codable {
+    let serviceId: String
+    let severityId: String
+
+    enum CodingKeys: String, CodingKey {
+        case serviceId = "service_id"
+        case severityId = "severity_id"
+    }
+}
+
+/// Why the last check of a status page failed.
+enum PollError: Error, Equatable {
+    case invalidURL
+    case nonHTTP
+    case http(Int)
+    case tooLarge(Int)
+    case network(URLError.Code)
+    case formatNotRecognized
+    case feedNotParsed
+    case followedComponentsMissing
+    case temporarilyUnavailable
+    case unreadable
+
+    var message: String {
+        switch self {
+        case .invalidURL: return "Invalid URL — must be https:// with a valid host"
+        case .nonHTTP: return "Non-HTTP response"
+        case .http(let code): return Self.message(forHTTP: code)
+        case .tooLarge(let bytes): return "Response too large (\(bytes / 1_000_000) MB)"
+        case .network(let code): return Self.message(forNetwork: code)
+        case .formatNotRecognized: return "Status format not recognized"
+        case .feedNotParsed: return "Could not parse RSS feed"
+        case .followedComponentsMissing: return "Followed components not found on status page"
+        case .temporarilyUnavailable: return "Apple status is temporarily unavailable"
+        case .unreadable: return "Unable to read status page"
+        }
+    }
+
+    /// True when the failure points at the catalog entry (a moved or changed
+    /// page) rather than the connection or a temporary fault. An unknown host
+    /// also happens offline, so it counts only while another service works.
+    func suggestsWrongEntry(othersWorking: Bool) -> Bool {
+        switch self {
+        case .http(let code): return code == 404 || code == 410 || (300...399).contains(code)
+        case .network(.cannotFindHost), .network(.dnsLookupFailed): return othersWorking
+        case .formatNotRecognized, .feedNotParsed, .followedComponentsMissing: return true
+        case .invalidURL, .nonHTTP, .tooLarge, .network, .temporarilyUnavailable, .unreadable: return false
+        }
+    }
+
+    private static func message(forHTTP code: Int) -> String {
+        switch code {
+        case 401, 403: return "Access denied (\(code))"
+        case 404: return "Status page not found (404) — URL may have changed"
+        case 429: return "Rate limited (429)"
+        case 500...599: return "Status page unavailable (\(code))"
+        case 300...399: return "Unexpected redirect (\(code))"
+        default: return "HTTP \(code)"
+        }
+    }
+
+    private static func message(forNetwork code: URLError.Code) -> String {
+        switch code {
+        case .notConnectedToInternet: return "No internet connection"
+        case .timedOut: return "Request timed out"
+        case .cannotFindHost, .dnsLookupFailed: return "Cannot find host"
+        case .cannotConnectToHost: return "Cannot connect to host"
+        case .secureConnectionFailed, .serverCertificateUntrusted:
+            return "Secure connection failed"
+        default: return "Network error"
+        }
+    }
+}
+
 struct ProviderSnapshot: Identifiable {
     let id: UUID                        // matches Provider.id
     let name: String
@@ -679,15 +1241,326 @@ struct ProviderSnapshot: Identifiable {
     var components: [ComponentSnapshot]
     var activeIncidents: [IncidentSnapshot]
     var lastUpdated: Date
-    var error: String?
+    var error: PollError?
+    /// Incidents the user ignored and quiet ones, kept out of `activeIncidents`
+    /// and status.
+    var ignoredIncidents: [IncidentSnapshot] = []
+    /// Which of `ignoredIncidents` are there for being quiet, not by the user's
+    /// choice.
+    private(set) var autoIgnoredIds: Set<String> = []
+    /// Which of `ignoredIncidents` have an update the user hasn't seen.
+    private(set) var newUpdateIds: Set<String> = []
+    /// How incidents set overall status once some are ignored.
+    var rollup: IncidentRollup = .componentsAndIncidents
+    /// Statuses the page reports outside its component list: for a component it
+    /// doesn't name, or for the page as a whole. They count toward overall
+    /// status but have no row to show.
+    var unlistedComponents: [ComponentSnapshot] = []
+    /// True when the page covers regions that fail apart (AWS): a new incident
+    /// notifies even when overall status doesn't change.
+    var alertsOnNewIncidents = false
+
+    /// The incidents whose arrival notifies on its own, including any past
+    /// `incidentLimit`. Set by `applying`.
+    private(set) var countedIncidents: [IncidentSnapshot] = []
+
+    mutating func markUpdatesSeen(_ incidentIds: Set<String>) {
+        newUpdateIds.subtract(incidentIds)
+    }
+
+    /// How many of the ignored incidents the user chose to ignore.
+    var userIgnoredCount: Int { ignoredIncidents.count - autoIgnoredIds.count }
+
+    /// The panel shows at most this many active incidents, plus any quiet ones
+    /// the user chose to count, so each can be ignored again.
+    static let incidentLimit = 5
 
     var hasActiveIncidents: Bool { !activeIncidents.isEmpty }
+
+    /// The status to show. The last known one is out of date once a check fails.
+    var shownStatus: ComponentStatus { error == nil ? overallStatus : .unknown }
+
+    var shownStatusLabel: String { error == nil ? overallStatus.label : "Unavailable" }
+
+    /// The last check's error, when no earlier components or incidents remain to show.
+    var unreadableError: PollError? {
+        components.isEmpty && activeIncidents.isEmpty && ignoredIncidents.isEmpty ? error : nil
+    }
+
+    /// The snapshot to show for a parsed page, whose `activeIncidents` is every
+    /// open incident: the ignored ones move to `ignoredIncidents`, and overall
+    /// status comes from what is left. A page's own rollup can't be used,
+    /// because it counts the ignored incidents too. A quiet incident is ignored
+    /// unless `countedQuiet` has it.
+    func applying(_ ignores: [IncidentIgnore], countedQuiet: [CountedQuietIncident] = []) -> ProviderSnapshot {
+        var result = self
+        var active: [IncidentSnapshot] = []
+        var inEffect: [IncidentIgnore] = []
+        let holding = self.holding(ignores)
+        for incident in activeIncidents {
+            if !incident.hasEnded, let ignore = holding.first(where: { $0.matches(incident) }) {
+                result.ignoredIncidents.append(incident)
+                if ignore.hasUnseenUpdate(incident) { result.newUpdateIds.insert(incident.id) }
+                inEffect.append(ignore)
+            } else if incident.isQuiet, !countedQuiet.contains(where: { $0.matches(incident) }) {
+                result.ignoredIncidents.append(incident)
+                result.autoIgnoredIds.insert(incident.id)
+            } else {
+                active.append(incident)
+            }
+        }
+        result.activeIncidents = active.prefix(Self.incidentLimit)
+            + active.dropFirst(Self.incidentLimit).filter { incident in countedQuiet.contains { $0.matches(incident) } }
+        result.countedIncidents = alertsOnNewIncidents ? active.filter { $0.impact != .operational } : []
+        guard !result.ignoredIncidents.isEmpty else { return result }
+        let componentMax = (components + unlistedComponents)
+            .filter { !isExplained($0, by: result.ignoredIncidents, inEffect, notBy: active) }
+            .map(\.status).max() ?? .operational
+        let incidentMax = active.map(\.impact).max() ?? .operational
+        switch rollup {
+        case .componentsAndIncidents: result.overallStatus = min(max(componentMax, incidentMax), overallStatus)
+        case .components(let countsNewIncidents):
+            let new = active.filter { incident in !inEffect.contains { $0.alreadyKnew(incident.id, incident.impact) } }
+            let newMax = countsNewIncidents ? new.map(\.impact).max() ?? .operational : .operational
+            result.overallStatus = min(max(componentMax, newMax), overallStatus)
+        case .incidents: result.overallStatus = min(incidentMax, overallStatus)
+        case .newestIncident: result.overallStatus = Self.newestStatus(active, inEffect: inEffect)
+        }
+        return result
+    }
+
+    /// True when only ignored incidents account for the component's status:
+    /// one of them lists it, or it was already this bad when the user ignored
+    /// an incident that lists none. It keeps counting while an active incident
+    /// lists it, or may be the cause and doesn't count itself.
+    private func isExplained(_ component: ComponentSnapshot, by ignored: [IncidentSnapshot], _ inEffect: [IncidentIgnore], notBy active: [IncidentSnapshot]) -> Bool {
+        if active.contains(where: { $0.componentIds.contains(component.id) }) { return false }
+        if ignored.contains(where: { $0.componentIds.contains(component.id) }) { return true }
+        if rollup == .components(countsNewIncidents: false), active.contains(where: { $0.couldExplain(component) }) { return false }
+        return inEffect.contains { $0.accountsFor(component) }
+    }
+
+    /// The ignores that still hold: their incident is open and no worse than it
+    /// was. Where an incident that isn't ignored lists the same component, the
+    /// component's status says nothing about the ignored one.
+    fileprivate func holding(_ ignores: [IncidentIgnore]) -> [IncidentIgnore] {
+        let others = activeIncidents.filter { incident in !incident.hasEnded && !ignores.contains { $0.matches(incident) } }
+        let shared = Set(others.flatMap(\.componentIds))
+        return ignores.filter { ignore in
+            guard let incident = activeIncidents.first(where: ignore.matches) else { return false }
+            return !ignore.isExceeded(by: incident, listing: (components + unlistedComponents).filter { incident.componentIds.contains($0.id) && !shared.contains($0.id) })
+        }
+    }
+
+    /// The ignores once the user adds one for `incident`. What the page shows
+    /// for any of them by now is accepted for all of them.
+    func ignoring(_ incident: IncidentSnapshot, with ignores: [IncidentIgnore]) -> [IncidentIgnore] {
+        var result = holding(ignores.filter { $0.id != incident.id }) + [IncidentIgnore(incident, in: self)]
+        let ids = result.reduce(into: Set()) { $0.formUnion($1.accountedFor(in: self)) }
+        for index in result.indices {
+            result[index].accept(ids, in: self)
+            result[index].refresh(incident)
+        }
+        return result
+    }
+
+    /// The ignores to keep after a poll.
+    func keeping(_ ignores: [IncidentIgnore]) -> [IncidentIgnore] {
+        holding(ignores).compactMap { $0.updated(for: self) }
+    }
+
+    /// In a feed, the incidents older than this one.
+    fileprivate func incidents(hiddenBy id: String) -> [IncidentSnapshot] {
+        Array(activeIncidents.drop { $0.id != id }.dropFirst())
+    }
+
+    /// The newest remaining incident's status. One the ignored incident was
+    /// hiding counts for no more than the ignored one did: ignoring an incident
+    /// must not make a service look worse.
+    private static func newestStatus(_ active: [IncidentSnapshot], inEffect: [IncidentIgnore]) -> ComponentStatus {
+        guard let newest = active.first else { return .operational }
+        return inEffect.filter { $0.alreadyKnew(newest.id, newest.impact) }
+            .reduce(newest.impact) { min($0, $1.impact) }
+    }
+}
+
+/// One incident the user chose to ignore, and what else was wrong at the time.
+/// A problem that is new or worse still shows, and so does this incident once
+/// it gets worse.
+struct IncidentIgnore: Codable, Equatable {
+    let id: String
+    let impact: ComponentStatus
+    /// How bad each component that ignored incidents account for was when the
+    /// user last pressed Ignore. Checked for the ones this incident lists, then
+    /// or later.
+    private(set) var accepted: [String: ComponentStatus]
+    /// The components the incident has listed since it was ignored. Some pages
+    /// stop listing one once it recovers.
+    private var listed: Set<String>
+    /// When the incident's latest update was posted.
+    private(set) var postedAt: Date?
+    /// Other trouble the page already had, by component or incident id:
+    /// - when this incident lists no components (common on incident.io pages),
+    ///   the ones in trouble that no other incident listed
+    /// - the page's own status, when nothing it lists explains it
+    /// - on a page whose incidents don't count, the other open ones
+    /// - in a feed, the older incidents this one was hiding
+    private(set) var known: [String: ComponentStatus]
+    /// The latest update the user has seen. Nil in an ignore saved before this
+    /// was recorded, until the next poll.
+    private var seen: IncidentUpdateMark?
+
+    init(_ incident: IncidentSnapshot, in page: ProviderSnapshot) {
+        id = incident.id
+        impact = incident.impact
+        accepted = [:]
+        listed = Set(incident.componentIds)
+        postedAt = incident.updatedAt
+        seen = IncidentUpdateMark(incident)
+        let claimed = Set(page.activeIncidents.flatMap(\.componentIds))
+        var trouble = (page.components + page.unlistedComponents)
+            .filter { $0.isPage ? incident.isSameKind(as: $0) : incident.couldExplain($0) && !claimed.contains($0.id) }
+            .map { ($0.id, $0.status) }
+        switch page.rollup {
+        case .components(countsNewIncidents: true):
+            trouble += page.activeIncidents.filter { $0.id != incident.id && $0.listsComponents }.map { ($0.id, $0.impact) }
+        case .newestIncident:
+            trouble += page.incidents(hiddenBy: id).map { ($0.id, $0.impact) }
+        case .components, .componentsAndIncidents, .incidents:
+            break
+        }
+        known = Dictionary(trouble.filter { $0.1 != .operational }, uniquingKeysWith: max)
+        accept(accountedFor(in: page), in: page)
+    }
+
+    fileprivate func accountedFor(in page: ProviderSnapshot) -> Set<String> {
+        Set(known.keys).union(page.activeIncidents.first(where: matches)?.componentIds ?? [])
+    }
+
+    fileprivate mutating func accept(_ ids: Set<String>, in page: ProviderSnapshot) {
+        for component in page.components + page.unlistedComponents
+        where ids.contains(component.id) && !component.status.isCovered(by: acceptedLevel(of: component)) {
+            accepted[component.id] = component.status
+        }
+    }
+
+    private func acceptedLevel(of component: ComponentSnapshot) -> ComponentStatus {
+        accepted[component.id] ?? .operational
+    }
+
+    /// Lowers a known incident to the level it has now that it is ignored too.
+    fileprivate mutating func refresh(_ incident: IncidentSnapshot) {
+        if alreadyKnew(incident.id, incident.impact) { known[incident.id] = incident.impact }
+    }
+
+    func matches(_ incident: IncidentSnapshot) -> Bool {
+        incident.id == id && (!incident.idIsReused || incident.hasPost(at: postedAt))
+    }
+
+    func hasUnseenUpdate(_ incident: IncidentSnapshot) -> Bool {
+        seen.map { $0 != IncidentUpdateMark(incident) } ?? false
+    }
+
+    mutating func markSeen(_ incident: IncidentSnapshot) {
+        seen = IncidentUpdateMark(incident)
+    }
+
+    /// True once the incident is worse than when it was ignored. Its impact and
+    /// its components are compared apart, because pages set them apart: a
+    /// critical incident can list components that are only degraded.
+    func isExceeded(by incident: IncidentSnapshot, listing components: [ComponentSnapshot]) -> Bool {
+        if incident.impactIsItsOwn, !incident.impact.isCovered(by: impact) { return true }
+        return components.contains { component in
+            !component.status.isCovered(by: acceptedLevel(of: component))
+                && !(component.status == .underMaintenance && impact == .underMaintenance)
+        }
+    }
+
+    func alreadyKnew(_ id: String, _ status: ComponentStatus) -> Bool {
+        known[id].map { status.isCovered(by: $0) } ?? false
+    }
+
+    /// A page's own status can trail its incidents, so it is also accounted for
+    /// when it is no worse than this one.
+    func accountsFor(_ component: ComponentSnapshot) -> Bool {
+        alreadyKnew(component.id, component.status) || (component.isPage && component.status.isCovered(by: impact))
+    }
+
+    /// The ignore to keep after a poll, or nil when its incident is gone. What
+    /// has recovered is no longer known, so it counts if it breaks again,
+    /// unless this incident has listed it.
+    func updated(for page: ProviderSnapshot) -> IncidentIgnore? {
+        guard let incident = page.activeIncidents.first(where: matches) else { return nil }
+        let incidents = page.rollup == .newestIncident ? page.incidents(hiddenBy: id) : page.activeIncidents
+        let components = page.components + page.unlistedComponents
+        var inTrouble = Set(components.filter { $0.status != .operational }.map(\.id))
+        inTrouble.formUnion(incidents.filter { !$0.hasEnded }.map(\.id))
+        var result = self
+        result.postedAt = incident.updatedAt
+        if seen == nil { result.markSeen(incident) }
+        result.known = known.filter { inTrouble.contains($0.key) }
+        result.listed.formUnion(incident.componentIds)
+        result.accepted = accepted.filter { inTrouble.contains($0.key) || result.listed.contains($0.key) }
+        return result
+    }
+}
+
+/// Identifies an incident's latest update. It has the text as well as the time,
+/// because some feeds rewrite an item without changing its date.
+private struct IncidentUpdateMark: Codable, Equatable {
+    let postedAt: Date?
+    let text: String?
+
+    init(_ incident: IncidentSnapshot) {
+        postedAt = incident.latestUpdateDate
+        text = incident.updates.first?.body ?? incident.latestUpdate
+    }
+}
+
+/// How a page's incidents add up to its status.
+enum IncidentRollup: Equatable {
+    /// The worst component or incident counts.
+    case componentsAndIncidents
+    /// Only components count. Incidents are listed, but a page can keep one open
+    /// after everything it affected has recovered. `countsNewIncidents` when the
+    /// page doesn't say that outright: an incident posted while another is
+    /// ignored then counts, in case it is why the page is in trouble.
+    case components(countsNewIncidents: Bool)
+    /// Only incidents count. Component statuses are worked out from them.
+    case incidents
+    /// Only the newest incident counts. RSS feeds keep old items that never get
+    /// a "resolved" entry, so their status is the newest item's.
+    case newestIncident
 }
 
 struct ComponentSnapshot: Identifiable {
     let id: String
     let name: String
     let status: ComponentStatus
+
+    /// The page's own status, for an unlisted component.
+    static func page(_ status: ComponentStatus) -> ComponentSnapshot {
+        ComponentSnapshot(id: "page", name: "page", status: status)
+    }
+
+    var isPage: Bool { id == "page" }
+}
+
+/// A quiet incident the user chose to count.
+struct CountedQuietIncident: Codable, Equatable {
+    let id: String
+    /// When its latest update was posted, because a later incident can have the
+    /// same id.
+    private let postedAt: Date?
+
+    init(_ incident: IncidentSnapshot) {
+        id = incident.id
+        postedAt = incident.updatedAt
+    }
+
+    func matches(_ incident: IncidentSnapshot) -> Bool {
+        incident.id == id && (!incident.idIsReused || incident.hasPost(at: postedAt))
+    }
 }
 
 struct IncidentSnapshot: Identifiable {
@@ -698,15 +1571,63 @@ struct IncidentSnapshot: Identifiable {
     let latestUpdate: String?
     let updatedAt: Date?
     let updates: [IncidentUpdateSnapshot]
+    /// Components the page lists as affected now.
+    let componentIds: [String]
+    /// False when the page doesn't say which components the incident affects.
+    let listsComponents: Bool
+    /// True for an RSS item that says its incident is over. Feeds keep those,
+    /// while status pages list only open incidents.
+    let hasEnded: Bool
+    /// True for an open incident with no update for so long that it is ignored
+    /// until it gets one, or until the user chooses to count it.
+    let isQuiet: Bool
+    /// True when a later incident can have the same id (AWS names only the
+    /// service and region).
+    let idIsReused: Bool
+    /// False when the page doesn't rate the incident, so `impact` is the page's
+    /// own status, which moves with everything else on it, or a guess from the
+    /// incident's text.
+    let impactIsItsOwn: Bool
 
-    init(id: String, name: String, impact: ComponentStatus, status: String, latestUpdate: String?, updatedAt: Date?, updates: [IncidentUpdateSnapshot] = []) {
+    init(id: String, name: String, impact: ComponentStatus, status: String, latestUpdate: String?, updatedAt: Date?, updates: [IncidentUpdateSnapshot] = [], componentIds: [String] = [], listsComponents: Bool? = nil, hasEnded: Bool = false, isQuiet: Bool = false, idIsReused: Bool = false, impactIsItsOwn: Bool = true) {
         self.id = id
         self.name = name
         self.impact = impact
-        self.status = status
+        self.status = status.readableStatus
         self.latestUpdate = latestUpdate
         self.updatedAt = updatedAt
         self.updates = updates
+        self.componentIds = componentIds
+        self.listsComponents = listsComponents ?? !componentIds.isEmpty
+        self.hasEnded = hasEnded
+        self.isQuiet = isQuiet
+        self.idIsReused = idIsReused
+        self.impactIsItsOwn = impactIsItsOwn
+    }
+
+    /// True when this is `earlier` seen again. An id can be reused, so a later
+    /// incident under it doesn't have the earlier one's last post.
+    func continues(_ earlier: IncidentSnapshot) -> Bool {
+        id == earlier.id && (!idIsReused || hasPost(at: earlier.updatedAt))
+    }
+
+    /// When the latest update was posted, or when the page last changed the
+    /// incident if it lists no updates.
+    var latestUpdateDate: Date? { updates.first?.createdAt ?? updatedAt }
+
+    func hasPost(at date: Date?) -> Bool {
+        updatedAt == date || updates.contains { $0.createdAt == date }
+    }
+
+    /// True for a component in trouble that this incident doesn't list because
+    /// it lists none.
+    func couldExplain(_ component: ComponentSnapshot) -> Bool {
+        !listsComponents && component.status != .operational && isSameKind(as: component)
+    }
+
+    /// Maintenance explains only maintenance.
+    func isSameKind(as component: ComponentSnapshot) -> Bool {
+        (component.status == .underMaintenance) == (impact == .underMaintenance)
     }
 }
 
@@ -715,6 +1636,18 @@ struct IncidentUpdateSnapshot: Identifiable {
     let status: String
     let body: String
     let createdAt: Date?
+
+    init(id: String, status: String, body: String, createdAt: Date?) {
+        self.id = id
+        self.status = status.readableStatus
+        self.body = body
+        self.createdAt = createdAt
+    }
+}
+
+private extension String {
+    /// Pages send statuses such as "in_progress".
+    var readableStatus: String { replacingOccurrences(of: "_", with: " ") }
 }
 
 extension NSColor {
@@ -735,7 +1668,71 @@ extension NSColor {
         }
     }
 
+    /// Quiet text in a service row. The system secondary label is near 4:1 on
+    /// the panel, under the 4.5:1 text minimum. With Increase Contrast on, the
+    /// system color is the stronger one.
+    static let rowSecondary = NSColor(name: nil) { appearance in
+        switch appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]) {
+        case .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua: return .secondaryLabelColor
+        case .darkAqua: return NSColor(srgbRed: 0.65, green: 0.65, blue: 0.67, alpha: 1)
+        default: return NSColor(srgbRed: 0.36, green: 0.37, blue: 0.39, alpha: 1)
+        }
+    }
+
     /// Link text. The system link blue renders near 4:1 on the white panel,
     /// under the 4.5:1 text minimum, so light mode uses blue-700.
     static let accessibleLink = adaptive(light: 0x1D4ED8, dark: .linkColor)
+}
+
+// MARK: - Date parsing
+
+/// ISO8601 timestamps as status pages publish them, with or without
+/// fractional seconds.
+enum StatusDate {
+    private static let iso8601: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+
+    private static let iso8601NoFraction: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+
+    private static let http: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return f
+    }()
+
+    /// An HTTP header date: "Tue, 22 Dec 2026 18:55:10 GMT".
+    static func parseHTTP(_ string: String) -> Date? { http.date(from: string) }
+
+    static func parse(_ string: String) -> Date? {
+        if let date = iso8601.date(from: string) ?? iso8601NoFraction.date(from: string) {
+            return date
+        }
+        // ISO8601DateFormatter only accepts exactly three fractional digits.
+        // Datadog timestamps carry anywhere from two to six ("...:19.244657Z"),
+        // so pad or truncate to three and try once more.
+        guard let normalized = normalizingFractionalSeconds(string) else { return nil }
+        return iso8601.date(from: normalized)
+    }
+
+    /// Rewrites the fractional-seconds field of an ISO8601 string to exactly
+    /// three digits. Returns nil when the string carries no fractional part.
+    private static func normalizingFractionalSeconds(_ string: String) -> String? {
+        guard let dot = string.firstIndex(of: ".") else { return nil }
+        let afterDot = string.index(after: dot)
+        guard let endOffset = string[afterDot...].firstIndex(where: { !$0.isNumber }) else { return nil }
+        let digits = string[afterDot..<endOffset]
+        guard !digits.isEmpty else { return nil }
+        let padded = digits.count >= 3
+            ? String(digits.prefix(3))
+            : String(digits) + String(repeating: "0", count: 3 - digits.count)
+        return String(string[..<afterDot]) + padded + String(string[endOffset...])
+    }
 }

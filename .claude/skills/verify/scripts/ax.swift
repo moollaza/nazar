@@ -11,13 +11,14 @@
 //   ax dump <pid>                    print the app's AX tree (windows, menus, status item)
 //   ax find <pid> <label> [--contains]
 //   ax wait <pid> <label> [--contains] [--timeout S]
+//   ax gone <pid> <label> [--contains] [--timeout S]   wait until nothing matches
 //   ax press <pid> <label> [--contains]       AXPress, or a real click if the element has no AXPress
 //   ax click <pid> <label> [--contains]       real left click at the element's center
 //   ax focus <pid> <label> [--contains]       give a field keyboard focus without clicking
 //   ax rightclick <pid> <label> [--contains]  real right click at the element's center
 //   ax statusitem <pid> [--right]    click Nazar's menu bar icon
 //   ax type <pid> <text>             type into the focused element
-//   ax key <pid> <escape|return|tab|cmd-r|cmd-w>
+//   ax key <pid> <escape|return|tab|cmd-a|cmd-r|cmd-w>
 
 import AppKit
 import ApplicationServices
@@ -232,18 +233,18 @@ case "dump":
 case "find":
     print(describe(requireElement(args)))
 
-case "wait":
-    guard args.count >= 4 else { die("usage: ax wait <pid> <label> [--contains] [--timeout S]") }
+case "wait", "gone":
+    guard args.count >= 4 else { die("usage: ax \(args[1]) <pid> <label> [--contains] [--timeout S]") }
+    let wantGone = args[1] == "gone"
     let timeout = args.firstIndex(of: "--timeout").flatMap { Double(args[$0 + 1]) } ?? 10
     let deadline = Date().addingTimeInterval(timeout)
     while Date() < deadline {
-        if let el = find(args[2], args[3], contains: args.contains("--contains")) {
-            print(describe(el))
-            exit(0)
-        }
+        let el = find(args[2], args[3], contains: args.contains("--contains"))
+        if wantGone, el == nil { print("gone \(args[3])"); exit(0) }
+        if !wantGone, let el { print(describe(el)); exit(0) }
         usleep(250_000)
     }
-    die("timed out after \(Int(timeout))s waiting for: \(args[3])")
+    die("timed out after \(Int(timeout))s waiting for \(wantGone ? "no " : "")\(args[3])")
 
 case "press":
     let el = requireElement(args)
@@ -313,6 +314,7 @@ case "key":
     case "escape": key(53)
     case "return": key(36)
     case "tab": key(48)
+    case "cmd-a": key(0, flags: .maskCommand)
     case "cmd-r": key(15, flags: .maskCommand)
     case "cmd-w": key(13, flags: .maskCommand)
     default: die("unknown key \(args[3])")

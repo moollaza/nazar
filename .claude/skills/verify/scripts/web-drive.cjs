@@ -13,6 +13,7 @@
 //   count:<selector>=<n>         selector matches exactly n elements (waits up to 10s)
 //   shot:<label>                 screenshot + ARIA snapshot now
 //
+// CHROMIUM_PATH=<binary> uses that browser instead of the one Playwright downloads.
 // Evidence goes to .verify/evidence/<run>/web-<name>-*.{png,aria.yml} and a
 // web-<name>.log with every step and its result.
 const fs = require('fs');
@@ -41,7 +42,7 @@ const logLines = [];
 const log = (s) => { console.log(s); logLines.push(s); };
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   const context = await browser.newContext(mobile ? { ...devices['Pixel 7'] } : { viewport: { width: 1440, height: 1200 } });
   // Keep verification runs out of the production analytics (PostHog, Fathom).
   const analytics = /usefathom\.com|z\.usenazar\.com|posthog\.com/;
@@ -49,9 +50,8 @@ const log = (s) => { console.log(s); logLines.push(s); };
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  // A blocked Tailwind CDN still passes text checks but renders an unstyled
-  // page with every hidden state visible. That is not what users see, so it
-  // fails the run. Analytics requests are aborted on purpose, above.
+  // A page missing its CSS still passes text checks, so a failed request fails
+  // the run. Analytics requests are aborted on purpose, above.
   page.on('requestfailed', (r) => {
     if (!analytics.test(r.url())) errors.push(`request failed: ${r.url()} (${r.failure()?.errorText})`);
   });

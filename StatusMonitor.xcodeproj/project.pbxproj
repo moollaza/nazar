@@ -13,7 +13,6 @@
 		40A053B9F2E1F285BC6F6870 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B2712F884C760063B14E /* Models.swift */; };
 		4C1842AAB7D45C745B187946 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B2732F884C760063B14E /* NotificationService.swift */; };
 		4DFDBC95E95C007BE71028AC /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B27A2F884C760063B14E /* SettingsView.swift */; };
-		53DB298D8048738F359C4B01 /* ServiceIconView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000100000007000SIVEW /* ServiceIconView.swift */; };
 		5E78E9B13137F424A29A369F /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E5A2340904F9E21F99F7E08 /* Updater.swift */; };
 		6141F969741F9B0D36568F03 /* RSSParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B2742F884C760063B14E /* RSSParser.swift */; };
 		723BF5F55FE91249EB43AB4F /* UpdaterConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC7DEBB5DFA9A34AE957180E /* UpdaterConfigurationTests.swift */; };
@@ -26,13 +25,24 @@
 		8673B2812F884C760063B14E /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B2712F884C760063B14E /* Models.swift */; };
 		8673B2822F884C760063B14E /* StatusManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B2752F884C760063B14E /* StatusManager.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* RecoveryTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5E /* RecoveryTracker.swift */; };
+		C47A10000000000000000002 /* CatalogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A10000000000000000001 /* CatalogStore.swift */; };
+		C0FFEE0000000000000HIST06 /* HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST08 /* HistoryStore.swift */; };
+		C0FFEE0000000000000HFED06 /* HistoryFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HFED08 /* HistoryFeed.swift */; };
+		C0FFEE0000000000000AWSS06 /* AWSStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000AWSS08 /* AWSStatus.swift */; };
+		C0FFEE0000000000000HIST07 /* HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST08 /* HistoryStore.swift */; };
+		C0FFEE0000000000000HFED07 /* HistoryFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HFED08 /* HistoryFeed.swift */; };
+		C0FFEE0000000000000AWSS07 /* AWSStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000AWSS08 /* AWSStatus.swift */; };
+		C0FFEE0000000000000HIST09 /* HistoryStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST11 /* HistoryStripView.swift */; };
+		C0FFEE0000000000000HIST10 /* HistoryStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST11 /* HistoryStripView.swift */; };
+		C0FFEE0000000000000HIST01 /* ServiceHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST03 /* ServiceHistory.swift */; };
+		C0FFEE0000000000000HIST02 /* ServiceHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST03 /* ServiceHistory.swift */; };
+		C0FFEE0000000000000HIST04 /* ServiceHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST05 /* ServiceHistoryTests.swift */; };
 		A1B2C3D4E5F60718293A4B5D /* RecoveryTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5E /* RecoveryTracker.swift */; };
-		8673B2832F884C760063B14E /* Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 8673B2702F884C760063B14E /* Info.plist */; };
+		C47A10000000000000000003 /* CatalogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A10000000000000000001 /* CatalogStore.swift */; };
 		957E228354DC8AD60E450400 /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E5A2340904F9E21F99F7E08 /* Updater.swift */; };
 		A1C474777F21B11EA94CA72C /* UpdaterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D06D8B42A6C227E732A87E10 /* UpdaterTests.swift */; };
-		A7ACEE4C8A734AF1A3FB9F41 /* Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 8673B2702F884C760063B14E /* Info.plist */; };
+		9AA8B0D54C6F7ABB2EA9E761 /* OutsideClickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F0875A72A7A7AB79B2E9DAE /* OutsideClickTests.swift */; };
 		AA00000100000001000CATJN /* catalog.json in Resources */ = {isa = PBXBuildFile; fileRef = AA00000100000002000CATJN /* catalog.json */; };
-		AA00000100000006000SIVEW /* ServiceIconView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000100000007000SIVEW /* ServiceIconView.swift */; };
 		AA00000100000008000FBVEW /* FeedbackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000100000009000FBVEW /* FeedbackView.swift */; };
 		AA0000010000000A000SDVEW /* ServiceDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000010000000B000SDVEW /* ServiceDetailView.swift */; };
 		B836A7428081A142574F2DBE /* catalog.json in Resources */ = {isa = PBXBuildFile; fileRef = AA00000100000002000CATJN /* catalog.json */; };
@@ -40,8 +50,13 @@
 		BB00000100000003000CODTF /* CodableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000004000CODTF /* CodableTests.swift */; };
 		BB00000100000005000CMPTF /* ComponentStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000006000CMPTF /* ComponentStatusTests.swift */; };
 		BB00000100000005000CNTRS /* ContrastTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000006000CNTRS /* ContrastTests.swift */; };
+		BB00000100000005000SVDTS /* ServiceDetailViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000006000SVDTS /* ServiceDetailViewTests.swift */; };
 		BB00000100000005000INSTA /* InstatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000006000INSTA /* InstatusTests.swift */; };
 		BB00000100000005000DDOG1 /* DatadogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000006000DDOG1 /* DatadogTests.swift */; };
+		BB00000100000005000PGDT1 /* PagerDutyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000006000PGDT1 /* PagerDutyTests.swift */; };
+		BB0000010000000500INCTS1 /* IncidentTimestampTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000010000000600INCTS1 /* IncidentTimestampTests.swift */; };
+		BB0000010000000500IGNIN1 /* IgnoreIncidentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000010000000600IGNIN1 /* IgnoreIncidentTests.swift */; };
+		BB0000010000000500AWSST1 /* AWSStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000010000000600AWSST1 /* AWSStatusTests.swift */; };
 		BB00000100000007000PRVTF /* ProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000008000PRVTF /* ProviderTests.swift */; };
 		BB00000100000009000RSSTF /* RSSParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000010000000A000RSSTF /* RSSParserTests.swift */; };
 		BB0000010000000B000SMGTF /* StatusManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000010000000C000SMGTF /* StatusManagerTests.swift */; };
@@ -50,12 +65,26 @@
 		BB00000100000013000PRSTF /* StatusManagerPersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000014000PRSTF /* StatusManagerPersistenceTests.swift */; };
 		BB00000100000015000BOFTF /* StatusManagerBackoffTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000016000BOFTF /* StatusManagerBackoffTests.swift */; };
 		BB00000100000017000CLDTF /* CloudProviderRSSTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000100000018000CLDTF /* CloudProviderRSSTests.swift */; };
+		C47A10000000000000000005 /* CatalogStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A10000000000000000004 /* CatalogStoreTests.swift */; };
 		CC00000100000001000UIBFL /* StatusMonitorUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC00000100000002000UIFRF /* StatusMonitorUITests.swift */; };
 		D74FCD1DBC01302538781D72 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 48F86A1AABE4665EBE3BF3F3 /* Cocoa.framework */; };
 		D78EF74CCFCEFA2C7AC5905A /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 086230CFC9E6F4073632C795 /* Sparkle */; };
 		D877B9511A37DA86DC84CF0A /* StatusMonitorApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B2782F884C760063B14E /* StatusMonitorApp.swift */; };
 		E0265BD6DCEEEDCCE32C2F7C /* StatusManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B2752F884C760063B14E /* StatusManager.swift */; };
 		FB7595698A5566C458096EBA /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B2792F884C760063B14E /* DashboardView.swift */; };
+		A99000000000000000000002 /* AppleSystemStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000001 /* AppleSystemStatus.swift */; };
+		A99000000000000000000003 /* AppleSystemStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000001 /* AppleSystemStatus.swift */; };
+		A99000000000000000000005 /* AppleSystemStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000004 /* AppleSystemStatusTests.swift */; };
+		A99000000000000000000007 /* AppleSystemStatusPollTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000006 /* AppleSystemStatusPollTests.swift */; };
+		A99000000000000000000012 /* SlackStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000011 /* SlackStatus.swift */; };
+		A99000000000000000000022 /* ChecklyStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000021 /* ChecklyStatus.swift */; };
+		A99000000000000000000032 /* StatusIO.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000031 /* StatusIO.swift */; };
+		A99000000000000000000013 /* SlackStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000011 /* SlackStatus.swift */; };
+		A99000000000000000000023 /* ChecklyStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000021 /* ChecklyStatus.swift */; };
+		A99000000000000000000033 /* StatusIO.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000031 /* StatusIO.swift */; };
+		A99000000000000000000015 /* SlackStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000014 /* SlackStatusTests.swift */; };
+		A99000000000000000000025 /* ChecklyStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000024 /* ChecklyStatusTests.swift */; };
+		A99000000000000000000035 /* StatusIOTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000034 /* StatusIOTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -82,11 +111,17 @@
 		640B4B7EBE7F8E7424FD55B7 /* Nazar-DMG.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; name = "Nazar-DMG.entitlements"; path = "Config/Nazar-DMG.entitlements"; sourceTree = "<group>"; };
 		865777782F8DA018001FF1AB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		8673B25C2F884BFF0063B14E /* StatusMonitor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StatusMonitor.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		8673B2702F884C760063B14E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		8673B2712F884C760063B14E /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		8673B2732F884C760063B14E /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		8673B2742F884C760063B14E /* RSSParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RSSParser.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5E /* RecoveryTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryTracker.swift; sourceTree = "<group>"; };
+		C47A10000000000000000001 /* CatalogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogStore.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000HIST08 /* HistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStore.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000HFED08 /* HistoryFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryFeed.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000AWSS08 /* AWSStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWSStatus.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000HIST11 /* HistoryStripView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStripView.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000HIST03 /* ServiceHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceHistory.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000HIST05 /* ServiceHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceHistoryTests.swift; sourceTree = "<group>"; };
 		8673B2752F884C760063B14E /* StatusManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusManager.swift; sourceTree = "<group>"; };
 		8673B2772F884C760063B14E /* StatusMonitor.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = StatusMonitor.entitlements; sourceTree = "<group>"; };
 		8673B2782F884C760063B14E /* StatusMonitorApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMonitorApp.swift; sourceTree = "<group>"; };
@@ -95,15 +130,19 @@
 		8919FBAB15BDA08FEEBBCF37 /* Nazar-MAS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Nazar-MAS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		8E5A2340904F9E21F99F7E08 /* Updater.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Updater.swift; path = Updater.swift; sourceTree = "<group>"; };
 		AA00000100000002000CATJN /* catalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = catalog.json; sourceTree = "<group>"; };
-		AA00000100000007000SIVEW /* ServiceIconView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceIconView.swift; sourceTree = "<group>"; };
 		AA00000100000009000FBVEW /* FeedbackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackView.swift; sourceTree = "<group>"; };
 		AA0000010000000B000SDVEW /* ServiceDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceDetailView.swift; sourceTree = "<group>"; };
 		BB00000100000002000CATTF /* CatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogTests.swift; sourceTree = "<group>"; };
 		BB00000100000004000CODTF /* CodableTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodableTests.swift; sourceTree = "<group>"; };
 		BB00000100000006000CMPTF /* ComponentStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComponentStatusTests.swift; sourceTree = "<group>"; };
 		BB00000100000006000CNTRS /* ContrastTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContrastTests.swift; sourceTree = "<group>"; };
+		BB00000100000006000SVDTS /* ServiceDetailViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceDetailViewTests.swift; sourceTree = "<group>"; };
 		BB00000100000006000INSTA /* InstatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstatusTests.swift; sourceTree = "<group>"; };
 		BB00000100000006000DDOG1 /* DatadogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatadogTests.swift; sourceTree = "<group>"; };
+		BB00000100000006000PGDT1 /* PagerDutyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PagerDutyTests.swift; sourceTree = "<group>"; };
+		BB0000010000000600INCTS1 /* IncidentTimestampTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncidentTimestampTests.swift; sourceTree = "<group>"; };
+		BB0000010000000600IGNIN1 /* IgnoreIncidentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IgnoreIncidentTests.swift; sourceTree = "<group>"; };
+		BB0000010000000600AWSST1 /* AWSStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWSStatusTests.swift; sourceTree = "<group>"; };
 		BB00000100000008000PRVTF /* ProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderTests.swift; sourceTree = "<group>"; };
 		BB0000010000000A000RSSTF /* RSSParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RSSParserTests.swift; sourceTree = "<group>"; };
 		BB0000010000000C000SMGTF /* StatusManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusManagerTests.swift; sourceTree = "<group>"; };
@@ -113,12 +152,23 @@
 		BB00000100000014000PRSTF /* StatusManagerPersistenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusManagerPersistenceTests.swift; sourceTree = "<group>"; };
 		BB00000100000016000BOFTF /* StatusManagerBackoffTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusManagerBackoffTests.swift; sourceTree = "<group>"; };
 		BB00000100000018000CLDTF /* CloudProviderRSSTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudProviderRSSTests.swift; sourceTree = "<group>"; };
+		C47A10000000000000000004 /* CatalogStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogStoreTests.swift; sourceTree = "<group>"; };
 		CC00000100000002000UIFRF /* StatusMonitorUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMonitorUITests.swift; sourceTree = "<group>"; };
 		CC00000100000003000UIXCT /* StatusMonitorUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StatusMonitorUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D06D8B42A6C227E732A87E10 /* UpdaterTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = UpdaterTests.swift; path = UpdaterTests.swift; sourceTree = "<group>"; };
+		4F0875A72A7A7AB79B2E9DAE /* OutsideClickTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = OutsideClickTests.swift; path = OutsideClickTests.swift; sourceTree = "<group>"; };
 		DC7DEBB5DFA9A34AE957180E /* UpdaterConfigurationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = UpdaterConfigurationTests.swift; path = UpdaterConfigurationTests.swift; sourceTree = "<group>"; };
 		DD00000100000001000VRSCF /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Version.xcconfig; path = Config/Version.xcconfig; sourceTree = "<group>"; };
 		E86E713219B6AF8887942121 /* MAS.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = MAS.xcconfig; path = Config/MAS.xcconfig; sourceTree = "<group>"; };
+		A99000000000000000000001 /* AppleSystemStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSystemStatus.swift; sourceTree = "<group>"; };
+		A99000000000000000000004 /* AppleSystemStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSystemStatusTests.swift; sourceTree = "<group>"; };
+		A99000000000000000000006 /* AppleSystemStatusPollTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSystemStatusPollTests.swift; sourceTree = "<group>"; };
+		A99000000000000000000011 /* SlackStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlackStatus.swift; sourceTree = "<group>"; };
+		A99000000000000000000021 /* ChecklyStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChecklyStatus.swift; sourceTree = "<group>"; };
+		A99000000000000000000031 /* StatusIO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusIO.swift; sourceTree = "<group>"; };
+		A99000000000000000000014 /* SlackStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlackStatusTests.swift; sourceTree = "<group>"; };
+		A99000000000000000000024 /* ChecklyStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChecklyStatusTests.swift; sourceTree = "<group>"; };
+		A99000000000000000000034 /* StatusIOTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusIOTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -179,7 +229,6 @@
 			children = (
 				8673B25D2F884BFF0063B14E /* Products */,
 				DD00000100000001000VRSCF /* Version.xcconfig */,
-				8673B2702F884C760063B14E /* Info.plist */,
 				8673B2722F884C760063B14E /* Models */,
 				AA00000100000003000RESRC /* Resources */,
 				8673B2762F884C760063B14E /* Services */,
@@ -208,6 +257,7 @@
 			isa = PBXGroup;
 			children = (
 				8673B2712F884C760063B14E /* Models.swift */,
+				C0FFEE0000000000000HIST03 /* ServiceHistory.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -215,10 +265,18 @@
 		8673B2762F884C760063B14E /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				A99000000000000000000001 /* AppleSystemStatus.swift */,
+				A99000000000000000000011 /* SlackStatus.swift */,
+				A99000000000000000000021 /* ChecklyStatus.swift */,
+				A99000000000000000000031 /* StatusIO.swift */,
 				8673B2732F884C760063B14E /* NotificationService.swift */,
 				8673B2742F884C760063B14E /* RSSParser.swift */,
 				8673B2752F884C760063B14E /* StatusManager.swift */,
 				A1B2C3D4E5F60718293A4B5E /* RecoveryTracker.swift */,
+				C47A10000000000000000001 /* CatalogStore.swift */,
+				C0FFEE0000000000000HIST08 /* HistoryStore.swift */,
+				C0FFEE0000000000000HFED08 /* HistoryFeed.swift */,
+				C0FFEE0000000000000AWSS08 /* AWSStatus.swift */,
 				8E5A2340904F9E21F99F7E08 /* Updater.swift */,
 			);
 			path = Services;
@@ -228,9 +286,9 @@
 			isa = PBXGroup;
 			children = (
 				8673B2792F884C760063B14E /* DashboardView.swift */,
+				C0FFEE0000000000000HIST11 /* HistoryStripView.swift */,
 				AA00000100000009000FBVEW /* FeedbackView.swift */,
 				AA0000010000000B000SDVEW /* ServiceDetailView.swift */,
-				AA00000100000007000SIVEW /* ServiceIconView.swift */,
 				8673B27A2F884C760063B14E /* SettingsView.swift */,
 			);
 			path = Views;
@@ -248,12 +306,23 @@
 		BB00000100000010000TGRPP /* StatusMonitorTests */ = {
 			isa = PBXGroup;
 			children = (
+				A99000000000000000000006 /* AppleSystemStatusPollTests.swift */,
+				A99000000000000000000004 /* AppleSystemStatusTests.swift */,
+				A99000000000000000000014 /* SlackStatusTests.swift */,
+				A99000000000000000000024 /* ChecklyStatusTests.swift */,
+				A99000000000000000000034 /* StatusIOTests.swift */,
 				BB00000100000002000CATTF /* CatalogTests.swift */,
 				BB00000100000004000CODTF /* CodableTests.swift */,
 				BB00000100000006000CMPTF /* ComponentStatusTests.swift */,
 				BB00000100000006000CNTRS /* ContrastTests.swift */,
+				BB00000100000006000SVDTS /* ServiceDetailViewTests.swift */,
+				C0FFEE0000000000000HIST05 /* ServiceHistoryTests.swift */,
 				BB00000100000006000INSTA /* InstatusTests.swift */,
 				BB00000100000006000DDOG1 /* DatadogTests.swift */,
+				BB00000100000006000PGDT1 /* PagerDutyTests.swift */,
+				BB0000010000000600INCTS1 /* IncidentTimestampTests.swift */,
+				BB0000010000000600IGNIN1 /* IgnoreIncidentTests.swift */,
+				BB0000010000000600AWSST1 /* AWSStatusTests.swift */,
 				BB00000100000008000PRVTF /* ProviderTests.swift */,
 				BB0000010000000A000RSSTF /* RSSParserTests.swift */,
 				BB0000010000000C000SMGTF /* StatusManagerTests.swift */,
@@ -262,7 +331,9 @@
 				BB00000100000014000PRSTF /* StatusManagerPersistenceTests.swift */,
 				BB00000100000016000BOFTF /* StatusManagerBackoffTests.swift */,
 				BB00000100000018000CLDTF /* CloudProviderRSSTests.swift */,
+				C47A10000000000000000004 /* CatalogStoreTests.swift */,
 				D06D8B42A6C227E732A87E10 /* UpdaterTests.swift */,
+				4F0875A72A7A7AB79B2E9DAE /* OutsideClickTests.swift */,
 				DC7DEBB5DFA9A34AE957180E /* UpdaterConfigurationTests.swift */,
 			);
 			path = StatusMonitorTests;
@@ -413,7 +484,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				8673B2832F884C760063B14E /* Info.plist in Resources */,
 				865777792F8DA018001FF1AB /* Assets.xcassets in Resources */,
 				AA00000100000001000CATJN /* catalog.json in Resources */,
 			);
@@ -430,7 +500,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A7ACEE4C8A734AF1A3FB9F41 /* Info.plist in Resources */,
 				0E1A5CBC0312F3F0D63E4FC9 /* Assets.xcassets in Resources */,
 				B836A7428081A142574F2DBE /* catalog.json in Resources */,
 			);
@@ -450,6 +519,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A99000000000000000000003 /* AppleSystemStatus.swift in Sources */,
+				A99000000000000000000013 /* SlackStatus.swift in Sources */,
+				A99000000000000000000023 /* ChecklyStatus.swift in Sources */,
+				A99000000000000000000033 /* StatusIO.swift in Sources */,
 				4C1842AAB7D45C745B187946 /* NotificationService.swift in Sources */,
 				FB7595698A5566C458096EBA /* DashboardView.swift in Sources */,
 				4DFDBC95E95C007BE71028AC /* SettingsView.swift in Sources */,
@@ -458,9 +531,14 @@
 				40A053B9F2E1F285BC6F6870 /* Models.swift in Sources */,
 				E0265BD6DCEEEDCCE32C2F7C /* StatusManager.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* RecoveryTracker.swift in Sources */,
+				C47A10000000000000000002 /* CatalogStore.swift in Sources */,
+				C0FFEE0000000000000HIST01 /* ServiceHistory.swift in Sources */,
+				C0FFEE0000000000000HIST06 /* HistoryStore.swift in Sources */,
+				C0FFEE0000000000000HFED06 /* HistoryFeed.swift in Sources */,
+				C0FFEE0000000000000AWSS06 /* AWSStatus.swift in Sources */,
+				C0FFEE0000000000000HIST09 /* HistoryStripView.swift in Sources */,
 				3B448DA27864F6F2DA6FA63B /* FeedbackView.swift in Sources */,
 				397E0F7904B2A749D4388081 /* ServiceDetailView.swift in Sources */,
-				53DB298D8048738F359C4B01 /* ServiceIconView.swift in Sources */,
 				957E228354DC8AD60E450400 /* Updater.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -469,6 +547,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A99000000000000000000002 /* AppleSystemStatus.swift in Sources */,
+				A99000000000000000000012 /* SlackStatus.swift in Sources */,
+				A99000000000000000000022 /* ChecklyStatus.swift in Sources */,
+				A99000000000000000000032 /* StatusIO.swift in Sources */,
 				8673B27C2F884C760063B14E /* NotificationService.swift in Sources */,
 				8673B27D2F884C760063B14E /* DashboardView.swift in Sources */,
 				8673B27E2F884C760063B14E /* SettingsView.swift in Sources */,
@@ -477,9 +559,14 @@
 				8673B2812F884C760063B14E /* Models.swift in Sources */,
 				8673B2822F884C760063B14E /* StatusManager.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5D /* RecoveryTracker.swift in Sources */,
+				C47A10000000000000000003 /* CatalogStore.swift in Sources */,
+				C0FFEE0000000000000HIST02 /* ServiceHistory.swift in Sources */,
+				C0FFEE0000000000000HIST07 /* HistoryStore.swift in Sources */,
+				C0FFEE0000000000000HFED07 /* HistoryFeed.swift in Sources */,
+				C0FFEE0000000000000AWSS07 /* AWSStatus.swift in Sources */,
+				C0FFEE0000000000000HIST10 /* HistoryStripView.swift in Sources */,
 				AA00000100000008000FBVEW /* FeedbackView.swift in Sources */,
 				AA0000010000000A000SDVEW /* ServiceDetailView.swift in Sources */,
-				AA00000100000006000SIVEW /* ServiceIconView.swift in Sources */,
 				5E78E9B13137F424A29A369F /* Updater.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -488,12 +575,23 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A99000000000000000000007 /* AppleSystemStatusPollTests.swift in Sources */,
+				A99000000000000000000005 /* AppleSystemStatusTests.swift in Sources */,
+				A99000000000000000000015 /* SlackStatusTests.swift in Sources */,
+				A99000000000000000000025 /* ChecklyStatusTests.swift in Sources */,
+				A99000000000000000000035 /* StatusIOTests.swift in Sources */,
 				BB00000100000001000CATTF /* CatalogTests.swift in Sources */,
 				BB00000100000003000CODTF /* CodableTests.swift in Sources */,
 				BB00000100000005000CMPTF /* ComponentStatusTests.swift in Sources */,
 				BB00000100000005000CNTRS /* ContrastTests.swift in Sources */,
+				BB00000100000005000SVDTS /* ServiceDetailViewTests.swift in Sources */,
+				C0FFEE0000000000000HIST04 /* ServiceHistoryTests.swift in Sources */,
 				BB00000100000005000INSTA /* InstatusTests.swift in Sources */,
 				BB00000100000005000DDOG1 /* DatadogTests.swift in Sources */,
+				BB00000100000005000PGDT1 /* PagerDutyTests.swift in Sources */,
+				BB0000010000000500INCTS1 /* IncidentTimestampTests.swift in Sources */,
+				BB0000010000000500IGNIN1 /* IgnoreIncidentTests.swift in Sources */,
+				BB0000010000000500AWSST1 /* AWSStatusTests.swift in Sources */,
 				BB00000100000007000PRVTF /* ProviderTests.swift in Sources */,
 				BB00000100000009000RSSTF /* RSSParserTests.swift in Sources */,
 				BB0000010000000B000SMGTF /* StatusManagerTests.swift in Sources */,
@@ -502,7 +600,9 @@
 				BB00000100000013000PRSTF /* StatusManagerPersistenceTests.swift in Sources */,
 				BB00000100000015000BOFTF /* StatusManagerBackoffTests.swift in Sources */,
 				BB00000100000017000CLDTF /* CloudProviderRSSTests.swift in Sources */,
+				C47A10000000000000000005 /* CatalogStoreTests.swift in Sources */,
 				A1C474777F21B11EA94CA72C /* UpdaterTests.swift in Sources */,
+				9AA8B0D54C6F7ABB2EA9E761 /* OutsideClickTests.swift in Sources */,
 				723BF5F55FE91249EB43AB4F /* UpdaterConfigurationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -556,17 +656,17 @@
 				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
 				ENABLE_RESOURCE_ACCESS_PRINTING = NO;
 				ENABLE_RESOURCE_ACCESS_USB = NO;
-				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Nazar;
 				INFOPLIST_KEY_CFBundleName = Nazar;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 14.6;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.moollapps.Nazar;
 				PRODUCT_MODULE_NAME = StatusMonitor;
 				PRODUCT_NAME = "Nazar-MAS";
@@ -726,17 +826,17 @@
 				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
 				ENABLE_RESOURCE_ACCESS_PRINTING = NO;
 				ENABLE_RESOURCE_ACCESS_USB = NO;
-				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Nazar;
 				INFOPLIST_KEY_CFBundleName = Nazar;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 14.6;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.moollapps.StatusMonitor;
 				PRODUCT_MODULE_NAME = StatusMonitor;
 				PRODUCT_NAME = Nazar;
@@ -774,17 +874,17 @@
 				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
 				ENABLE_RESOURCE_ACCESS_PRINTING = NO;
 				ENABLE_RESOURCE_ACCESS_USB = NO;
-				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Nazar;
 				INFOPLIST_KEY_CFBundleName = Nazar;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 14.6;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.moollapps.StatusMonitor;
 				PRODUCT_MODULE_NAME = StatusMonitor;
 				PRODUCT_NAME = Nazar;
@@ -805,7 +905,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = W4HBM3A7DC;
 				GENERATE_INFOPLIST_FILE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.6;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.moollapps.StatusMonitorTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -823,7 +923,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = W4HBM3A7DC;
 				GENERATE_INFOPLIST_FILE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.6;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.moollapps.StatusMonitorTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -840,7 +940,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = W4HBM3A7DC;
 				GENERATE_INFOPLIST_FILE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.6;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.moollapps.StatusMonitorUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -857,7 +957,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = W4HBM3A7DC;
 				GENERATE_INFOPLIST_FILE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.6;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.moollapps.StatusMonitorUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -893,17 +993,17 @@
 				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
 				ENABLE_RESOURCE_ACCESS_PRINTING = NO;
 				ENABLE_RESOURCE_ACCESS_USB = NO;
-				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Nazar;
 				INFOPLIST_KEY_CFBundleName = Nazar;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 14.6;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.moollapps.Nazar;
 				PRODUCT_MODULE_NAME = StatusMonitor;
 				PRODUCT_NAME = Nazar;

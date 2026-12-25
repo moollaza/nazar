@@ -58,6 +58,12 @@ final class NotificationServiceTests: XCTestCase {
         XCTAssertEqual(req.content.body, "Operational → Degraded")
     }
 
+    func testAnotherIncidentAtTheSameStatusShowsNoArrow() {
+        let req = make(from: .partialOutage, to: .partialOutage, incident: "Service disruption: Power Loss (us-east-1)")
+        XCTAssertEqual(req.content.title, "TestService: Partial Outage")
+        XCTAssertEqual(req.content.body, "Another incident: Service disruption: Power Loss (us-east-1)")
+    }
+
     func testBodyRecoveryShowsArrow() {
         let req = make(from: .majorOutage, to: .operational)
         XCTAssertEqual(req.content.body, "Major Outage → Operational")
@@ -174,6 +180,26 @@ final class UpdateNotificationTests: XCTestCase {
         let a = NotificationService.makeUpdateRequest(version: "1.4.0")
         let b = NotificationService.makeUpdateRequest(version: "1.5.0")
         XCTAssertNotEqual(a.identifier, b.identifier)
+    }
+
+    // MARK: - Whether an update notification reaches the screen
+
+    func testAuthorizedBannersAndAlertsAppear() {
+        XCTAssertTrue(NotificationService.notificationsAppearOnScreen(authorizationStatus: .authorized, alertStyle: .banner))
+        XCTAssertTrue(NotificationService.notificationsAppearOnScreen(authorizationStatus: .authorized, alertStyle: .alert))
+    }
+
+    func testAlertStyleNoneDoesNotAppear() {
+        XCTAssertFalse(NotificationService.notificationsAppearOnScreen(authorizationStatus: .authorized, alertStyle: .none))
+    }
+
+    func testDeniedUndecidedAndProvisionalDoNotAppear() {
+        for status: UNAuthorizationStatus in [.denied, .notDetermined, .provisional] {
+            XCTAssertFalse(
+                NotificationService.notificationsAppearOnScreen(authorizationStatus: status, alertStyle: .banner),
+                "status \(status.rawValue)"
+            )
+        }
     }
 
     // MARK: - Tap routing

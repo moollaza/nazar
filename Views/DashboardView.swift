@@ -15,14 +15,16 @@ enum DashboardSort: String {
 }
 
 struct DashboardView: View {
+    @AppStorage(HistorySettings.stripKey) private var showHistoryStrip = HistorySettings.stripDefault
+    @AppStorage(HistorySettings.incidentFreeKey) private var showIncidentFree = HistorySettings.incidentFreeDefault
     @Environment(StatusManager.self) var manager
+    @Environment(CatalogStore.self) var catalogStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var onOpenSettings: ((SettingsTab) -> Void)?
     @State private var selectedProviderId: UUID?
     @State private var searchText = ""
     @State private var showIssuesOnly = false
     @State private var pendingRemoval: Provider?
-    @FocusState private var searchFocused: Bool
     @AppStorage("dashboardSort") private var sortOrder: DashboardSort = .severity
 
     /// Most catalog matches to list while filtering; enough to find a service
@@ -52,11 +54,13 @@ struct DashboardView: View {
     private var catalogMatches: [CatalogEntry] {
         guard !query.isEmpty else { return [] }
         let monitored = Set(manager.providers.compactMap(\.catalogEntryId))
-        let monitoredURLs = Set(manager.providers.map(\.baseURL))
         return Array(
-            Catalog.shared.search(query)
+            catalogStore.catalog.search(query)
                 .lazy
-                .filter { !monitored.contains($0.id) && !monitoredURLs.contains(Provider(from: $0).baseURL) }
+                .filter { entry in
+                    let candidate = Provider(from: entry)
+                    return !monitored.contains(entry.id) && !manager.providers.contains { $0.watchesSameFeed(as: candidate) }
+                }
                 .prefix(Self.catalogMatchLimit)
         )
     }
@@ -75,12 +79,20 @@ struct DashboardView: View {
         manager.snapshots.filter { !mutedIds.contains($0.id) }
     }
 
-    private var issueCount: Int {
-        visibleSnapshots.filter { $0.overallStatus != .operational }.count
+    /// Nil when there is nothing to count. Maintenance is planned work, not an
+    /// issue. Every unreachable service is an issue, whatever its last status.
+    static func issueSummary(for snapshots: [ProviderSnapshot]) -> String? {
+        let issues = snapshots.filter { ![.operational, .underMaintenance].contains($0.shownStatus) }.count
+        let unreachable = snapshots.filter { $0.error != nil }.count
+        guard issues > 0 else { return nil }
+        if unreachable == issues { return "\(unreachable) unreachable" }
+        return "\(issues) issue\(issues == 1 ? "" : "s")" + (unreachable > 0 ? " (\(unreachable) unreachable)" : "")
     }
 
-    private var unreachableCount: Int {
-        visibleSnapshots.filter { $0.error != nil }.count
+    /// The menu bar's status, or unknown when that is healthy but a service
+    /// can't be reached.
+    private var footerStatus: ComponentStatus {
+        visibleSnapshots.contains { $0.error != nil } ? max(manager.worstStatus, .unknown) : manager.worstStatus
     }
 
     private var selectedSnapshot: ProviderSnapshot? {
@@ -96,6 +108,12 @@ struct DashboardView: View {
                     snapshot: snapshot,
                     catalogId: provider?.catalogEntryId,
                     statusPageURL: provider?.externalURL,
+                    canReport: snapshot.error?.suggestsWrongEntry(
+                        othersWorking: manager.snapshots.contains { $0.id != snapshot.id && $0.error == nil }
+                    ) ?? false,
+                    onIgnoreIncident: { manager.ignoreIncident($0, for: snapshot.id) },
+                    onStopIgnoringIncident: { manager.stopIgnoringIncident($0, for: snapshot.id) },
+                    onSeeUpdates: { manager.markUpdatesSeen($0, for: snapshot.id) },
                     onBack: {
                         withAnimation(.easeInOut(duration: 0.2)) {
                             selectedProviderId = nil
@@ -111,6 +129,9 @@ struct DashboardView: View {
         .frame(width: 420, height: 520)
         .background(Color(nsColor: .windowBackgroundColor))
         .onDisappear { pendingRemoval = nil }
+        .onChange(of: manager.providers.isEmpty) { _, isEmpty in
+            if isEmpty { pendingRemoval = nil }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
             if note.object is FloatingPanel { pendingRemoval = nil }
         }
@@ -140,7 +161,10 @@ struct DashboardView: View {
 
             // Content
             if manager.providers.isEmpty && query.isEmpty {
-                emptyState
+                OnboardingPicker(
+                    onBrowse: { onOpenSettings?(.catalog) },
+                    onSuggest: { NSWorkspace.shared.open(ServiceRequest.url()) }
+                )
             } else if !manager.providers.isEmpty && manager.snapshots.isEmpty && query.isEmpty {
                 VStack(spacing: 8) {
                     ProgressView()
@@ -153,12 +177,15 @@ struct DashboardView: View {
                 serviceList
             }
 
-            Divider()
+            // Onboarding has its own bottom bar.
+            if !(manager.providers.isEmpty && query.isEmpty) {
+                Divider()
 
-            if let provider = pendingRemoval {
-                removalBar(for: provider)
-            } else {
-                footer
+                if let provider = pendingRemoval {
+                    removalBar(for: provider)
+                } else {
+                    footer
+                }
             }
         }
     }
@@ -183,10 +210,6 @@ struct DashboardView: View {
             }
 
             sortMenu
-
-            HoverButton(icon: "plus", fontSize: 13, help: "Add a service") {
-                searchFocused = true
-            }
 
             moreMenu
         }
@@ -220,7 +243,7 @@ struct DashboardView: View {
         Menu {
             Button("Refresh Now") {
                 logger.info("Manual refresh triggered")
-                manager.pollAll()
+                manager.refreshNow()
             }
             .keyboardShortcut("r")
             .disabled(manager.isRefreshing)
@@ -228,7 +251,9 @@ struct DashboardView: View {
             Divider()
 
             Button("Add Custom Status Page…") { onOpenSettings?(.services) }
-            Button("Browse Catalog…") { onOpenSettings?(.catalog) }
+            Button("Browse Catalog") { onOpenSettings?(.catalog) }
+            Button("Suggest a Service…") { NSWorkspace.shared.open(ServiceRequest.url()) }
+            Button("Report Wrong Service Info…") { NSWorkspace.shared.open(ServiceProblem.url()) }
 
             Divider()
 
@@ -265,7 +290,6 @@ struct DashboardView: View {
                 .accessibilityIdentifier("dashboard-filter")
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
-                .focused($searchFocused)
                 // The field takes focus when the panel opens, so it gets Escape
                 // before the panel does. Clear the text first, then close.
                 .onExitCommand {
@@ -304,12 +328,12 @@ struct DashboardView: View {
                     .foregroundStyle(Color(nsColor: ComponentStatus.majorOutage.textColor))
             } else if !manager.snapshots.isEmpty {
                 Circle()
-                    .fill(Color(nsColor: manager.worstStatus.color))
+                    .fill(Color(nsColor: footerStatus.color))
                     .frame(width: 8, height: 8)
-                if issueCount > 0 {
-                    Text(issueSummary(issues: issueCount, unreachable: unreachableCount))
+                if let summary = Self.issueSummary(for: visibleSnapshots) {
+                    Text(summary)
                         .font(.caption)
-                        .foregroundStyle(Color(nsColor: manager.worstStatus.textColor))
+                        .foregroundStyle(Color(nsColor: footerStatus.textColor))
                 } else {
                     Text("All operational")
                         .font(.caption)
@@ -330,16 +354,6 @@ struct DashboardView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-    }
-
-    private func issueSummary(issues: Int, unreachable: Int) -> String {
-        if unreachable == 0 {
-            return "\(issues) issue\(issues == 1 ? "" : "s")"
-        }
-        if unreachable == issues {
-            return "\(unreachable) unreachable"
-        }
-        return "\(issues) issue\(issues == 1 ? "" : "s") (\(unreachable) unreachable)"
     }
 
     private func removalBar(for provider: Provider) -> some View {
@@ -404,6 +418,10 @@ struct DashboardView: View {
                         isMuted: provider?.isMuted ?? false,
                         statusPageURL: provider?.externalURL,
                         recoveredAt: manager.recentRecovery(for: snapshot.id),
+                        historyDisplay: HistoryDisplay(history: manager.history(for: snapshot.id),
+                                                       isLoading: snapshot.error == nil
+                                                           && (provider.map { manager.historyStore.isLoading($0) } ?? false),
+                                                       showStrip: showHistoryStrip, showPercent: showIncidentFree),
                         onTap: {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 selectedProviderId = snapshot.id
@@ -442,6 +460,19 @@ struct DashboardView: View {
                             }
                         }
                     }
+                    if matches.isEmpty {
+                        Button {
+                            NSWorkspace.shared.open(ServiceRequest.url(name: query))
+                        } label: {
+                            Label("Suggest “\(query)” for the catalog", systemImage: "plus.bubble")
+                                .font(.caption)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color(nsColor: .accessibleLink))
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                    }
                     Button {
                         onOpenSettings?(.services)
                     } label: {
@@ -466,29 +497,214 @@ struct DashboardView: View {
             .padding(.vertical, 4)
         }
     }
+}
 
-    // MARK: - Empty State
+// MARK: - Service Request
 
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Image(systemName: "antenna.radiowaves.left.and.right")
-                .font(.system(size: 36))
-                .foregroundStyle(.secondary)
-            Text("No services monitored")
-                .font(.headline)
-            Text("Type a service name above to add it,\nor browse the full catalog.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Button("Browse Catalog") {
-                onOpenSettings?(.catalog)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.regular)
-            Spacer()
+/// The catalog request issue form, with the name and URL filled in when known.
+enum ServiceRequest {
+    static func url(name: String? = nil, statusURL: String? = nil) -> URL {
+        var components = URLComponents(string: "https://github.com/moollaza/nazar/issues/new")!
+        var items = [URLQueryItem(name: "template", value: "service_request.yml")]
+        if let name, !name.isEmpty {
+            items.append(URLQueryItem(name: "title", value: "[Service]: \(name)"))
+            items.append(URLQueryItem(name: "service-name", value: name))
         }
-        .frame(maxWidth: .infinity)
+        if let statusURL, !statusURL.isEmpty {
+            items.append(URLQueryItem(name: "status-url", value: statusURL))
+        }
+        components.queryItems = items
+        return components.url!
+    }
+}
+
+/// The wrong-info issue form, with the service and app version filled in when known.
+enum ServiceProblem {
+    static func url(name: String? = nil, statusURL: URL? = nil) -> URL {
+        var components = URLComponents(string: "https://github.com/moollaza/nazar/issues/new")!
+        var items = [URLQueryItem(name: "template", value: "service_problem.yml")]
+        if let name {
+            items.append(URLQueryItem(name: "title", value: "[Catalog]: \(name)"))
+            items.append(URLQueryItem(name: "service-name", value: name))
+        }
+        if let statusURL {
+            items.append(URLQueryItem(name: "status-url", value: statusURL.absoluteString))
+        }
+        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+            items.append(URLQueryItem(name: "app-version", value: version))
+        }
+        components.queryItems = items
+        return components.url!
+    }
+}
+
+// MARK: - Onboarding
+
+/// Shown while nothing is monitored: services matched from installed apps
+/// (pre-checked) plus a few popular ones, added in one step.
+struct OnboardingPicker: View {
+    @Environment(StatusManager.self) var manager
+    @Environment(CatalogStore.self) var catalogStore
+    var onBrowse: () -> Void
+    var onSuggest: () -> Void
+    @State private var appMatches: [CatalogEntry] = []
+    @State private var selected: Set<String> = []
+    @State private var scanned = false
+
+    private static let popularIds = ["openai", "anthropic", "aws", "cloudflare", "github", "vercel", "stripe"]
+
+    private var popular: [CatalogEntry] {
+        let matched = Set(appMatches.map(\.id))
+        let byId = Dictionary(catalogStore.catalog.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let entries = Self.popularIds.filter { !matched.contains($0) }.compactMap { byId[$0] }
+        return Array(entries.prefix(appMatches.isEmpty ? 6 : 2))
+    }
+
+    /// Catalog size rounded down to the hundred, e.g. "1,800+".
+    private var catalogSize: String {
+        "\((catalogStore.catalog.entries.count / 100 * 100).formatted())+"
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    welcome
+                    if !appMatches.isEmpty {
+                        sectionHeader("Found \(appMatches.count) on your Mac", note: "stays on this Mac") {
+                            selectAllButton
+                        }
+                        ForEach(appMatches) { row(for: $0) }
+                    }
+                    if scanned {
+                        sectionHeader("Popular", note: appMatches.isEmpty ? "no matches in your apps" : nil) {
+                            EmptyView()
+                        }
+                        ForEach(popular) { row(for: $0) }
+                    }
+                    Button(action: onBrowse) {
+                        Text("Browse all \(catalogSize) services")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .controlSize(.large)
+                    .accessibilityIdentifier("onboarding-browse")
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+                    .padding(.bottom, 8)
+                }
+            }
+
+            Divider()
+
+            HStack {
+                Button("Missing one? Suggest it", action: onSuggest)
+                    .buttonStyle(.plain)
+                    .font(.caption)
+                    .foregroundStyle(Color(nsColor: .accessibleLink))
+                Spacer()
+                Button(watchTitle, action: watch)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(selected.isEmpty)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+        .task {
+            guard !scanned else { return }
+            appMatches = catalogStore.catalog.suggestFromInstalledApps()
+            selected = Set(appMatches.map(\.id))
+            scanned = true
+        }
+    }
+
+    private var watchTitle: String {
+        switch selected.count {
+        case 0: return "Watch"
+        case 1: return "Watch 1 Service"
+        default: return "Watch \(selected.count) Services"
+        }
+    }
+
+    private var selectAllButton: some View {
+        let ids = Set(appMatches.map(\.id))
+        let allOn = ids.isSubset(of: selected)
+        return Button(allOn ? "Select None" : "Select All") {
+            if allOn { selected.subtract(ids) } else { selected.formUnion(ids) }
+        }
+        .buttonStyle(.plain)
+        .font(.caption)
+        .foregroundStyle(Color(nsColor: .accessibleLink))
+    }
+
+    private var welcome: some View {
+        HStack(spacing: 12) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 36, height: 36)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Welcome to Nazar")
+                    .font(.headline)
+                Text("Pick what you rely on. Nazar flags outages in your menu bar.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
+    }
+
+    private func sectionHeader<Trailing: View>(
+        _ title: String, note: String?, @ViewBuilder trailing: () -> Trailing
+    ) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(title.uppercased())
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            if let note {
+                Text("· \(note)")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+            Spacer()
+            trailing()
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
+    }
+
+    private func row(for entry: CatalogEntry) -> some View {
+        let isOn = Binding(
+            get: { selected.contains(entry.id) },
+            set: { if $0 { selected.insert(entry.id) } else { selected.remove(entry.id) } }
+        )
+        return Toggle(isOn: isOn) {
+            HStack(spacing: 10) {
+                Text(entry.name)
+                    .lineLimit(1)
+                Spacer()
+                Text(entry.category)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+            .frame(height: 20)
+            .contentShape(Rectangle())
+        }
+        .toggleStyle(.checkbox)
+        .accessibilityLabel(entry.name)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
+    }
+
+    private func watch() {
+        let chosen = (appMatches + popular).filter { selected.contains($0.id) }
+        for entry in chosen {
+            _ = manager.addProvider(Provider(from: entry))
+        }
+        logger.info("Onboarding added \(chosen.count) services")
     }
 }
 
@@ -521,7 +737,6 @@ struct CatalogAddRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            ServiceIconView(name: entry.name, catalogId: entry.id)
             VStack(alignment: .leading, spacing: 0) {
                 Text(entry.name)
                     .font(.system(.body, weight: .medium))
@@ -540,6 +755,8 @@ struct CatalogAddRow: View {
             .buttonStyle(.bordered)
             .help("Monitor \(entry.name)")
         }
+        // Lines the name up with the service names above.
+        .padding(.leading, RowLayout.symbolWidth + RowLayout.spacing)
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
         .background(
@@ -562,6 +779,7 @@ struct ProviderRowView: View {
     var statusPageURL: URL? = nil
     /// Set while the Recovered badge should show (see StatusManager.recentRecovery).
     var recoveredAt: Date? = nil
+    var historyDisplay: HistoryDisplay = .hidden
     let onTap: () -> Void
     var onToggleMute: (() -> Void)?
     var onRemove: (() -> Void)?
@@ -592,11 +810,16 @@ struct ProviderRowView: View {
 
     private var statusLabel: String {
         switch rowStatus {
-        case .unavailable: return "Unavailable"
+        case .unavailable: return snapshot.shownStatusLabel
         case .recovered(let date): return "Recovered \(coarseTimeAgo(date))"
         case .operational: return ComponentStatus.operational.label
         case .issue(let status): return status.label
         }
+    }
+
+    private var ignoredText: String {
+        let count = snapshot.userIgnoredCount
+        return count == 1 ? "1 incident ignored" : "\(count) incidents ignored"
     }
 
     private var isRecovered: Bool {
@@ -604,21 +827,12 @@ struct ProviderRowView: View {
         return false
     }
 
-    var body: some View {
-        HStack(spacing: 10) {
-            // Icon with status badge
-            ZStack(alignment: .bottomTrailing) {
-                ServiceIconView(name: snapshot.name, catalogId: catalogId)
-                Circle()
-                    .fill(Color(nsColor: snapshot.overallStatus.color))
-                    .frame(width: 8, height: 8)
-                    .overlay(Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 2))
-                    .offset(x: 2, y: 2)
-            }
-
+    private var nameLine: some View {
+        HStack(spacing: 6) {
             Text(snapshot.name)
                 .font(.system(.body, weight: .medium))
                 .lineLimit(1)
+                .truncationMode(.tail)
 
             if isMuted {
                 Image(systemName: "speaker.slash.fill")
@@ -627,22 +841,40 @@ struct ProviderRowView: View {
                     .help("Notifications muted")
             }
 
-            Spacer()
+            if snapshot.userIgnoredCount > 0 {
+                Text("\(snapshot.userIgnoredCount) ignored")
+                    .font(.caption2)
+                    .foregroundStyle(Color(nsColor: .rowSecondary))
+                    .fixedSize()
+                    .help(ignoredText)
+            }
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: RowLayout.spacing) {
+            StatusSymbol(status: snapshot.shownStatus)
+                .frame(width: RowLayout.symbolWidth)
+
+            HistoryNameColumn(display: historyDisplay) { nameLine }
+
+            Spacer(minLength: 12)
 
             switch rowStatus {
             case .unavailable:
-                StatusBadge(label: "Unavailable", status: .unknown)
+                StatusBadge(label: snapshot.shownStatusLabel, status: .unknown)
             case .recovered(let date):
                 // A tap gesture, not a Button: a Button inside the row stops
                 // `.accessibilityElement(children: .combine)` from merging the
                 // row into one element, so VoiceOver and UI tests lose its label.
-                StatusBadge(label: "Recovered", status: .operational)
+                StatusBadge(label: "Recovered", status: .operational, isClearable: true)
                     .onTapGesture { onClearRecovery?() }
                     .help("Recovered \(coarseTimeAgo(date)). Click to clear.")
             case .operational:
                 Text("Operational")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color(nsColor: .rowSecondary))
+                    .fixedSize()
             case .issue(let status):
                 StatusBadge(label: status.label, status: status)
             }
@@ -651,8 +883,9 @@ struct ProviderRowView: View {
                 .font(.system(size: 9, weight: .medium))
                 .foregroundStyle(.secondary)
         }
+        .frame(height: RowLayout.height(for: historyDisplay))
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.vertical, RowLayout.verticalPadding(for: historyDisplay))
         .background(
             RoundedRectangle(cornerRadius: 6)
                 .fill(isPressed ? Color(nsColor: .selectedContentBackgroundColor).opacity(0.15)
@@ -669,7 +902,7 @@ struct ProviderRowView: View {
         )
         .onHover { hovering in isHovered = hovering }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(snapshot.name), \(statusLabel)\(isMuted ? ", muted" : "")")
+        .accessibilityLabel("\(snapshot.name), \(statusLabel)\(isMuted ? ", muted" : "")\(snapshot.userIgnoredCount == 0 ? "" : ", \(ignoredText)")\(historyDisplay.accessibilityText)")
         .accessibilityHint("Double-click to view details")
         .accessibilityIdentifier("service-row-\(catalogId ?? snapshot.name)")
         .accessibilityAction(named: isMuted ? "Unmute" : "Mute") { onToggleMute?() }
@@ -697,6 +930,13 @@ struct ProviderRowView: View {
                     NSPasteboard.general.setString(url.absoluteString, forType: .string)
                 } label: {
                     Label("Copy Status Page URL", systemImage: "doc.on.doc")
+                }
+            }
+            if catalogId != nil {
+                Button {
+                    NSWorkspace.shared.open(ServiceProblem.url(name: snapshot.name, statusURL: statusPageURL))
+                } label: {
+                    Label("Report Wrong Service Info…", systemImage: "exclamationmark.bubble")
                 }
             }
             if isRecovered {
@@ -741,22 +981,46 @@ struct ProviderRowView: View {
     }
 }
 
+// MARK: - Status Symbol
+
+/// The menu bar icon's symbol for a status, in the status color.
+struct StatusSymbol: View {
+    let status: ComponentStatus
+
+    var body: some View {
+        Image(systemName: status.symbolName)
+            // The wrench is wider than the other symbols.
+            .font(.system(size: status == .underMaintenance ? 12 : 13))
+            .foregroundStyle(Color(nsColor: status.color))
+            // The name's line height, so no symbol makes the detail header taller.
+            .frame(height: 16)
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Status Badge
 
 struct StatusBadge: View {
     let label: String
     let status: ComponentStatus
+    /// Adds an x, for a badge that a click clears.
+    var isClearable = false
 
     var body: some View {
         let palette = status.badgeColors
-        Text(label)
-            .font(.caption2)
-            .fontWeight(.semibold)
-            .foregroundColor(Color(nsColor: palette.text))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Color(nsColor: palette.background))
-            .clipShape(Capsule())
+        HStack(spacing: 4) {
+            Text(label)
+            if isClearable {
+                Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
+            }
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .fixedSize()
+        .foregroundColor(Color(nsColor: palette.text))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(Color(nsColor: palette.background))
+        .clipShape(Capsule())
     }
 }
 
@@ -764,10 +1028,10 @@ struct StatusBadge: View {
 
 struct HoverButton: View {
     let icon: String
-    var fontSize: CGFloat = 11
-    var isActive: Bool = false
-    var activeColor: Color = .orange
-    var help: String = ""
+    let fontSize: CGFloat
+    let isActive: Bool
+    let activeColor: Color
+    let help: String
     let action: () -> Void
     @State private var isHovered = false
 

@@ -110,6 +110,40 @@ final class StatusManagerPollTests: XCTestCase {
     }
     """#.data(using: .utf8)!
 
+    /// Trimmed from the live https://status.novita.ai/index.json (2026-12-22):
+    /// resources reference sections by number, sections have string ids. The
+    /// untitled section (as on https://status.helicone.ai) and the second,
+    /// newer update are added.
+    private let betterStackLiveJSON = #"""
+    {
+      "data": {
+        "id": "179971", "type": "status_page",
+        "attributes": { "company_name": "Novita AI", "timezone": "UTC", "announcement": null, "aggregate_state": "degraded" }
+      },
+      "included": [
+        { "id": "199097", "type": "status_page_section", "attributes": { "name": "Platform", "position": 0 } },
+        { "id": "199098", "type": "status_page_section", "attributes": { "name": "", "position": 1 } },
+        { "id": "8362144", "type": "status_page_resource",
+          "attributes": { "status_page_section_id": 199098, "public_name": "Console", "status": "operational" } },
+        { "id": "8362143", "type": "status_page_resource",
+          "attributes": { "status_page_section_id": 199097, "resource_id": 1715921, "chart_id": null, "resource_type": "Monitor",
+                          "public_name": "API Gateway", "explanation": "", "position": 0, "availability": 1.0,
+                          "status": "operational", "status_not_updated_since": null,
+                          "status_history": [ { "day": "2026-09-24", "status": "operational", "downtime_duration": 0, "maintenance_duration": 0 } ] } },
+        { "id": "6295070", "type": "status_update",
+          "attributes": { "message": "sandbox event success rate check: status=degraded", "published_at": "2026-12-21T18:08:38.993Z",
+                          "published_at_timezone": null, "notify_subscribers": true,
+                          "affected_resources": [ { "status_page_resource_id": "8980837", "status": "degraded" } ] } },
+        { "id": "6295071", "type": "status_update",
+          "attributes": { "message": "sandbox recovering", "published_at": "2026-12-21T18:20:00.000Z" } },
+        { "id": "1162611", "type": "status_report",
+          "attributes": { "title": "Degraded Performance", "report_type": "manual", "starts_at": "2026-12-21T18:08:38.993Z", "ends_at": null,
+                          "affected_resources": [ { "status_page_resource_id": "8980837", "status": "degraded" } ], "aggregate_state": "degraded" },
+          "relationships": { "status_updates": { "data": [ { "id": "6295070", "type": "status_update" }, { "id": "6295071", "type": "status_update" } ] } } }
+      ]
+    }
+    """#.data(using: .utf8)!
+
     // MARK: - Happy path
 
     func testPoll200AppliesSnapshotAsOperational() async {
@@ -159,7 +193,7 @@ final class StatusManagerPollTests: XCTestCase {
 
         XCTAssertEqual(manager.snapshots.count, 1)
         XCTAssertNotNil(manager.snapshots[0].error)
-        XCTAssertTrue(manager.snapshots[0].error!.contains("404"),
+        XCTAssertTrue(manager.snapshots[0].error!.message.contains("404"),
                       "404 message should include the status code for diagnosability")
     }
 
@@ -186,7 +220,7 @@ final class StatusManagerPollTests: XCTestCase {
         await manager.poll(provider: provider)
 
         XCTAssertEqual(manager.snapshots.count, 1)
-        XCTAssertTrue(manager.snapshots[0].error?.contains("Invalid URL") ?? false)
+        XCTAssertEqual(manager.snapshots[0].error, .invalidURL)
     }
 
     // MARK: - Last-good preservation
@@ -212,7 +246,46 @@ final class StatusManagerPollTests: XCTestCase {
         XCTAssertNotNil(manager.snapshots[0].error)
     }
 
+    func testOneFailureIsUnreadableOnlyWhenNothingElseIsLeftToShow() async {
+        let instatusURL = URL(string: "https://instatus.example.com/summary.json")!
+        let statuspageURL = URL(string: "https://status.example.com/api/v2/summary.json")!
+        let instatusJSON = Data(#"{"page":{"name":"Recraft","url":"https://instatus.example.com","status":"UP"}}"#.utf8)
+        let instatus = Provider(name: "No components", baseURL: "https://instatus.example.com", type: .instatus)
+        let statuspage = Provider(name: "Has components", baseURL: "https://status.example.com")
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy())
+        manager.snapshots = []
+        manager.providers = [instatus, statuspage]
+
+        StubURLProtocol.register(url: instatusURL, response: (instatusJSON, 200))
+        StubURLProtocol.register(url: statuspageURL, response: (operationalJSON, 200))
+        for provider in manager.providers { await manager.poll(provider: provider) }
+        XCTAssertEqual(manager.snapshots.map(\.overallStatus), [.operational, .operational])
+        XCTAssertEqual(manager.snapshots.map(\.unreadableError), [nil, nil])
+
+        StubURLProtocol.register(url: instatusURL, response: (Data(), 500))
+        StubURLProtocol.register(url: statuspageURL, response: (Data(), 500))
+        for provider in manager.providers { await manager.poll(provider: provider) }
+        XCTAssertEqual(manager.snapshots.map(\.unreadableError), [.http(500), nil])
+    }
+
     // MARK: - Better Stack polling
+
+    func testBetterStackPollFillsTheHistory() async {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd"
+        let entries = (0..<30).map { ago -> String in
+            let day = format.string(from: Calendar.current.date(byAdding: .day, value: -ago, to: Date())!)
+            return #"{"day": "\#(day)", "status": "\#(ago == 3 ? "downtime" : "operational")", "downtime_duration": \#(ago == 3 ? 600 : 0)}"#
+        }
+        let json = #"{"data": {"attributes": {"aggregate_state": "operational"}}, "included": [{"id": "r1", "type": "status_page_resource", "attributes": {"public_name": "API", "status": "operational", "status_history": [\#(entries.joined(separator: ","))]}}]}"#
+        StubURLProtocol.register(url: URL(string: "https://status.example.com/index.json")!, response: (Data(json.utf8), 200))
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy(), defaults: freshDefaults())
+        let provider = Provider(name: "BetterStack", baseURL: "https://status.example.com", type: .betterstack)
+        manager.providers = [provider]
+        await manager.poll(provider: provider)
+        XCTAssertEqual(manager.history(for: provider.id)?.days.enumerated().filter { $0.element != .clear }.map(\.offset), [24])
+    }
 
     func testPollBetterStackOperationalAppliesSnapshot() async {
         let url = URL(string: "https://status.example.com/index.json")!
@@ -235,6 +308,60 @@ final class StatusManagerPollTests: XCTestCase {
         XCTAssertEqual(manager.snapshots[0].components.count, 1)
         XCTAssertEqual(manager.snapshots[0].components[0].name, "API (Core)")
         XCTAssertEqual(manager.snapshots[0].components[0].status, .operational)
+    }
+
+    /// Latitude.sh's incident.io page sends its updates without an `id`.
+    func testPollStatuspageReadsUpdatesWithoutAnId() async throws {
+        let json = #"""
+        {
+          "page": {"id": "p", "name": "Latitude.sh", "url": "https://status.latitude.sh"},
+          "status": {"indicator": "major", "description": "Partial System Outage"},
+          "components": [{"id": "api", "name": "API", "status": "partial_outage", "group": false}],
+          "incidents": [{
+            "id": "i1", "name": "Service degradation identified", "status": "monitoring", "impact": "major",
+            "updated_at": "2026-12-22T12:54:16.080Z",
+            "incident_updates": [
+              {"status": "monitoring", "body": "Restoration is ongoing.", "created_at": "2026-12-22T12:54:16.080Z"},
+              {"status": "investigating", "body": "We are investigating.", "created_at": "2026-12-07T15:16:27.973Z"}
+            ]
+          }],
+          "scheduled_maintenances": []
+        }
+        """#
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy())
+        let provider = Provider(name: "Latitude.sh", baseURL: "https://status.latitude.sh")
+        manager.providers = [provider]
+        StubURLProtocol.register(url: URL(string: "https://status.latitude.sh/api/v2/summary.json")!, response: (Data(json.utf8), 200))
+
+        await manager.poll(provider: provider)
+
+        let snapshot = try XCTUnwrap(manager.snapshots.first)
+        XCTAssertNil(snapshot.error)
+        XCTAssertEqual(snapshot.overallStatus, .partialOutage)
+        let updates = try XCTUnwrap(snapshot.activeIncidents.first?.updates)
+        XCTAssertEqual(updates.map(\.body), ["Restoration is ongoing.", "We are investigating."])
+        XCTAssertEqual(updates.map(\.id), ["i1-2", "i1-1"])
+    }
+
+    func testPollBetterStackReadsLivePayload() async throws {
+        let url = URL(string: "https://status.example.com/index.json")!
+        StubURLProtocol.register(url: url, response: (betterStackLiveJSON, 200))
+
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy())
+        let provider = Provider(name: "Novita AI", baseURL: "https://status.example.com", type: .betterstack)
+        manager.providers = [provider]
+
+        await manager.poll(provider: provider)
+
+        let snapshot = try XCTUnwrap(manager.snapshots.first)
+        XCTAssertNil(snapshot.error)
+        XCTAssertEqual(snapshot.overallStatus, .degradedPerformance)
+        XCTAssertEqual(snapshot.components.map(\.name), ["Console", "API Gateway (Platform)"])
+        XCTAssertEqual(snapshot.activeIncidents.map(\.name), ["Degraded Performance"])
+        let incident = try XCTUnwrap(snapshot.activeIncidents.first)
+        XCTAssertEqual(incident.updates.map(\.id), ["6295071", "6295070"], "newest first")
+        XCTAssertEqual(incident.latestUpdate, "sandbox recovering")
+        XCTAssertEqual(incident.updatedAt, incident.updates.first?.createdAt)
     }
 
     func testPollBetterStackOutageReflectsWorstComponentAndActiveReports() async {
@@ -284,7 +411,93 @@ final class StatusManagerPollTests: XCTestCase {
         await manager.poll(provider: provider)
 
         XCTAssertEqual(manager.snapshots.count, 1)
-        XCTAssertEqual(manager.snapshots[0].error, "Status format not recognized")
+        XCTAssertEqual(manager.snapshots[0].error, .formatNotRecognized)
+    }
+
+    // MARK: - Component-scoped entries
+
+    // A page shared by two products. "Other" is down and the page indicator
+    // says so; "Ours" is a group with one healthy child plus a healthy
+    // top-level component.
+    private let sharedPageJSON = #"""
+    {
+      "page": {"name": "Parent Co", "url": "https://status.example.com"},
+      "status": {"indicator": "critical", "description": "Major Outage"},
+      "components": [
+        {"id": "g1", "name": "Ours", "status": "operational", "group": true},
+        {"id": "c1", "name": "API", "status": "operational", "group_id": "g1"},
+        {"id": "c2", "name": "Ours Website", "status": "operational"},
+        {"id": "c3", "name": "Other", "status": "major_outage"}
+      ],
+      "incidents": [
+        {"id": "i1", "name": "Other is down", "status": "investigating", "impact": "critical",
+         "updated_at": "2026-04-16T12:00:00Z", "components": [{"id": "c3"}]},
+        {"id": "i2", "name": "Untagged issue", "status": "investigating", "impact": "major",
+         "updated_at": "2026-04-16T12:00:00Z", "components": []},
+        {"id": "i3", "name": "Slow API", "status": "identified", "impact": "minor",
+         "updated_at": "2026-04-16T12:00:00Z", "components": [{"id": "c1", "group_id": "g1"}, {"id": "c3"}]}
+      ],
+      "scheduled_maintenances": [
+        {"id": "m1", "name": "Website upgrade", "status": "in_progress", "impact": "maintenance",
+         "updated_at": "2026-04-16T12:00:00Z", "components": [{"id": "c2"}]},
+        {"id": "m2", "name": "Other upgrade", "status": "in_progress", "impact": "maintenance",
+         "updated_at": "2026-04-16T12:00:00Z", "components": [{"id": "c3"}]}
+      ]
+    }
+    """#.data(using: .utf8)!
+
+    private func pollSharedPage(componentIds: [String]?) async -> ProviderSnapshot? {
+        StubURLProtocol.register(url: URL(string: "https://status.example.com/api/v2/summary.json")!,
+                                 response: (sharedPageJSON, 200))
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy(), defaults: freshDefaults())
+        let provider = Provider(name: "Ours", baseURL: "https://status.example.com", componentIds: componentIds)
+        manager.providers = [provider]
+        manager.snapshots = []
+        await manager.poll(provider: provider)
+        return manager.snapshots.first
+    }
+
+    func testMaintenanceStatusReadsWithoutUnderscores() async {
+        let json = """
+        {"page": {"name": "Page", "url": "https://status.example.com"}, "status": {"indicator": "none", "description": ""},
+         "components": [], "incidents": [],
+         "scheduled_maintenances": [{"id": "m1", "name": "Upgrade", "status": "in_progress", "impact": "maintenance", "updated_at": "2026-04-16T12:00:00Z",
+           "incident_updates": [{"id": "u1", "status": "in_progress", "body": "Under way."}]}]}
+        """
+        StubURLProtocol.register(url: URL(string: "https://status.example.com/api/v2/summary.json")!, response: (Data(json.utf8), 200))
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy(), defaults: freshDefaults())
+        let provider = Provider(name: "Page", baseURL: "https://status.example.com")
+        manager.providers = [provider]
+        manager.snapshots = []
+        await manager.poll(provider: provider)
+        let maintenance = manager.snapshots.first?.activeIncidents.first
+        XCTAssertEqual(maintenance?.status, "in progress")
+        XCTAssertEqual(maintenance?.updates.map(\.status), ["in progress"])
+    }
+
+    func testScopedEntryShowsOnlyItsComponentsAndGroupChildren() async {
+        let snapshot = await pollSharedPage(componentIds: ["g1", "c2"])
+        XCTAssertEqual(snapshot?.components.map(\.name), ["API (Ours)", "Ours Website"])
+    }
+
+    func testScopedEntryIgnoresOtherProductsAndPageIndicator() async {
+        let snapshot = await pollSharedPage(componentIds: ["g1", "c2"])
+        XCTAssertNil(snapshot?.error)
+        XCTAssertEqual(snapshot?.activeIncidents.map(\.id), ["i3", "m1"],
+                       "keeps incidents and maintenances tagged with a followed component, drops the rest")
+        XCTAssertEqual(snapshot?.overallStatus, .degradedPerformance,
+                       "a minor incident on a followed component, not the critical page indicator")
+    }
+
+    func testUnscopedEntryStillFollowsWholePage() async {
+        let snapshot = await pollSharedPage(componentIds: nil)
+        XCTAssertEqual(snapshot?.overallStatus, .majorOutage)
+        XCTAssertEqual(snapshot?.activeIncidents.count, 5)
+    }
+
+    func testScopedEntryWithNoMatchingComponentsReportsError() async {
+        let snapshot = await pollSharedPage(componentIds: ["gone"])
+        XCTAssertEqual(snapshot?.error, .followedComponentsMissing)
     }
 
     // MARK: - Transition notifications
@@ -480,6 +693,32 @@ final class StatusManagerPollTests: XCTestCase {
         await manager.poll(provider: provider)
 
         XCTAssertTrue(spy.calls.isEmpty, "Muted providers must not fire transition notifications")
+    }
+    // MARK: - RSS item order
+
+    /// Some feeds list items oldest first (Slack's does). The overall status
+    /// must come from the newest item, not the first one in the file.
+    func testRSSStatusComesFromNewestItemWhateverTheFeedOrder() async {
+        let feed = #"""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel><title>Example</title>
+          <item><title>Incident: Major outage</title><description>We are investigating a major outage.</description><guid>old</guid><pubDate>Fri, 26 Jun 2026 03:09:39 -0700</pubDate></item>
+          <item><title>Incident: Delayed messages</title><description>The issue has been resolved.</description><guid>new</guid><pubDate>Thu, 17 Dec 2026 11:20:45 -0800</pubDate></item>
+          <item><title>Incident: Slow uploads</title><description>The issue has been resolved.</description><guid>mid</guid><pubDate>Wed, 09 Dec 2026 08:37:05 -0800</pubDate></item>
+        </channel></rss>
+        """#.data(using: .utf8)!
+        let url = URL(string: "https://status.example.com/feed/rss")!
+        StubURLProtocol.register(url: url, response: (feed, 200))
+
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy(), defaults: freshDefaults())
+        manager.snapshots = []
+        let provider = Provider(name: "Example", baseURL: url.absoluteString, type: .rss)
+        manager.providers = [provider]
+
+        await manager.poll(provider: provider)
+
+        XCTAssertEqual(manager.snapshots.first?.overallStatus, .operational)
+        XCTAssertEqual(manager.snapshots.first?.activeIncidents.map(\.id), ["new", "mid", "old"])
     }
 }
 

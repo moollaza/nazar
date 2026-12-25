@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Serve the static website exactly as Cloudflare Pages does (no build step).
+# Build the website (npm run build:site) and serve dist/, the files the Worker deploys.
 # Usage: .claude/skills/verify/scripts/web.sh <up|doctor|down> [port]
 set -euo pipefail
 ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
@@ -12,7 +12,9 @@ case "${1:-}" in
 up)
   if alive; then echo "already serving $(cat "$RUN/web.url") (pid $(cat "$RUN/web.pid"))"; exit 0; fi
   if curl -fs -o /dev/null "$URL/"; then echo "port $PORT is taken by something we did not start; pass another port" >&2; exit 1; fi
-  python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT/website" > "$RUN/web.log" 2>&1 &
+  [[ -d "$ROOT/node_modules/@tailwindcss" ]] || { echo "missing packages; run: npm ci" >&2; exit 1; }
+  (cd "$ROOT" && npm run --silent build:site) > "$RUN/web-build.log" 2>&1 || { echo "site build failed; see $RUN/web-build.log" >&2; exit 1; }
+  python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT/dist" > "$RUN/web.log" 2>&1 &
   echo $! > "$RUN/web.pid"; echo "$URL" > "$RUN/web.url"
   for _ in $(seq 1 40); do
     if curl -fs "$URL/catalog.json" | python3 -c 'import json,sys; assert len(json.load(sys.stdin))>0' 2>/dev/null; then

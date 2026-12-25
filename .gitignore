@@ -65,5 +65,8 @@ CLAUDE.local.md
 __pycache__/
 *.pyc
 
+# Website build output
+dist/
+
 # Verify skill: local builds, run state, and evidence
 .verify/

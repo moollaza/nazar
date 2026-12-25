@@ -122,6 +122,52 @@ final class InstatusTests: XCTestCase {
         XCTAssertEqual(max(pageStatus, impact), .operational)
     }
 
+    @MainActor
+    func testIncidentsAndMaintenanceShowTheirLastUpdate() async {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        let manager = StatusManager(session: URLSession(configuration: config), notifier: StatusManagerPollTests.NotificationSpy())
+        let provider = Provider(name: "Recraft", baseURL: "https://recraft.instatus.com", type: .instatus)
+        manager.providers = [provider]
+        manager.snapshots = []
+        let json = """
+        {"page": {"name": "Recraft", "url": "https://recraft.instatus.com", "status": "UP"},
+         "activeIncidents": [{"id": "i1", "name": "API errors", "status": "IDENTIFIED", "impact": "PARTIALOUTAGE",
+           "started": "2026-12-21T21:45:00.592Z", "updatedAt": "2026-12-21T21:51:02.342Z",
+           "lastUpdate": {"message": "We found the cause.", "createdAt": "2026-12-21T21:50:29.766Z"}}],
+         "activeMaintenances": [{"id": "m1", "name": "Network upgrade", "status": "INPROGRESS", "start": "2026-12-21T07:00:00.000Z",
+           "updatedAt": "2026-12-20T07:00:00.602Z",
+           "lastUpdate": {"message": "We will upgrade the network.", "createdAt": "2026-12-17T14:20:17.291Z"}}]}
+        """
+        StubURLProtocol.register(url: URL(string: "https://recraft.instatus.com/summary.json")!, response: (Data(json.utf8), 200))
+        defer { StubURLProtocol.clearStubs() }
+        await manager.poll(provider: provider)
+        let shown = manager.snapshots.first?.activeIncidents ?? []
+        XCTAssertEqual(shown.map(\.latestUpdate), ["We found the cause.", "We will upgrade the network."])
+        XCTAssertEqual(shown.map(\.updatedAt), [StatusDate.parse("2026-12-21T21:50:29.766Z"), StatusDate.parse("2026-12-17T14:20:17.291Z")])
+    }
+
+    /// Shaped like https://status.owndata.com/summary.json, a healthy page with maintenance three weeks away.
+    @MainActor
+    func testMaintenanceThatHasNotStartedDoesNotCount() async {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        let manager = StatusManager(session: URLSession(configuration: config), notifier: StatusManagerPollTests.NotificationSpy())
+        let provider = Provider(name: "Own", baseURL: "https://status.owndata.com", type: .instatus)
+        manager.providers = [provider]
+        manager.snapshots = []
+        let json = """
+        {"page": {"name": "Own from Salesforce", "url": "https://status.owndata.com", "status": "UP"},
+         "activeMaintenances": [{"id": "m1", "name": "Standard Maintenance", "status": "NOTSTARTEDYET",
+           "start": "2027-01-12T14:00:00.000Z", "duration": 120}]}
+        """
+        StubURLProtocol.register(url: URL(string: "https://status.owndata.com/summary.json")!, response: (Data(json.utf8), 200))
+        defer { StubURLProtocol.clearStubs() }
+        await manager.poll(provider: provider)
+        XCTAssertEqual(manager.snapshots.first?.overallStatus, .operational)
+        XCTAssertEqual(manager.snapshots.first?.activeIncidents.count, 0)
+    }
+
     // MARK: - Provider wiring
 
     func testInstatusProviderUsesSummaryEndpoint() {

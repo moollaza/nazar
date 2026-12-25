@@ -30,6 +30,7 @@ Blocked and unreachable entries are still printed and still written to
 """
 
 import argparse
+import gzip
 import json
 import pathlib
 import ssl
@@ -73,13 +74,63 @@ KIND_LABEL = {
 RETRY_DELAYS = (3, 8, 20)
 
 
+# Apple's two pages are client-rendered; their data lives in fixed feeds.
+# Keep in step with AppleSystemStatus.feedURL(for:).
+APPLE_FEEDS = {
+    "https://www.apple.com/support/systemstatus": "https://www.apple.com/support/systemstatus/data/system_status_en_US.js",
+    "https://developer.apple.com/system-status": "https://www.apple.com/support/systemstatus/data/developer/system_status_en_US.js",
+}
+
+
+# Keep in step with SlackStatus.currentURL.
+SLACK_CURRENT = "https://slack-status.com/api/v2.0.0/current"
+
+
+# History files the app reads apart from an entry's status, by base_url. Keep in
+# step with Provider.historyFeed. AWS doesn't document its file.
+AWS_HISTORY = "https://history-events-us-east-1-prod.s3.amazonaws.com/historyevents.json"
+GOOGLE_CLOUD = "https://status.cloud.google.com"
+SLACK_HISTORY = "https://slack-status.com/api/v2.0.0/history"
+
+
+def history_problem(entry, get):
+    """What is wrong with the entry's separate history file, or None."""
+    base = entry["base_url"].rstrip("/")
+    if base == "https://status.aws.amazon.com/rss/all.rss":
+        history = get(AWS_HISTORY)
+        events = [e for group in history.values() for e in group] if isinstance(history, dict) else []
+        if not events or not all({"arn", "summary", "event_log"} <= e.keys() for e in events):
+            return "AWS history file has a new shape"
+        if not all({"status", "timestamp"} <= u.keys() for e in events for u in e["event_log"]):
+            return "AWS history updates have a new shape"
+    elif base.startswith(GOOGLE_CLOUD + "/"):
+        if not all({"begin", "affected_products"} <= i.keys() for i in get(GOOGLE_CLOUD + "/incidents.json")):
+            return "Google Cloud incidents.json has a new shape"
+        products = {p["id"] for p in get(GOOGLE_CLOUD + "/products.json")["products"]}
+        missing = [i for i in entry.get("component_ids", []) if i not in products]
+        if missing:
+            return f"component_ids not in Google Cloud products: {', '.join(missing)}"
+    elif entry["type"] == "slack":
+        if not all({"type", "status", "date_created"} <= i.keys() for i in get(SLACK_HISTORY)):
+            return "Slack history has a new shape"
+    return None
+
+
 def endpoint(entry):
     base = entry["base_url"].rstrip("/")
+    if entry["type"] == "apple":
+        return APPLE_FEEDS.get(base, base)
+    if entry["type"] == "slack":
+        return SLACK_CURRENT
+    if entry["type"] == "statusio":
+        return f"https://api.status.io/1.0/status/{entry.get('page_id')}"
     return {
         "statuspage": base + "/api/v2/summary.json",
         "betterstack": base + "/index.json",
         "instatus": base + "/summary.json",
         "datadog": base + "/config.json",
+        "pagerduty": base + "/api/impacted_services",
+        "checkly": base + "/api/v1/summary.json",
     }.get(entry["type"], base)
 
 
@@ -103,12 +154,38 @@ def check(entry, ctx, timeout=20):
         )
         data = resp.read()
 
+        def get(url):
+            request = urllib.request.Request(url, headers={**HEADERS, "Accept-Encoding": "gzip"})
+            with urllib.request.urlopen(request, timeout=timeout, context=ctx) as r:
+                body = r.read()
+            return json.loads(gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body)
+
+        problem = history_problem(entry, get)
+        if problem:
+            return False, problem, KIND_MALFORMED
+
         # RSS/Atom entries serve a feed, not JSON.
         if entry["type"] == "rss":
             head = data[:400].lstrip()
             if head.startswith(b"<?xml") or b"<rss" in head or b"<feed" in head:
                 return True, "feed", None
             return False, "Response is not an RSS/Atom feed", KIND_MALFORMED
+
+        if entry["type"] == "apple":
+            # The developer feed is JSONP: jsonCallback({...}) or jsonCallback({...});
+            text = data.decode("utf-8-sig").strip()
+            if text.startswith("jsonCallback("):
+                text = text[len("jsonCallback("):].removesuffix(";")
+                if not text.endswith(")"):
+                    return False, "Unterminated jsonCallback( in Apple feed", KIND_MALFORMED
+                text = text.removesuffix(")")
+            feed = json.loads(text)
+            if feed.get("drpost") is True:
+                return False, "Apple feed shows disaster-recovery notice", KIND_UNREACHABLE
+            services = feed.get("services")
+            if not isinstance(services, list) or not services:
+                return False, "Missing or empty services in Apple feed", KIND_MALFORMED
+            return True, f"services={len(services)}", None
 
         j = json.loads(data)
 
@@ -117,14 +194,29 @@ def check(entry, ctx, timeout=20):
             # (Instatus and similar), and unclaimed pages returning nulls.
             if not isinstance(j.get("page"), dict) or not isinstance(j.get("status"), dict):
                 return False, "Missing or null page/status in JSON", KIND_MALFORMED
+            # A scoped entry reads only its listed components, so one that
+            # left the page would read as healthy if nothing checked it.
+            on_page = {c.get("id") for c in j.get("components") or []}
+            missing = [i for i in entry.get("component_ids", []) if i not in on_page]
+            if missing:
+                return False, f"component_ids not on page: {', '.join(missing)}", KIND_MALFORMED
             return True, f"indicator={j.get('status', {}).get('indicator', '?')}", None
 
-        if entry["type"] == "instatus":
-            # Instatus nests `status` inside `page`, unlike Atlassian.
+        if entry["type"] in ("instatus", "checkly"):
+            # Both nest `status` inside `page`, unlike Atlassian.
             page = j.get("page")
             if not isinstance(page, dict) or not isinstance(page.get("status"), str):
-                return False, "Missing page.status in Instatus JSON", KIND_MALFORMED
+                return False, f"Missing page.status in {entry['type']} JSON", KIND_MALFORMED
             return True, f"status={page['status']}", None
+
+        if entry["type"] == "statusio":
+            result = j.get("result")
+            overall = result.get("status_overall") if isinstance(result, dict) else None
+            if not isinstance(overall, dict) or not isinstance(overall.get("status_code"), int):
+                return False, "Missing status_overall.status_code in Status.io JSON", KIND_MALFORMED
+            if not isinstance(result.get("status"), list):
+                return False, "Missing component list in Status.io JSON", KIND_MALFORMED
+            return True, f"status={overall['status_code']} components={len(result['status'])}", None
 
         if entry["type"] == "datadog":
             # Datadog pages carry no page-level rollup — `components` is the
@@ -134,6 +226,18 @@ def check(entry, ctx, timeout=20):
             statuses = {c.get("status") for c in j["components"]}
             detail = f"components={len(j['components'])} statuses={','.join(sorted(x for x in statuses if x))}"
             return True, detail, None
+
+        if entry["type"] == "pagerduty":
+            # A healthy PagerDuty page returns an empty list, so the list's
+            # presence (with the page id) is what identifies one.
+            if not isinstance(j.get("impacted_services"), list) or "status_page_id" not in j:
+                return False, "Missing impacted_services in PagerDuty JSON", KIND_MALFORMED
+            return True, f"impacted={len(j['impacted_services'])}", None
+
+        if entry["type"] == "slack":
+            if not isinstance(j.get("status"), str) or not isinstance(j.get("active_incidents"), list):
+                return False, "Missing status or active_incidents in Slack JSON", KIND_MALFORMED
+            return True, f"status={j['status']} active={len(j['active_incidents'])}", None
 
         if entry["type"] == "betterstack":
             if "data" not in j or "attributes" not in j.get("data", {}):

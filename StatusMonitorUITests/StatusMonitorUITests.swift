@@ -28,7 +28,11 @@ final class StatusMonitorUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-UITestMode"]
         app.launch()
-        XCTAssertEqual(app.state, .runningForeground, "App must reach foreground after launch")
+        // LSUIElement apps launch in the background, so the menu bar icon is the
+        // sign that launch finished, not the foreground state.
+        XCTAssertTrue(app.statusItems.firstMatch.waitForExistence(timeout: 5),
+                      "Nazar should show its menu bar icon after launch")
+        XCTAssertNotEqual(app.state, .notRunning, "App must still be running after launch")
     }
 
     func testSettingsWindowOpensWithAllTabs() {
@@ -112,6 +116,29 @@ final class StatusMonitorUITests: XCTestCase {
         let addButton = app.sheets.firstMatch.buttons["Add"]
         XCTAssertTrue(addButton.waitForExistence(timeout: 2))
         XCTAssertTrue(addButton.isEnabled)
+    }
+
+    func testCustomServiceTypeMenuFitsAndListsEveryType() {
+        let app = launchSettings(tab: "Services")
+        let window = app.windows["Nazar Settings"]
+        XCTAssertTrue(window.waitForExistence(timeout: 5))
+
+        window.buttons["Add Custom..."].click()
+
+        let sheet = app.sheets.firstMatch
+        let typeMenu = sheet.popUpButtons.firstMatch
+        XCTAssertTrue(typeMenu.waitForExistence(timeout: 2), "Type should be a pop-up menu")
+        XCTAssertTrue(sheet.frame.contains(typeMenu.frame),
+                      "Type menu \(typeMenu.frame) must stay inside the sheet \(sheet.frame)")
+
+        typeMenu.click()
+        let rss = typeMenu.menuItems["RSS or Atom feed"]
+        XCTAssertTrue(rss.waitForExistence(timeout: 2), "Type menu should open")
+        XCTAssertEqual(typeMenu.menuItems.allElementsBoundByIndex.map(\.title),
+                       ["Statuspage or incident.io", "Better Stack", "Instatus", "Datadog", "PagerDuty", "Checkly", "RSS or Atom feed"])
+        rss.click()
+        XCTAssertTrue(sheet.staticTexts["Enter the full address of the feed."].waitForExistence(timeout: 2),
+                      "The hint should follow the chosen type")
     }
 
     func testHelpTabShowsVersionAndLinks() {
@@ -205,18 +232,35 @@ final class JourneyUITests: XCTestCase {
     func testFirstRunOpensOnboardingPanelAndBrowseCatalogOpensSettings() {
         let app = launch(["-UITestFirstRun"])
 
-        XCTAssertTrue(app.staticTexts["No services monitored"].waitForExistence(timeout: 5),
-                      "First launch should open the panel on its own with the empty state")
-        app.buttons["Browse Catalog"].click()
+        XCTAssertTrue(app.staticTexts["Welcome to Nazar"].waitForExistence(timeout: 5),
+                      "First launch should open the panel on its own with the onboarding picker")
+        app.buttons["onboarding-browse"].click()
         XCTAssertTrue(app.windows["Nazar Settings"].waitForExistence(timeout: 5),
                       "Browse Catalog should open Settings")
+    }
+
+    func testFirstRunPickerWatchesSelectedServices() {
+        let app = launch(["-UITestFirstRun"])
+
+        XCTAssertTrue(app.staticTexts["Welcome to Nazar"].waitForExistence(timeout: 5),
+                      "First launch should show the onboarding picker")
+        // Installed-app matches start checked; clear them so only the pick below is added.
+        let selectNone = app.buttons["Select None"]
+        if selectNone.exists { selectNone.click() }
+        app.checkBoxes["OpenAI"].click()
+        app.buttons["Watch 1 Service"].click()
+
+        XCTAssertTrue(app.descendants(matching: .any)["service-row-openai"].waitForExistence(timeout: 30),
+                      "Watch should add the checked service and show the dashboard")
+        XCTAssertFalse(app.staticTexts["Welcome to Nazar"].exists,
+                       "The picker should not come back once a service is monitored")
     }
 
     func testMenuBarIconTogglesPanel() {
         let app = launch([])
 
         openPanelFromMenuBar(app)
-        let empty = app.staticTexts["No services monitored"]
+        let empty = app.staticTexts["Welcome to Nazar"]
         XCTAssertTrue(empty.waitForExistence(timeout: 5), "Clicking the icon should open the panel")
 
         app.typeKey(.escape, modifierFlags: [])
@@ -244,7 +288,7 @@ final class JourneyUITests: XCTestCase {
         XCTAssertTrue(row.waitForNonExistence(timeout: 5), "Opening Settings should close the panel")
         setGitHubMonitored(false, in: app)
         openPanelFromMenuBar(app)
-        XCTAssertTrue(app.staticTexts["No services monitored"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["Welcome to Nazar"].waitForExistence(timeout: 5),
                       "Unticking the catalog entry should empty the panel")
     }
 
@@ -253,8 +297,8 @@ final class JourneyUITests: XCTestCase {
         let row = githubRow(in: app)
 
         let filter = app.textFields["dashboard-filter"]
-        filter.click()
-        filter.typeText("zzz")
+        app.typeText("zzz")
+        XCTAssertEqual(filter.value as? String, "zzz", "The filter should have focus when the panel opens")
         XCTAssertTrue(row.waitForNonExistence(timeout: 5), "A filter with no match should hide the row")
         filter.typeKey("a", modifierFlags: .command)
         filter.typeKey(.delete, modifierFlags: [])
@@ -270,6 +314,18 @@ final class JourneyUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5), "Back should return to the list")
     }
 
+    func testReportWrongInfoIsInGearAndRowMenus() {
+        let app = launchWithGitHubInPanel()
+        let report = app.menuItems["Report Wrong Service Info…"]
+
+        app.menuButtons["Settings and more"].click()
+        XCTAssertTrue(report.waitForExistence(timeout: 5), "The gear menu should offer the report form")
+        app.typeKey(.escape, modifierFlags: [])
+
+        githubRow(in: app).rightClick()
+        XCTAssertTrue(report.waitForExistence(timeout: 5), "A catalog service's menu should offer the report form")
+    }
+
     func testSimulatedOutageUpdatesRowAndResets() {
         let app = launchWithGitHubInPanel()
 
@@ -278,7 +334,9 @@ final class JourneyUITests: XCTestCase {
         app.menuItems["Simulate Major Outage"].click()
         XCTAssertTrue(app.staticTexts["1 issue"].waitForExistence(timeout: 5),
                       "Footer should count the simulated outage")
-        XCTAssertEqual(row.value as? String, "GitHub, Major Outage")
+        // The row's value also carries the 28-day history summary when it has loaded.
+        let outageLabel = row.value as? String ?? ""
+        XCTAssertTrue(outageLabel.hasPrefix("GitHub, Major Outage"), "Row should read 'GitHub, Major Outage…', got '\(outageLabel)'")
 
         row.rightClick()
         app.menuItems["Reset to Operational"].click()
@@ -287,5 +345,80 @@ final class JourneyUITests: XCTestCase {
         // Coming back from an outage shows the Recovered badge until it is seen.
         let label = row.value as? String ?? ""
         XCTAssertTrue(label.hasPrefix("GitHub, Recovered"), "Row should read 'GitHub, Recovered…', got '\(label)'")
+
+        // The x in the badge, left of the chevron.
+        row.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -46, dy: 0)).click()
+        let cleared = NSPredicate(format: "value BEGINSWITH 'GitHub, Operational'")
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: cleared, evaluatedWith: row)], timeout: 5), .completed,
+                       "Clicking the badge should clear Recovered, got '\(row.value ?? "")'")
+        XCTAssertFalse(app.buttons["detail-back"].exists, "Clicking the badge should not open the service")
+    }
+
+    func testIncidentRowTogglesOncePerClickAndCanBeIgnored() {
+        let app = launchWithGitHubInPanel()
+        let row = githubRow(in: app)
+        row.rightClick()
+        app.menuItems["Simulate Major Outage"].click()
+        row.click()
+
+        let ignore = app.buttons["incident-ignore"]
+        XCTAssertTrue(ignore.waitForExistence(timeout: 5), "The incident should offer Ignore")
+        let title = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Simulated Major Outage' AND identifier == ''")).firstMatch
+        let update = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'This incident is simulated'")).firstMatch
+        XCTAssertTrue(update.waitForExistence(timeout: 5), "The first incident should start expanded")
+
+        // The row handles clicks too, so a second toggle would undo the first.
+        title.click()
+        XCTAssertTrue(update.waitForNonExistence(timeout: 5), "Clicking the title should collapse the row")
+        XCTAssertFalse(update.waitForExistence(timeout: 2), "One click should toggle once")
+        ignore.coordinate(withNormalizedOffset: CGVector(dx: -1, dy: 0.5)).click()
+        XCTAssertTrue(update.waitForExistence(timeout: 5), "The space beside Ignore should toggle the row")
+
+        ignore.click()
+        let ignored = app.buttons["ignored-incidents"]
+        XCTAssertTrue(ignored.waitForExistence(timeout: 5), "Ignore should move the incident to Ignored")
+        XCTAssertFalse(ignore.exists)
+        let stop = app.buttons["incident-stop-ignoring"]
+        XCTAssertFalse(stop.exists, "Ignored should start closed")
+        ignored.click()
+        XCTAssertTrue(stop.waitForExistence(timeout: 5), "Clicking Ignored should open it")
+        stop.click()
+        XCTAssertTrue(ignore.waitForExistence(timeout: 5), "Stop Ignoring should bring it back")
+    }
+
+    func testAnIgnoredIncidentThatChangesIsMarkedUntilItsListIsShown() {
+        let app = launchWithGitHubInPanel()
+        let row = githubRow(in: app)
+        func simulateAndOpen() {
+            row.rightClick()
+            app.menuItems["Simulate Major Outage"].click()
+            row.click()
+        }
+        simulateAndOpen()
+        let ignore = app.buttons["incident-ignore"]
+        XCTAssertTrue(ignore.waitForExistence(timeout: 5))
+        ignore.click()
+        let ignored = app.buttons["ignored-incidents"]
+        XCTAssertTrue(ignored.waitForExistence(timeout: 5))
+        XCTAssertEqual(ignored.value as? String, "Collapsed", "Nothing has changed yet")
+
+        // Simulating again gives the incident a new date.
+        app.buttons["detail-back"].click()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        simulateAndOpen()
+        XCTAssertTrue(ignored.waitForExistence(timeout: 5))
+        XCTAssertEqual(ignored.value as? String, "Collapsed, new update")
+
+        let title = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Simulated Major Outage' AND identifier == ''")).firstMatch
+        ignored.click()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String, "New update")
+
+        ignored.click()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(ignored.value as? String, "Collapsed", "The list was shown, so the update is seen")
+        ignored.click()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(title.value as? String, "New update")
     }
 }

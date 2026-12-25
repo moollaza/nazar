@@ -1,5 +1,85 @@
 # Changelog
 
+## [1.6.0](https://github.com/moollaza/nazar/compare/v1.5.0...v1.6.0) (2026-12-25)
+
+
+### Features
+
+* **catalog:** add Apple System Status support ([#118](https://github.com/moollaza/nazar/issues/118)) ([caf202c](https://github.com/moollaza/nazar/commit/caf202c3767ba5fb98638d07a18e2c49e90a6d05))
+* **catalog:** add Slack via its status API ([#127](https://github.com/moollaza/nazar/issues/127)) ([e368dcc](https://github.com/moollaza/nazar/commit/e368dccb75203ed57dfef41b1ceb1a2d1b882a7c))
+* **catalog:** load the hosted catalog at runtime ([#117](https://github.com/moollaza/nazar/issues/117)) ([7cd68eb](https://github.com/moollaza/nazar/commit/7cd68eb69baf14fc4863c53df10c36bbe16df12c))
+* count every open AWS event and fill more 28-day history ([#142](https://github.com/moollaza/nazar/issues/142)) ([e8ab337](https://github.com/moollaza/nazar/commit/e8ab337536466ef04bf31659e5a5d52429152979))
+* **dashboard:** show status, name and history in evenly sized rows ([#140](https://github.com/moollaza/nazar/issues/140)) ([da72ad7](https://github.com/moollaza/nazar/commit/da72ad73393f6db225a82ec28c3c44e746ca9fdd))
+* **detail:** ignore one incident until it is resolved ([#139](https://github.com/moollaza/nazar/issues/139)) ([58a5301](https://github.com/moollaza/nazar/commit/58a5301432a89311869d72c744a48c72de4f71b8)), closes [#81](https://github.com/moollaza/nazar/issues/81)
+* **detail:** show the clock time on incident updates ([#121](https://github.com/moollaza/nazar/issues/121)) ([663b912](https://github.com/moollaza/nazar/commit/663b912bbacaf9375665399d735352c8a873de85)), closes [#82](https://github.com/moollaza/nazar/issues/82)
+* **dmg:** add an illustrated install window ([#138](https://github.com/moollaza/nazar/issues/138)) ([06919dc](https://github.com/moollaza/nazar/commit/06919dce037e72955dab91f7e68b6f3785a895f2))
+* mark ignored incidents that have a new update ([#150](https://github.com/moollaza/nazar/issues/150)) ([8d89667](https://github.com/moollaza/nazar/commit/8d896675c896ffac9cc1b5218e72c9b5a94a5cf5))
+* read Checkly status pages, and use JSON over RSS for 9 services ([#148](https://github.com/moollaza/nazar/issues/148)) ([0473592](https://github.com/moollaza/nazar/commit/0473592c2f56ba66340250d8a809da86ff03d391))
+* report wrong or broken services from the app and /services/ ([#136](https://github.com/moollaza/nazar/issues/136)) ([1175f83](https://github.com/moollaza/nazar/commit/1175f83962c26ce4631e860917b96f0eb30cd7af))
+* **website:** add a way to report wrong catalog info ([#132](https://github.com/moollaza/nazar/issues/132)) ([96e5af9](https://github.com/moollaza/nazar/commit/96e5af98bc4dc9353cb89c7e710d6e0a3a83e9f5))
+
+
+### Bug Fixes
+
+* **app:** give the app icon the standard macOS margin ([#145](https://github.com/moollaza/nazar/issues/145)) ([3475294](https://github.com/moollaza/nazar/commit/3475294a517d2866db3f19ddde947e1ebb0accf8))
+* **app:** set LSUIElement and drop the unused file-access entitlement ([#137](https://github.com/moollaza/nazar/issues/137)) ([430511b](https://github.com/moollaza/nazar/commit/430511b9e01b1ed0ee5ce0b139ae7055fd81835e))
+* **betterstack:** read section references sent as numbers ([#134](https://github.com/moollaza/nazar/issues/134)) ([3e28a9d](https://github.com/moollaza/nazar/commit/3e28a9d6a3f9d5b2ae91ff971df9ea56d11e3a88))
+* **catalog:** name NCR Aloha and InsideSales after the product ([#131](https://github.com/moollaza/nazar/issues/131)) ([a169240](https://github.com/moollaza/nazar/commit/a169240f66c746b0a565b54bb7c146b2a23655c3))
+* **catalog:** read nine services from their status API instead of RSS ([#141](https://github.com/moollaza/nazar/issues/141)) ([3ab20f2](https://github.com/moollaza/nazar/commit/3ab20f28b41e6846ea86a4265b525a3c4e852440))
+* **catalog:** repoint CloudSigma and Alert Logic, remove Artsy ([#120](https://github.com/moollaza/nazar/issues/120)) ([2b0b28c](https://github.com/moollaza/nazar/commit/2b0b28c178aea2989a907782c27503d9397a8bb6))
+* **catalog:** retype Stripo to betterstack ([#115](https://github.com/moollaza/nazar/issues/115)) ([971274a](https://github.com/moollaza/nazar/commit/971274a9a6220e5e61bfa4721f111dd1c54f5792))
+* clicking the menu bar icon closes an open panel ([#111](https://github.com/moollaza/nazar/issues/111)) ([6ee2c4f](https://github.com/moollaza/nazar/commit/6ee2c4fb7906dfa1ec1b6a55b488f01faa3544a5))
+* **datadog:** count only running maintenance and read grouped components ([#143](https://github.com/moollaza/nazar/issues/143)) ([1039af4](https://github.com/moollaza/nazar/commit/1039af4787946f5b1382a84291e9a3a32dc6bb85))
+* **detail:** keep the All / Issues Only toggle inside the panel ([#149](https://github.com/moollaza/nazar/issues/149)) ([49e9f56](https://github.com/moollaza/nazar/commit/49e9f56931d27ce11f13e10ea5f643eee5851216))
+* **rss:** take a feed's status from its newest item ([#128](https://github.com/moollaza/nazar/issues/128)) ([e87b5a5](https://github.com/moollaza/nazar/commit/e87b5a5b77c8ec9d2a1ab49160517736a880dcdc))
+* **settings:** show the whole Type picker when adding a custom service ([#151](https://github.com/moollaza/nazar/issues/151)) ([877d338](https://github.com/moollaza/nazar/commit/877d338702a7828694c3531238439f6a5b5d03b0))
+* **statuspage:** read incident updates that have no id ([#144](https://github.com/moollaza/nazar/issues/144)) ([41fd474](https://github.com/moollaza/nazar/commit/41fd4740fa78d44d0ec5fcdb38ec48a7e1fee26c))
+* **updates:** ship every release with its DMG and make sure users see updates ([#122](https://github.com/moollaza/nazar/issues/122)) ([f5382c2](https://github.com/moollaza/nazar/commit/f5382c20753f17fc05860a174ce0fb65367eaef9))
+* **website:** return 404 for unknown pages and add share tags to the privacy page ([#126](https://github.com/moollaza/nazar/issues/126)) ([89d8e32](https://github.com/moollaza/nazar/commit/89d8e322570562fd5a9cf2ad3a79550027819820))
+
+
+### Performance
+
+* **website:** compile Tailwind at build time, prerender the catalog, add /services/ ([#130](https://github.com/moollaza/nazar/issues/130)) ([215c0b6](https://github.com/moollaza/nazar/commit/215c0b62320197e3889715080b047ed210749f3a))
+
+
+### Documentation
+
+* require a design review on real renders for visible changes ([#125](https://github.com/moollaza/nazar/issues/125)) ([94d3e87](https://github.com/moollaza/nazar/commit/94d3e8754c5611251ba7c4b8b44f0e0c279b3d51))
+* require an Argos MCP review before merging a PR with visual changes ([#124](https://github.com/moollaza/nazar/issues/124)) ([31934ad](https://github.com/moollaza/nazar/commit/31934ad6ecb512693ac5bc49f36c1279a02994d8))
+* **website:** add a contact email to the privacy policy ([#147](https://github.com/moollaza/nazar/issues/147)) ([c320bcc](https://github.com/moollaza/nazar/commit/c320bcc094bd38567ddeac88cee89de5fd27ad8d))
+* **website:** correct the sharing and update lines in the privacy policy ([#146](https://github.com/moollaza/nazar/issues/146)) ([7df7534](https://github.com/moollaza/nazar/commit/7df75348205cf4d6a1bddb6c491ec4c9893e41b8))
+* **website:** real app renders in the hero and OG image; accurate FAQ ([#123](https://github.com/moollaza/nazar/issues/123)) ([9e4b9b9](https://github.com/moollaza/nazar/commit/9e4b9b95267b9be6e35758bb4295c74040af459f))
+* **website:** shorten the privacy policy ([#135](https://github.com/moollaza/nazar/issues/135)) ([57a695a](https://github.com/moollaza/nazar/commit/57a695a1cbef34b857d165f7d766009c9656b17f))
+
+## [1.5.0](https://github.com/moollaza/nazar/compare/v1.4.0...v1.5.0) (2026-12-11)
+
+
+### Features
+
+* add a pagerduty parser and three PagerDuty-hosted services ([#104](https://github.com/moollaza/nazar/issues/104)) ([b88f60e](https://github.com/moollaza/nazar/commit/b88f60ecff4436ca4437843bf25ffa403420a302))
+* **catalog:** follow selected components of a shared status page ([#106](https://github.com/moollaza/nazar/issues/106)) ([df0c298](https://github.com/moollaza/nazar/commit/df0c298e496e2964200da355351bcba0cf3b54e4))
+* **dashboard:** manage services from the menu bar panel ([#90](https://github.com/moollaza/nazar/issues/90)) ([ee6e4f9](https://github.com/moollaza/nazar/commit/ee6e4f9c5dfc36f11a3b3e74675c48562224cafd))
+* **dashboard:** show 28-day incident history per service ([#108](https://github.com/moollaza/nazar/issues/108)) ([d1c7ac4](https://github.com/moollaza/nazar/commit/d1c7ac486d11da2a4d44620b1631fb547cd56731))
+* datadog parser, audit failure classification, deterministic visual suite ([#78](https://github.com/moollaza/nazar/issues/78)) ([0f3cb9c](https://github.com/moollaza/nazar/commit/0f3cb9caaba50d8f5436ea4ae4b93ba5adb9eafa))
+* first-run picker with installed-app matches and inline suggest links ([#112](https://github.com/moollaza/nazar/issues/112)) ([ab697a3](https://github.com/moollaza/nazar/commit/ab697a378c204839185ececf4fdb31a371fe08c0))
+* **website:** add privacy policy page ([#94](https://github.com/moollaza/nazar/issues/94)) ([46aca6c](https://github.com/moollaza/nazar/commit/46aca6cce1cd06bbe7189fb1dd4aef3300d1b3e3))
+
+
+### Bug Fixes
+
+* **catalog:** match installed apps by bundle id, not by name prefix ([#110](https://github.com/moollaza/nazar/issues/110)) ([a0836ed](https://github.com/moollaza/nazar/commit/a0836ed44045a472b0ac4cdbe7ae1833e663e179))
+* **catalog:** repair or remove entries flagged by catalog audit ([#77](https://github.com/moollaza/nazar/issues/77)) ([77836d2](https://github.com/moollaza/nazar/commit/77836d2877917601e7fe5417d0492426c967cf6b))
+* **catalog:** repair or remove entries flagged by the weekly audit ([#84](https://github.com/moollaza/nazar/issues/84)) ([329f3d9](https://github.com/moollaza/nazar/commit/329f3d9a215aa35ecb37f3765b6acf382084c07a))
+* **catalog:** repoint, retype, or remove 20 entries flagged by the audit ([#113](https://github.com/moollaza/nazar/issues/113)) ([6099e59](https://github.com/moollaza/nazar/commit/6099e59e61f834e23500c1ff82caf25c6c40a91c))
+* **ci:** drop package-name so release-please tags merged Release PRs ([#79](https://github.com/moollaza/nazar/issues/79)) ([5f3f0f5](https://github.com/moollaza/nazar/commit/5f3f0f50379acba2cf411b291ce69fc3d93e2ca9))
+* close the panel when Settings opens; add Check for Updates to Settings ([#92](https://github.com/moollaza/nazar/issues/92)) ([8deeaaf](https://github.com/moollaza/nazar/commit/8deeaaf7adb68b0f3357766cb8bcebb3bf2890d6))
+* **dashboard:** remove the header + button ([#114](https://github.com/moollaza/nazar/issues/114)) ([d96cff5](https://github.com/moollaza/nazar/commit/d96cff56b3a81bdaffdf50d516e3b00c4b95f4c6))
+* draw menu bar icons in their status color ([#109](https://github.com/moollaza/nazar/issues/109)) ([de47bdf](https://github.com/moollaza/nazar/commit/de47bdff4251cae5b51441a51289118b6306c5a1))
+* **release:** refuse to build unless HEAD is the release tag ([#76](https://github.com/moollaza/nazar/issues/76)) ([50bd1e8](https://github.com/moollaza/nazar/commit/50bd1e85dadec4aafe1a059f409aa78fcc9e26d0))
+* support macOS 14.0 and reopen the panel when the icon is hidden ([#89](https://github.com/moollaza/nazar/issues/89)) ([2394e03](https://github.com/moollaza/nazar/commit/2394e038a909e7db78d6b6ed23ad1532d72302d8))
+* **website:** make reduced motion apply in visual tests ([#101](https://github.com/moollaza/nazar/issues/101)) ([065313f](https://github.com/moollaza/nazar/commit/065313f8a833c56d44fded8b0b432cd494ce2caa))
+
 ## [1.4.0](https://github.com/moollaza/nazar/compare/v1.3.0...v1.4.0) (2026-09-25)
 
 

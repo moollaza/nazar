@@ -129,63 +129,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(uiTestMode ? .regular : .accessory)
 
         NotificationService.shared.setup()
-        NotificationService.shared.requestPermission()
-
-        // Menu bar item
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        updateMenuBarIcon(for: .operational)
-
-        // At launch the status item's window is still settling into the menu
-        // bar; a panel positioned before it lands opens far below the icon.
-        // Follow the icon so the first-run panel ends up under it.
-        if let buttonWindow = statusItem.button?.window {
-            NotificationCenter.default.addObserver(
-                forName: NSWindow.didMoveNotification, object: buttonWindow, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, self.isPanelShown else { return }
-                    self.positionPanel()
-                }
-            }
+        // Ask for notification permission once there is something to alert
+        // about. A fresh install has no services, so the prompt waits until
+        // the first one is added. The system shows the prompt only once;
+        // later calls just return the saved answer.
+        if !statusManager.providers.isEmpty {
+            NotificationService.shared.requestPermission()
+        }
+        statusManager.onProviderAdded = {
+            NotificationService.shared.requestPermission()
         }
 
-        if let button = statusItem.button {
-            button.action = #selector(handleStatusBarClick)
-            button.target = self
-            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            button.toolTip = "Nazar — All operational"
-        }
-
-        // Floating panel (clean rectangle, no popover arrow)
-        let panelSize = NSSize(width: 420, height: 520)
-        panel = FloatingPanel(contentRect: NSRect(origin: .zero, size: panelSize))
-
-        let hostingView = NSHostingView(
-            rootView: DashboardView(onOpenSettings: { [weak self] tab in
-                self?.openSettings(tab: tab)
-            })
-            .environment(statusManager)
-        )
-        hostingView.frame = NSRect(origin: .zero, size: panelSize)
-
-        // Add hosting view as subview of the visual effect view
-        if let visualEffect = panel.contentView as? NSVisualEffectView {
-            hostingView.autoresizingMask = [.width, .height]
-            visualEffect.addSubview(hostingView)
-        }
-
-        // Close panel on outside click
-        eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            if self?.isPanelShown == true {
-                self?.panel.close()
-            }
-        }
+        setUpMenuBarItemAndPanel()
 
         // Keyboard shortcut: Cmd+R to refresh (only when panel is shown)
         localEventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.isPanelShown else { return event }
             if event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "r" {
-                self.statusManager.pollAll()
+                self.statusManager.refreshNow()
                 return nil
             }
             return event
@@ -193,6 +154,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Start polling
         statusManager.startPolling()
+        // Debug builds stay on the bundled catalog, so local catalog edits
+        // show up and tests do not depend on the network.
+        #if !DEBUG
+        statusManager.catalogStore.startRefreshing()
+        #endif
 
         // Notification tap → open panel and deep-link to service
         NotificationService.shared.onNotificationTapped = { [weak self] providerId in
@@ -229,6 +195,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             self.updateTooltip()
             if self.isPanelShown { self.statusManager.markRecoveriesSeen() }
+            NotificationService.shared.refreshAuthorizationStatusIfStale()
         }
 
         // First launch → auto-open panel (slight delay so menu bar button window is ready)
@@ -245,33 +212,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                   let status = notification.userInfo?["status"] as? ComponentStatus,
                   let self = self else { return }
             Task { @MainActor in
-                if let idx = self.statusManager.snapshots.firstIndex(where: { $0.id == id }) {
-                    let oldStatus = self.statusManager.snapshots[idx].overallStatus
-                    let name = self.statusManager.snapshots[idx].name
-                    self.statusManager.snapshots[idx] = ProviderSnapshot(
-                        id: id,
-                        name: name,
-                        overallStatus: status,
-                        components: self.statusManager.snapshots[idx].components,
-                        activeIncidents: self.statusManager.snapshots[idx].activeIncidents,
-                        lastUpdated: Date(),
-                        error: nil
-                    )
-                    self.statusManager.recordRecovery(for: id, from: oldStatus, to: status)
-                    if self.isPanelShown { self.statusManager.markRecoveriesSeen() }
-                    self.statusManager.recalcWorstStatus()
-                    // Fire notification on simulated status change
-                    if oldStatus != status {
-                        NotificationService.shared.notify(
-                            providerId: id,
-                            provider: name,
-                            from: oldStatus,
-                            to: status,
-                            incident: nil
-                        )
-                    }
-                    logger.debug("Simulated status: \(status.label)")
-                }
+                self.statusManager.simulate(status, for: id)
+                logger.debug("Simulated status: \(status.label)")
             }
         }
         #endif
@@ -289,6 +231,70 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                let tab = SettingsTab(rawValue: args[idx + 1]) {
                 DispatchQueue.main.async { [weak self] in self?.openSettings(tab: tab) }
             }
+        }
+    }
+
+    /// A menu bar app has no window and no Dock icon. If the menu bar hides
+    /// the status item (notch overflow, a menu bar manager, or the macOS
+    /// "Allow in Menu Bar" setting), opening the app again from Finder,
+    /// Spotlight, or Launchpad is the only way back in. Show the panel.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !isPanelShown {
+            togglePanel()
+        }
+        return false
+    }
+
+    /// Creates the menu bar icon and the panel it toggles.
+    func setUpMenuBarItemAndPanel() {
+        // Menu bar item
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        updateMenuBarIcon(for: .operational)
+
+        // At launch the status item's window is still settling into the menu
+        // bar; a panel positioned before it lands opens far below the icon.
+        // Follow the icon so the first-run panel ends up under it.
+        if let buttonWindow = statusItem.button?.window {
+            NotificationCenter.default.addObserver(
+                forName: NSWindow.didMoveNotification, object: buttonWindow, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.isPanelShown else { return }
+                    self.positionPanel()
+                }
+            }
+        }
+
+        if let button = statusItem.button {
+            button.action = #selector(handleStatusBarClick)
+            button.target = self
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            button.toolTip = "Nazar — All operational"
+        }
+
+        // Floating panel (clean rectangle, no popover arrow)
+        let panelSize = NSSize(width: 420, height: 520)
+        panel = FloatingPanel(contentRect: NSRect(origin: .zero, size: panelSize))
+
+        let hostingView = NSHostingView(
+            rootView: DashboardView(onOpenSettings: { [weak self] tab in
+                self?.openSettings(tab: tab)
+            })
+            .environment(statusManager)
+            .environment(statusManager.catalogStore)
+        )
+        hostingView.frame = NSRect(origin: .zero, size: panelSize)
+
+        // Add hosting view as subview of the visual effect view
+        if let visualEffect = panel.contentView as? NSVisualEffectView {
+            hostingView.autoresizingMask = [.width, .height]
+            visualEffect.addSubview(hostingView)
+        }
+
+        // Close panel on outside click
+        eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            // A global event has no window, so its location is in screen coordinates.
+            MainActor.assumeIsolated { self?.closePanelForOutsideClick(at: event.locationInWindow) }
         }
     }
 
@@ -330,6 +336,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         let settingsView = SettingsView(onCheckForUpdates: checkForUpdates)
             .environment(statusManager)
+            .environment(statusManager.catalogStore)
 
         let controller = NSHostingController(rootView: settingsView)
         let window = NSWindow(contentViewController: controller)
@@ -349,15 +356,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Menu Bar Icon
 
     func updateMenuBarIcon(for status: ComponentStatus) {
-        guard let button = statusItem?.button else { return }
-        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
-        let (name, color) = status.iconInfo
-        let image = NSImage(systemSymbolName: name, accessibilityDescription: "Status")?
-            .withSymbolConfiguration(config)
-        // Use template rendering for operational state so macOS matches menu bar appearance
-        image?.isTemplate = (status == .operational)
-        button.image = image
-        button.contentTintColor = (status == .operational) ? nil : color
+        statusItem?.button?.image = status.menuBarImage
     }
 
     private func updateTooltip() {
@@ -380,6 +379,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if event.type == .rightMouseUp {
+            // The outside-click monitor skips the icon, so close the panel here.
+            if isPanelShown { panel.close() }
             showContextMenu()
         } else {
             togglePanel()
@@ -398,13 +399,39 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Closes the panel for a mouse-down outside the app. The menu bar icon
+    /// is not "outside": its mouse-down can reach the global monitor before
+    /// the icon's own mouse-up action runs, and closing here would let that
+    /// action open the panel again.
+    func closePanelForOutsideClick(at screenPoint: NSPoint) {
+        guard isPanelShown else { return }
+        // Unlike NSRect.contains, NSMouseInRect includes the top edge, which is
+        // where a pointer pushed against the top of the screen clicks.
+        if let iconWindow = statusItem.button?.window, iconWindow.isVisible,
+           NSMouseInRect(screenPoint, iconWindow.frame, false) { return }
+        panel.close()
+    }
+
     private func positionPanel() {
+        let panelSize = panel.frame.size
+
+        // When the status item is hidden, its button has no on-screen frame.
+        // Fall back to the top-right corner of the main screen, where the
+        // icon would normally be.
         guard let button = statusItem.button,
-              let buttonWindow = button.window else { return }
+              let buttonWindow = button.window,
+              let buttonScreen = buttonWindow.screen,
+              buttonWindow.isVisible else {
+            let screenFrame = NSScreen.main?.visibleFrame ?? .zero
+            panel.setFrameOrigin(NSPoint(
+                x: screenFrame.maxX - panelSize.width - 8,
+                y: screenFrame.maxY - panelSize.height - 4
+            ))
+            return
+        }
 
         let buttonFrame = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
-        let panelSize = panel.frame.size
-        let screenFrame = buttonWindow.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
+        let screenFrame = buttonScreen.visibleFrame
 
         // Center panel horizontally below the menu bar icon
         var x = buttonFrame.midX - panelSize.width / 2

@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.7.1](https://github.com/moollaza/nazar/compare/v1.7.0...v1.7.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **catalog:** keep one catalog.json, move Gitpod to Ona, add 4 services ([#163](https://github.com/moollaza/nazar/issues/163)) ([dce91bf](https://github.com/moollaza/nazar/commit/dce91bf0f68dc2e28b28418494e399fb8654f905))
+* **settings:** correct the remove, notification and VoiceOver text ([#169](https://github.com/moollaza/nazar/issues/169)) ([cc1a206](https://github.com/moollaza/nazar/commit/cc1a206a53ae4733e68ae4a3732dee13577ec280))
+* stop the panel covering the update window after a notification click ([#167](https://github.com/moollaza/nazar/issues/167)) ([0c55d80](https://github.com/moollaza/nazar/commit/0c55d80f414a87c03fd12c313f9aee3838b4f253))
+* **website:** load PostHog and Fathom on every page ([#166](https://github.com/moollaza/nazar/issues/166)) ([9e828bd](https://github.com/moollaza/nazar/commit/9e828bdfbe7acec7f30001d6737081f88f0c9338))
+
 ## [1.7.0](https://github.com/moollaza/nazar/compare/v1.6.0...v1.7.0) (2026-12-25)
 
 

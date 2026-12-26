@@ -1327,9 +1327,14 @@ struct ProviderSnapshot: Identifiable {
 
     var shownStatusLabel: String { error == nil ? overallStatus.label : "Unavailable" }
 
-    /// The last check's error, when no earlier components or incidents remain to show.
+    /// False until the page is read, and once two checks in a row fail: the
+    /// first failure keeps the last reading.
+    var hasReading: Bool { error == nil || overallStatus != .unknown }
+
+    /// The last check's error, when no earlier components or active incidents
+    /// remain to show.
     var unreadableError: PollError? {
-        components.isEmpty && activeIncidents.isEmpty && ignoredIncidents.isEmpty ? error : nil
+        components.isEmpty && activeIncidents.isEmpty ? error : nil
     }
 
     /// The snapshot to show for a parsed page, whose `activeIncidents` is every

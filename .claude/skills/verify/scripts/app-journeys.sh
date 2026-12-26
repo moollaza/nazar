@@ -148,6 +148,17 @@ issues_only() {
   shot dash-issues
   ax press "Show all services"; ax wait service-row-github
 }
+ignore() {
+  open_panel
+  row "Simulate Major Outage"; ax wait "GitHub, Major Outage" --contains
+  ax click service-row-github
+  ax press incident-ignore; ax wait ignored-incidents; ax wait detail-updated
+  ax press ignored-incidents; ax wait incident-stop-ignoring
+  shot dash-ignore
+  ax press incident-stop-ignoring; ax wait incident-ignore
+  ax press detail-back
+  recover
+}
 mute() {
   open_panel
   row "Mute Notifications"; ax wait ", muted" --contains
@@ -351,6 +362,7 @@ check dash-refresh refresh
 check alert-row outage
 check alert-recover recover
 check dash-issues issues_only
+check dash-ignore ignore
 check set-preferences preferences
 check alert-mute mute
 check upd-menu context_menu

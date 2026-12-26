@@ -34,6 +34,14 @@ final class ServiceDetailViewTests: XCTestCase {
         }
     }
 
+    func testFooterSaysWhenThePageWasLastRead() {
+        let now = Date()
+        let read = now.addingTimeInterval(-150)
+        XCTAssertEqual(ServiceDetailView.updatedText(read, lastCheckFailed: false, now: now), "Updated 2 min ago")
+        XCTAssertEqual(ServiceDetailView.updatedText(read, lastCheckFailed: true, now: now), "Last updated 2 min ago")
+        XCTAssertEqual(ServiceDetailView.updatedText(nil, lastCheckFailed: true, now: now), "Never updated")
+    }
+
     private func segmentedControl(in view: NSView) -> NSSegmentedControl? {
         if let control = view as? NSSegmentedControl { return control }
         for subview in view.subviews {

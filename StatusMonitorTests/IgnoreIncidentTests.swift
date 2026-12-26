@@ -626,7 +626,9 @@ final class IgnoreIncidentTests: XCTestCase {
         StubURLProtocol.register(url: summaryURL, response: (Data(), 500))
         await manager.poll(provider: provider, force: true)
         XCTAssertEqual(manager.snapshots[0].ignoredIncidents.count, 1, "One failure keeps the last good data")
+        XCTAssertTrue(manager.snapshots[0].hasReading)
         await manager.poll(provider: provider, force: true)
+        XCTAssertFalse(manager.snapshots[0].hasReading)
         XCTAssertTrue(manager.snapshots[0].activeIncidents.isEmpty)
         XCTAssertTrue(manager.snapshots[0].ignoredIncidents.isEmpty, "The list is emptied, so the count goes too")
 
@@ -636,7 +638,7 @@ final class IgnoreIncidentTests: XCTestCase {
         XCTAssertEqual(manager.snapshots[0].ignoredIncidents.map(\.id), ["i-uae"])
     }
 
-    func testPageWithOnlyIgnoredIncidentsStaysReadableForOneFailedCheck() async {
+    func testFailedCheckIsExplainedWhenOnlyIgnoredIncidentsAreLeft() async {
         let manager = StatusManager(session: makeSession(), notifier: Spy(), defaults: freshDefaults())
         let provider = Provider(name: "Cloud", baseURL: "https://status.example.com")
         manager.providers = [provider]
@@ -646,8 +648,7 @@ final class IgnoreIncidentTests: XCTestCase {
 
         StubURLProtocol.register(url: summaryURL, response: (Data(), 500))
         await manager.poll(provider: provider, force: true)
-        XCTAssertNil(manager.snapshots[0].unreadableError, "The ignored incident is still listed")
-        await manager.poll(provider: provider, force: true)
+        XCTAssertEqual(manager.snapshots[0].ignoredIncidents.count, 1, "The ignored incident is still listed")
         XCTAssertEqual(manager.snapshots[0].unreadableError, .http(500))
     }
 

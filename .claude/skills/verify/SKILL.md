@@ -93,7 +93,7 @@ Stable handles in this app, read from the source. Identifiers (`ax` matches them
 - Settings window title `Nazar Settings`; sidebar items `Services`, `Catalog`, `Preferences`, `Feedback`, `Help` (static text: `click`, not `press`). Opening Settings closes the panel.
 - Services tab: `Browse Catalog`, `Add Custom...`; custom sheet fields `custom-service-name` and `custom-service-url`, a type menu, buttons `Cancel`, `Add`; bad URL message `URL must be a valid https:// address with a host`.
 - Catalog tab: header `Service Catalog`, `<N> monitoring`; field `catalog-search`; one `AXCheckBox` per service, identifier `catalog-toggle-<catalog id>`, value `0`/`1`. With an empty search, a category menu (`All Categories (<N>)`); its `Suggested for You` has `Scan Apps`.
-- Detail view: `detail-back`, `detail-view-status-page`, `detail-filter`, `incident-ignore`, `ignored-incidents`; AWS areas have `aws-region-<code>`.
+- Detail view: `detail-back`, `detail-view-status-page`, `detail-filter`, `detail-updated`, `incident-ignore`, `ignored-incidents`; AWS areas have `aws-region-<code>`.
 - `Check for Updates…` is in the gear menu, in Settings (`Preferences` and `Help`), and in the menu bar icon's right-click menu.
 
 Prefer `wait` over `sleep`. The panel and Settings animate in; status values arrive after a network poll.

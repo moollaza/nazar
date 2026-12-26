@@ -220,16 +220,17 @@ category() {
 }
 services_tab() {
   open_settings_tab "Services" "Monitored Services"
-  ax press "Mute"; ax wait "Unmute"; ax press "Unmute"; ax wait "Mute"
+  ax press "Mute Example"; ax wait "Unmute Example"; ax press "Unmute Example"; ax wait "Mute Example"
   ax press "1m"; ax press "5m"; ax gone "1m"; ax find "5m"
   shot set-services
-  ax press "Remove service"; ax wait "Remove Service"
+  ax press "Remove Example"; ax wait "Remove Example? You'll need its URL to add it back."
   ax press "Remove"; ax wait "No services added"
 }
 preferences() {
   gear "Settings…"
   open_settings_tab "Preferences" "28-day strip"
   ax press "28-day strip"
+  ax find "Send notifications on status changes"
   shot set-preferences
   ax key cmd-w
   open_panel; ax gone "in 28 days" --contains

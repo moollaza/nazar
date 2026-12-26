@@ -18,6 +18,7 @@
 //   ax rightclick <pid> <label> [--contains]  real right click at the element's center
 //   ax statusitem <pid> [--right|--hover]   click Nazar's menu bar icon, or point at it
 //   ax hover <pid> <label> [--contains]     move the pointer onto the element
+//   ax scroll <pid> <label> [--contains]    point at the element and scroll down to the end
 //   ax type <pid> <text>             type into the focused element
 //   ax notice <pid> <text> [action] [--timeout S]   press the notification that contains the text,
 //                                    or its button (Allow, Don't Allow). It can belong to any app.
@@ -357,11 +358,17 @@ case "click", "rightclick":
     clickCenter(el, pid: pid_t(args[2])!, right: args[1] == "rightclick")
     print("\(args[1]) \(describe(el))")
 
-case "hover":
+case "hover", "scroll":
     let el = requireElement(args)
     guard let f = frame(el) else { die("element has no frame: \(describe(el))") }
     movePointer(to: CGPoint(x: f.midX, y: f.midY))
-    print("hover \(describe(el))")
+    if args[1] == "scroll" {
+        for _ in 0..<30 {
+            CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -2, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
+            usleep(20_000)
+        }
+    }
+    print("\(args[1]) \(describe(el))")
 
 case "statusitem":
     guard args.count >= 3 else { die("usage: ax statusitem <pid> [--right|--hover]") }

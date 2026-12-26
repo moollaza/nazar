@@ -118,7 +118,7 @@ final class StatusMonitorUITests: XCTestCase {
         XCTAssertTrue(addButton.isEnabled)
     }
 
-    func testCustomServiceSheetTakesEscapeAndReturn() {
+    func testCustomServiceSheetTakesEscapeAndReturnAndServiceCanBeRemoved() {
         let app = launchSettings(tab: "Services")
         let window = app.windows["Nazar Settings"]
         XCTAssertTrue(window.waitForExistence(timeout: 5))
@@ -143,6 +143,23 @@ final class StatusMonitorUITests: XCTestCase {
         app.typeKey(.return, modifierFlags: [])
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Return should add the service")
         XCTAssertTrue(window.staticTexts["Example"].waitForExistence(timeout: 5), "The new service should be listed")
+
+        window.buttons["Mute Example"].click()
+        XCTAssertTrue(window.buttons["Unmute Example"].waitForExistence(timeout: 5), "The mute button should say what it does next")
+        window.buttons["Remove Example"].click()
+        XCTAssertTrue(sheet.staticTexts["Remove Example? You'll need its URL to add it back."].waitForExistence(timeout: 5),
+                      "A custom service is not in the catalog")
+        sheet.buttons["Remove"].click()
+        XCTAssertTrue(window.staticTexts["No services added"].waitForExistence(timeout: 5))
+    }
+
+    func testPreferencesOfferNotificationsBeforePermissionWasAsked() {
+        // Nazar asks when the first service is added, and this launch has none.
+        let app = launchSettings(tab: "Preferences")
+        let window = app.windows["Nazar Settings"]
+        XCTAssertTrue(window.staticTexts["Send notifications on status changes"].waitForExistence(timeout: 5))
+        // The permission is read after the tab appears.
+        XCTAssertFalse(window.staticTexts["Notifications are disabled in System Settings"].waitForExistence(timeout: 2))
     }
 
     func testCustomServiceTypeMenuFitsAndListsEveryType() {

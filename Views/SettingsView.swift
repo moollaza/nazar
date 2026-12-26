@@ -181,6 +181,7 @@ struct ServicesSettingsView: View {
                         }
                         .buttonStyle(.plain)
                         .help(provider.isMuted ? "Unmute" : "Mute")
+                        .accessibilityLabel(provider.isMuted ? "Unmute \(provider.name)" : "Mute \(provider.name)")
                     }
                     .width(50)
 
@@ -194,6 +195,7 @@ struct ServicesSettingsView: View {
                         }
                         .buttonStyle(.plain)
                         .help("Remove service")
+                        .accessibilityLabel("Remove \(provider.name)")
                     }
                     .width(30)
                 }
@@ -207,16 +209,12 @@ struct ServicesSettingsView: View {
         .alert("Remove Service", isPresented: Binding(
             get: { providerToRemove != nil },
             set: { if !$0 { providerToRemove = nil } }
-        )) {
-            Button("Cancel", role: .cancel) { providerToRemove = nil }
-            Button("Remove", role: .destructive) {
-                if let provider = providerToRemove {
-                    manager.removeProvider(provider)
-                    providerToRemove = nil
-                }
-            }
-        } message: {
-            Text("Remove \(providerToRemove?.name ?? "this service")? You can add it back from the catalog.")
+        ), presenting: providerToRemove) { provider in
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive) { manager.removeProvider(provider) }
+        } message: { provider in
+            let inCatalog = manager.catalogStore.catalog.entries.contains { $0.id == provider.catalogEntryId }
+            Text("Remove \(provider.name)? \(inCatalog ? "You can add it back from the catalog." : "You'll need its URL to add it back.")")
         }
     }
 
@@ -559,7 +557,7 @@ struct PreferencesSettingsView: View {
     @AppStorage("notificationsEnabled") private var notificationsEnabled = true
     @AppStorage(HistorySettings.stripKey) private var showHistoryStrip = HistorySettings.stripDefault
     @AppStorage(HistorySettings.incidentFreeKey) private var showIncidentFree = HistorySettings.incidentFreeDefault
-    @State private var systemNotificationsAllowed: Bool? = nil
+    @State private var notificationsDenied = false
 
     var body: some View {
         Form {
@@ -601,7 +599,7 @@ struct PreferencesSettingsView: View {
             #endif
 
             Section("Notifications") {
-                if systemNotificationsAllowed == false {
+                if notificationsDenied {
                     HStack(spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(Color(nsColor: ComponentStatus.partialOutage.textColor))
@@ -627,11 +625,15 @@ struct PreferencesSettingsView: View {
         }
         .formStyle(.grouped)
         .padding()
-        .onAppear {
-            UNUserNotificationCenter.current().getNotificationSettings { settings in
-                DispatchQueue.main.async {
-                    systemNotificationsAllowed = settings.authorizationStatus == .authorized
-                }
+        .onAppear(perform: readPermission)
+        // The user can change it in System Settings and come back to this tab.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in readPermission() }
+    }
+
+    private func readPermission() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            DispatchQueue.main.async {
+                notificationsDenied = settings.authorizationStatus == .denied
             }
         }
     }

@@ -105,7 +105,7 @@ build)
     CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
     ENABLE_HARDENED_RUNTIME=NO \
     build 2>&1 | tee "$RUN/build.log" | grep -E '^(\*\* BUILD|error:|.*: error:)' || true
-  grep -q '\*\* BUILD SUCCEEDED \*\*' "$RUN/build.log" || { echo "build failed; see $RUN/build.log" >&2; exit 1; }
+  grep -q '\*\* BUILD SUCCEEDED \*\*' "$RUN/build.log" || { tail -30 "$RUN/build.log" >&2; echo "build failed; see $RUN/build.log" >&2; exit 1; }
   mkdir -p "$STATE/bin"
   swiftc -O "$SKILL/scripts/ax.swift" -o "$AX"
   echo "built $APP"

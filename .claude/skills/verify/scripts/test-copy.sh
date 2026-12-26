@@ -30,7 +30,7 @@ build)
     INFOPLIST_KEY_CFBundleDisplayName="Nazar Test" INFOPLIST_KEY_CFBundleName="Nazar Test" \
     CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
     ENABLE_HARDENED_RUNTIME=NO \
-    build > "$work/build.log" 2>&1 || { grep -E 'error:|\*\* BUILD' "$work/build.log" >&2; exit 1; }
+    build > "$work/build.log" 2>&1 || { grep 'error:' "$work/build.log" >&2 || true; tail -30 "$work/build.log" >&2; exit 1; }
   ditto "$work/dd/Build/Products/Debug/Nazar.app" "$work/$NAME"
   ditto -c -k --keepParent "$work/$NAME" "$out/Nazar-Test.zip"
   cd "$out" && shasum -a 256 Nazar-Test.zip | tee Nazar-Test.zip.sha256

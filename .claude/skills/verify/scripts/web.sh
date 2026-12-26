@@ -21,6 +21,8 @@ up)
   if alive; then echo "rebuilt; still serving $(cat "$RUN/web.url") (pid $(cat "$RUN/web.pid"))"; exit 0; fi
   python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT/dist" > "$RUN/web.log" 2>&1 &
   echo $! > "$RUN/web.pid"; echo "$URL" > "$RUN/web.url"
+  # One evidence folder for all drives of this server, shared with a running verify app.
+  kill -0 "$(cat "$RUN/app.pid" 2>/dev/null)" 2>/dev/null || date +%Y%m%d-%H%M%S > "$RUN/run_id"
   for _ in $(seq 1 40); do
     if curl -fs "$URL/catalog.json" | python3 -c 'import json,sys; assert len(json.load(sys.stdin))>0' 2>/dev/null; then
       echo "ready: $URL (pid $(cat "$RUN/web.pid"))"; exit 0

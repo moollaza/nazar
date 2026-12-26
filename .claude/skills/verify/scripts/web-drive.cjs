@@ -63,6 +63,8 @@ const log = (s) => { console.log(s); logLines.push(s); };
   const prefix = `web-${name}${mobile ? '-mobile' : ''}`;
   const shot = async (label) => {
     const file = path.join(outDir, `${prefix}-${String(++n).padStart(2, '0')}-${label}`);
+    // Links to a section scroll smoothly, so wait until the page is still.
+    await page.waitForFunction(() => { const y = window.lastY; window.lastY = scrollY; return y === scrollY; }, null, { polling: 150 });
     await page.screenshot({ path: `${file}.png`, fullPage: false });
     fs.writeFileSync(`${file}.aria.yml`, await page.locator('body').ariaSnapshot());
     log(`  saved ${file}.png + .aria.yml`);

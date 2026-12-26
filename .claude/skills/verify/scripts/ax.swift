@@ -19,6 +19,8 @@
 //   ax statusitem <pid> [--right|--hover]   click Nazar's menu bar icon, or point at it
 //   ax hover <pid> <label> [--contains]     move the pointer onto the element
 //   ax type <pid> <text>             type into the focused element
+//   ax notice <pid> <text> [action] [--timeout S]   press the notification that contains the text,
+//                                    or its button (Allow, Don't Allow). It can belong to any app.
 //   ax key <pid> <escape|return|tab|cmd-a|cmd-r|cmd-w>
 //
 // With AX_SLOW=1 the pointer glides and typing is slow enough to follow on video.
@@ -65,6 +67,8 @@ func children(_ el: AXUIElement) -> [AXUIElement] {
 func labels(_ el: AXUIElement) -> [String] {
     [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXIdentifierAttribute, kAXHelpAttribute, kAXPlaceholderValueAttribute]
         .compactMap { str(el, $0) }
+        // A switch in a grouped form has no title of its own; a text beside it is its label.
+        + (attr(el, kAXTitleUIElementAttribute).map { labels($0 as! AXUIElement) } ?? [])
 }
 
 func walk(_ root: AXUIElement, depth: Int = 0, _ visit: (AXUIElement, Int) -> Bool) {
@@ -85,13 +89,22 @@ func app(_ pidArg: String) -> AXUIElement {
     return AXUIElementCreateApplication(pid)
 }
 
-func find(_ pidArg: String, _ label: String, contains: Bool) -> AXUIElement? {
+func actions(_ el: AXUIElement) -> [String] {
+    var names: CFArray?
+    AXUIElementCopyActionNames(el, &names)
+    return (names as? [String]) ?? []
+}
+
+func canPress(_ el: AXUIElement) -> Bool { actions(el).contains(kAXPressAction) }
+
+func find(_ pidArg: String, _ label: String, contains: Bool, pressable: Bool = false) -> AXUIElement? {
     var hit: AXUIElement?
     walk(app(pidArg)) { el, _ in
         let ls = labels(el)
         // Items of a closed menu have no size. The hidden main menu has its own "Settings…".
         if str(el, kAXRoleAttribute) == kAXMenuItemRole, frame(el)?.isEmpty != false { return true }
-        if ls.contains(where: { contains ? $0.localizedCaseInsensitiveContains(label) : $0 == label }) {
+        if ls.contains(where: { contains ? $0.localizedCaseInsensitiveContains(label) : $0 == label }),
+           !pressable || canPress(el) {
             hit = el
             return false
         }
@@ -143,17 +156,29 @@ func mouse(_ point: CGPoint, right: Bool) {
     post(up)
 }
 
+func pidAt(_ point: CGPoint) -> Int? {
+    var el: AXUIElement?, pid: pid_t = 0
+    guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &el) == .success,
+          let el, AXUIElementGetPid(el, &pid) == .success else { return nil }
+    return Int(pid)
+}
+
 // The pid owning the frontmost on-screen window under a point (global, top-left origin).
 func ownerAt(_ point: CGPoint) -> (pid: Int, name: String, bounds: CGRect)? {
     let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []
     for w in list {  // front to back
         // The Dock keeps a transparent, click-through window over the whole screen.
         if w[kCGWindowOwnerName as String] as? String == "Dock" { continue }
+        // On some Macs the pointer is a window too.
+        if w[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.cursorWindow)) { continue }
         guard (w[kCGWindowAlpha as String] as? Double ?? 1) > 0,
               let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
         let r = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
         if r.contains(point) {
-            return (w[kCGWindowOwnerPID as String] as? Int ?? 0, w[kCGWindowOwnerName as String] as? String ?? "?", r)
+            let pid = w[kCGWindowOwnerPID as String] as? Int ?? 0, name = w[kCGWindowOwnerName as String] as? String ?? "?"
+            // Notification Center's window is larger than the notifications in it, and clicks go through the rest.
+            if name == "Notification Center", let hit = pidAt(point), hit != pid { continue }
+            return (pid, name, r)
         }
     }
     return nil
@@ -186,23 +211,25 @@ func clickCenter(_ el: AXUIElement, pid: pid_t, right: Bool, raise: Bool = true,
             && abs(o.bounds.width - t.width) < 3 && abs(o.bounds.height - t.height) < 3
     }
     var owner = ownerAt(point)
-    for _ in 0..<10 where !ours(owner) {
+    // A notification that slides away covers the point for a few seconds.
+    for _ in 0..<50 where !ours(owner) {
         usleep(100_000)
         owner = ownerAt(point)
     }
     guard ours(owner) else {
-        let what = owner.map { $0.pid == Int(pid) ? "another window of this app at \($0.bounds)" : "\($0.name) (pid \($0.pid))" } ?? "nothing"
+        let what = owner.map { $0.pid == Int(pid) ? "another window of this app at \($0.bounds)" : "\($0.name) (pid \($0.pid)) at \($0.bounds)" } ?? "nothing"
         die("refusing to click \(describe(el)): the point is covered by \(what)")
     }
     mouse(point, right: right)
 }
 
-func requireElement(_ args: [String]) -> AXUIElement {
+func requireElement(_ args: [String], preferPressable: Bool = false) -> AXUIElement {
     guard args.count >= 4 else { die("usage: ax \(args[1]) <pid> <label> [--contains]") }
     let contains = args.contains("--contains")
     // AX reads of this app sometimes come back partial; look again for 2 s before failing.
-    for _ in 0..<8 {
-        if let el = find(args[2], args[3], contains: contains) { return el }
+    for attempt in 0..<8 {
+        // A control and the text beside it can share a label. Take the text only if three reads show no control.
+        if let el = find(args[2], args[3], contains: contains, pressable: preferPressable && attempt < 3) { return el }
         usleep(250_000)
     }
     die("not found: \(args[3])")
@@ -293,16 +320,24 @@ case "wait", "gone":
     die("timed out after \(Int(timeout))s waiting for \(wantGone ? "no " : "")\(args[3])\(wantGone ? "; last read: \(last)" : "")")
 
 case "press":
-    let el = requireElement(args)
-    var actions: CFArray?
-    AXUIElementCopyActionNames(el, &actions)
-    if ((actions as? [String]) ?? []).contains(kAXPressAction) {
+    let el = requireElement(args, preferPressable: true)
+    if canPress(el) {
         let r = AXUIElementPerformAction(el, kAXPressAction as CFString)
-        if r != .success { die("AXPress failed (\(r.rawValue)) on \(describe(el))") }
+        // A press that closes its own window can report an error for the element that is now gone.
+        // Accept that only if the app still answers and no longer shows the label.
+        if r != .success {
+            var gone = false
+            for _ in 0..<8 where !gone {  // a sheet takes a moment to close
+                usleep(250_000)
+                gone = str(el, kAXRoleAttribute) == nil && !children(app(args[2])).isEmpty
+                    && find(args[2], args[3], contains: args.contains("--contains"), pressable: true) == nil
+            }
+            if !gone { die("AXPress failed (\(r.rawValue)) on \(args[3])") }
+        }
     } else {
         clickCenter(el, pid: pid_t(args[2])!, right: false)
     }
-    print("pressed \(describe(el))")
+    print("pressed \(str(el, kAXRoleAttribute) == nil ? args[3] + " (now gone)" : describe(el))")
 
 case "focus":
     // Keyboard focus without a click, for a field covered by the floating panel.
@@ -378,6 +413,34 @@ case "key":
     default: die("unknown key \(args[3])")
     }
     print("key \(args[3])")
+
+case "notice":
+    guard args.count >= 4 else { die("usage: ax notice <pid> <text> [action] [--timeout S]") }
+    let button = args.count > 4 && !args[4].hasPrefix("--") ? args[4] : nil
+    let timeout = args.firstIndex(of: "--timeout").flatMap { Double(args[$0 + 1]) } ?? 10
+    let deadline = Date().addingTimeInterval(timeout)
+    repeat {
+        for center in NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui") {
+            var hit: (el: AXUIElement, text: String, action: String)?
+            walk(AXUIElementCreateApplication(center.processIdentifier)) { el, _ in
+                guard str(el, kAXSubroleAttribute)?.hasPrefix("AXNotificationCenter") == true else { return true }
+                var words: [String] = []
+                walk(el) { part, _ in words += labels(part); return true }
+                // A button of a notification is a named action of the notification itself.
+                let action = button.map { b in actions(el).first { $0.contains("Name:\(b)\n") } } ?? kAXPressAction
+                guard let action, words.contains(where: { $0.localizedCaseInsensitiveContains(args[3]) }) else { return true }
+                hit = (el, words.joined(separator: " | "), action)
+                return false
+            }
+            guard let hit else { continue }
+            let r = AXUIElementPerformAction(hit.el, hit.action as CFString)
+            if r != .success { die("the notification did not take the press (\(r.rawValue)): \(hit.text)") }
+            print("pressed \(button ?? "notification"): \(hit.text)")
+            exit(0)
+        }
+        usleep(250_000)
+    } while Date() < deadline
+    die("no notification contains \(args[3])\(button.map { " and has a button \($0)" } ?? "")")
 
 default:
     die("unknown command \(args[1])")

@@ -13,7 +13,7 @@ The maintained source for verifying what a Nazar user sees. Read this index, the
 - Start each recipe from the baseline unless its preconditions say otherwise. Recipes that need a monitored service get one through the catalog journey in [app-catalog.md](app-catalog.md), not by writing defaults.
 - Prefer labels from the source (button titles, tooltips, placeholders, the `<Name>, <Status>` row label) over coordinates.
 - `wait` for an element instead of sleeping. Status values arrive after a real network poll.
-- `$S/app-journeys.sh` drives the journeys marked **[scripted]** in the feature files and prints one line per feature ID. Start from it, then drive what it leaves out by hand.
+- `$S/app-journeys.sh` drives the journeys marked **[scripted]** in the feature files and prints one line per feature ID. Start from it, then drive what it leaves out by hand. **[rehearsal]** marks what `$S/update-rehearsal.sh` drives.
 - Do not touch the mouse or keyboard during a Mac drive.
 
 ## Proof and skip reporting
@@ -29,9 +29,11 @@ Each feature file has an H1, one paragraph on the user-visible behavior, then ex
 
 ## Features
 
-- [First run and the dashboard panel](app-dashboard.md): first-run picker, menu bar icon toggle, filter, detail view.
+- [First run and the dashboard panel](app-dashboard.md): first-run picker, menu bar icon toggle, filter, add, remove, sort, detail view.
 - [Add services from the catalog](app-catalog.md): Settings > Catalog search, checkbox add/remove, persistence, dashboard row.
-- [Add a custom service](app-custom-service.md): Settings > Services > Add Custom..., https validation, add.
+- [Add a custom service](app-custom-service.md): Settings > Services > Add Custom..., validation, page type, add.
+- [AWS by area](app-aws.md): all of AWS or its areas, services by region.
+- [Settings](app-settings.md): intervals, mute, remove, preferences, feedback, help.
 - [Outage alerts](app-outage-alert.md): a status change reaches the row, the menu bar icon, its tooltip, and a notification.
-- [App updates (Sparkle)](app-updates.md): the update menu item, the local update rehearsal, and the appcast redirect.
-- [Website catalog](website-catalog.md): homepage, catalog paging, search, empty state, service links.
+- [App updates (Sparkle)](app-updates.md): the update menu item, a real update between two releases, and the appcast redirect.
+- [Website](website-catalog.md): homepage, theme, catalog paging, search, categories, `/services/`, privacy page.

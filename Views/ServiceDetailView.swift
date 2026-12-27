@@ -2,7 +2,33 @@ import SwiftUI
 
 enum StatusFilter: String, CaseIterable {
     case all = "All"
-    case issuesOnly = "Issues Only"
+    case issuesOnly = "Issues"
+
+    /// The components listed under this choice while `search` is typed.
+    func components(_ all: [ComponentSnapshot], matching search: String) -> [ComponentSnapshot] {
+        all.filter { component in
+            guard self == .all || component.status != .operational else { return false }
+            return search.isEmpty || component.name.localizedCaseInsensitiveContains(search)
+        }
+    }
+}
+
+/// Decides when a closed list of active incidents opens again, so that it never
+/// hides news.
+struct ActiveIncidentLevels: Equatable {
+    let incidents: [IncidentSnapshot]
+
+    static func == (a: ActiveIncidentLevels, b: ActiveIncidentLevels) -> Bool {
+        a.incidents.elementsEqual(b.incidents) { $0.id == $1.id && $0.impact == $1.impact && $0.updatedAt == $1.updatedAt }
+    }
+
+    /// True when an incident joined or got worse. True for an empty list too, so
+    /// the next incident isn't hidden.
+    func hasNews(since earlier: ActiveIncidentLevels) -> Bool {
+        incidents.isEmpty || !incidents.allSatisfy { incident in
+            earlier.incidents.contains { incident.continues($0) && incident.impact.isCovered(by: $0.impact) }
+        }
+    }
 }
 
 struct ServiceDetailView: View {
@@ -21,6 +47,7 @@ struct ServiceDetailView: View {
     @State private var searchText = ""
     @State private var statusFilter: StatusFilter = .all
     @State private var hasSetDefaultFilter = false
+    @State private var showsActive = true
     @State private var showsIgnored = false
     /// The ignored incidents marked "New update" while their list is open.
     /// Showing one marks it as seen, so the snapshot no longer has it.
@@ -32,25 +59,20 @@ struct ServiceDetailView: View {
         snapshot.components.contains(where: { $0.status != .operational }) ? .issuesOnly : .all
     }
 
-    private var filteredComponents: [ComponentSnapshot] {
-        var result = snapshot.components
+    private func components(under filter: StatusFilter) -> [ComponentSnapshot] {
+        filter.components(snapshot.components, matching: searchText)
+    }
 
-        // Apply status filter
-        if statusFilter == .issuesOnly {
-            result = result.filter { $0.status != .operational }
+    private var filterBar: some View {
+        DetailFilterBar(prompt: "Filter components…", text: $searchText, filter: $statusFilter) { filter in
+            components(under: filter).count
         }
-
-        // Apply search filter
-        if !searchText.isEmpty {
-            result = result.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
-        }
-
-        return result
     }
 
     private var ignoredSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            IgnoredHeader(count: snapshot.ignoredIncidents.count, newCount: snapshot.newUpdateIds.count, isOpen: $showsIgnored)
+            IncidentsHeader(title: "Ignored Incidents", count: snapshot.ignoredIncidents.count, newCount: snapshot.newUpdateIds.count,
+                            identifier: "ignored-incidents", isOpen: $showsIgnored)
             if showsIgnored {
                 VStack(alignment: .leading, spacing: 0) {
                     incidentRows(snapshot.ignoredIncidents, ignored: true)
@@ -89,11 +111,14 @@ struct ServiceDetailView: View {
 
     private var activeSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                SectionHeader(title: "Active Incidents")
-                incidentRows(snapshot.activeIncidents, ignored: false)
+            IncidentsHeader(title: "Active Incidents", count: snapshot.activeIncidents.count, identifier: "active-incidents", isOpen: $showsActive)
+            if showsActive {
+                VStack(alignment: .leading, spacing: 0) {
+                    incidentRows(snapshot.activeIncidents, ignored: false)
+                }
+                .padding(.bottom, 4)
+                .transition(.opacity)
             }
-            .padding(.bottom, 4)
 
             Divider()
         }
@@ -116,7 +141,7 @@ struct ServiceDetailView: View {
                                 .font(.system(size: 12))
                         }
                     }
-                    .buttonStyle(HeaderLinkStyle())
+                    .buttonStyle(TextLinkStyle())
                     .accessibilityIdentifier("detail-back")
                     .modifier(PointingHand())
 
@@ -133,7 +158,7 @@ struct ServiceDetailView: View {
                                     .font(.caption2)
                             }
                         }
-                        .buttonStyle(HeaderLinkStyle())
+                        .buttonStyle(TextLinkStyle())
                         .accessibilityIdentifier("detail-view-status-page")
                         .modifier(PointingHand())
                     }
@@ -180,16 +205,16 @@ struct ServiceDetailView: View {
                     if let awsBoard, snapshot.hasReading {
                         AWSServicesSection(board: awsBoard, search: $awsSearch, pinnedRegion: pinnedRegion)
                     } else if !snapshot.components.isEmpty {
-                        DetailFilterBar(prompt: "Filter components…", text: $searchText, filter: $statusFilter)
+                        filterBar
 
                         Divider()
 
                         // Component list
-                        let components = filteredComponents
-                        if components.isEmpty {
+                        let rows = components(under: statusFilter)
+                        if rows.isEmpty {
                             VStack(spacing: 8) {
                                 if statusFilter == .issuesOnly && searchText.isEmpty {
-                                    Text("All \(snapshot.components.count) components operational")
+                                    Text("All \(snapshot.components.count.formatted()) components operational")
                                         .font(.caption)
                                         .foregroundStyle(.secondaryText)
                                 } else {
@@ -202,7 +227,7 @@ struct ServiceDetailView: View {
                             .padding(.vertical, 16)
                         } else {
                             ListEdgeSpace()
-                            ForEach(components) { comp in
+                            ForEach(rows) { comp in
                                 HStack(spacing: 8) {
                                     Circle()
                                         .fill(Color(nsColor: comp.status.color))
@@ -272,11 +297,18 @@ struct ServiceDetailView: View {
         }
         .onChange(of: snapshot.id) {
             // Start over when navigating to a different service
+            showsActive = true
             showsIgnored = false
             statusFilter = defaultFilter
             searchText = ""
             awsSearch = AWSServiceSearch()
             hasSetDefaultFilter = true
+        }
+        .onChange(of: ActiveIncidentLevels(incidents: snapshot.activeIncidents)) { old, new in
+            if new.hasNews(since: old) { showsActive = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .deepLinkToProvider)) { note in
+            if note.userInfo?["providerId"] as? UUID == snapshot.id { showsActive = true }
         }
         .onChange(of: snapshot.ignoredIncidents.isEmpty) { _, isEmpty in
             if isEmpty { showsIgnored = false }
@@ -292,7 +324,9 @@ struct ServiceDetailView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
             // An update that arrives while the panel is closed hasn't been seen.
-            if note.object is FloatingPanel { showsIgnored = false }
+            guard note.object is FloatingPanel else { return }
+            showsActive = true
+            showsIgnored = false
         }
     }
 
@@ -314,6 +348,13 @@ struct DetailFilterBar: View {
     let prompt: String
     @Binding var text: String
     @Binding var filter: StatusFilter
+    /// How many rows the list has under a choice. Nil shows no numbers.
+    var count: ((StatusFilter) -> Int)?
+
+    private func title(_ filter: StatusFilter) -> String {
+        guard let count else { return filter.rawValue }
+        return "\(filter.rawValue) (\(count(filter).formatted()))"
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -321,7 +362,7 @@ struct DetailFilterBar: View {
 
             Picker("Filter", selection: $filter) {
                 ForEach(StatusFilter.allCases, id: \.self) { filter in
-                    Text(filter.rawValue).tag(filter)
+                    Text(title(filter)).tag(filter)
                 }
             }
             .pickerStyle(.segmented)
@@ -369,13 +410,15 @@ struct IncidentRow: View {
         self._isExpanded = State(initialValue: defaultExpanded)
     }
 
-    private static let metaRowHeight: CGFloat = 20
-
     private var showsNewUpdate: Bool { hasNewUpdate && !isExpanded }
 
     private var ignoreTitle: String { isIgnored ? "Stop Ignoring" : "Ignore" }
     private var ignoreIcon: String { isIgnored ? "eye" : "eye.slash" }
     private var ignoreHelp: String { isIgnored ? "Count this incident again" : "Ignore until it's resolved or its status gets worse" }
+
+    private static let viewTitle = "View Incident"
+
+    private func open(_ url: URL) { NSWorkspace.shared.open(url) }
 
     private func toggleExpanded() {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { isExpanded.toggle() }
@@ -451,6 +494,22 @@ struct IncidentRow: View {
                         }
                     }
                     Spacer(minLength: 8)
+                    if isExpanded, let url = incident.url {
+                        Button { open(url) } label: {
+                            HStack(spacing: 2) {
+                                Text(Self.viewTitle)
+                                Image(systemName: "arrow.up.right")
+                            }
+                            .font(.caption2)
+                            .fixedSize()
+                        }
+                        .buttonStyle(TextLinkStyle(color: .secondaryText))
+                        .accessibilityLabel("\(Self.viewTitle), \(incident.name)")
+                        .help("Open this incident on the status page")
+                        .accessibilityIdentifier("incident-view")
+                        .modifier(PointingHand())
+                        .padding(.trailing, 6)
+                    }
                     if let onToggleIgnore {
                         Button(action: onToggleIgnore) {
                             HStack(spacing: 6) {
@@ -458,19 +517,16 @@ struct IncidentRow: View {
                                 Text(ignoreTitle)
                             }
                             .font(.caption2)
-                            .foregroundStyle(.secondaryText)
                             .fixedSize()
-                            .frame(minHeight: Self.metaRowHeight)
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TextLinkStyle(color: .secondaryText))
                         .accessibilityLabel("\(ignoreTitle), \(incident.name)")
                         .help(ignoreHelp)
                         .accessibilityIdentifier(isIgnored ? "incident-stop-ignoring" : "incident-ignore")
                         .modifier(PointingHand())
                     }
                 }
-                .frame(minHeight: Self.metaRowHeight)
+                .frame(minHeight: 20)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 4)
             }
@@ -521,11 +577,15 @@ struct IncidentRow: View {
             }
         }
         .contextMenu {
+            if let url = incident.url {
+                Button { open(url) } label: { Label(Self.viewTitle, systemImage: "arrow.up.right") }
+            }
             if let onToggleIgnore {
                 Button(action: onToggleIgnore) { Label(ignoreTitle, systemImage: ignoreIcon) }
             }
         }
         .accessibilityActions {
+            if let url = incident.url { Button(Self.viewTitle) { open(url) } }
             if let onToggleIgnore { Button(ignoreTitle, action: onToggleIgnore) }
         }
     }
@@ -533,18 +593,20 @@ struct IncidentRow: View {
 
 /// Plain, with room around the text for the keyboard focus ring. The space
 /// comes back out of the layout, so the text stays where it was.
-private struct HeaderLinkStyle: PrimitiveButtonStyle {
+private struct TextLinkStyle: PrimitiveButtonStyle {
+    var color = Color(nsColor: .accessibleLink)
+
     func makeBody(configuration: Configuration) -> some View {
         Button(action: configuration.trigger) {
             configuration.label
-                .foregroundStyle(Color(nsColor: .accessibleLink))
+                .foregroundStyle(color)
                 .padding(.horizontal, 5)
-                .padding(.vertical, 3)
+                .padding(.vertical, 3.5)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .padding(.horizontal, -5)
-        .padding(.vertical, -3)
+        .padding(.vertical, -3.5)
     }
 }
 
@@ -591,10 +653,12 @@ private struct NewUpdateLabel: View {
     }
 }
 
-/// Opens and closes the list of ignored incidents.
-private struct IgnoredHeader: View {
+/// Opens and closes a list of incidents, and says how many it has.
+private struct IncidentsHeader: View {
+    let title: String
     let count: Int
-    let newCount: Int
+    var newCount = 0
+    let identifier: String
     @Binding var isOpen: Bool
     @State private var isHovered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -608,7 +672,7 @@ private struct IgnoredHeader: View {
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: 6) {
-                Text("Ignored Incidents (\(count))")
+                Text("\(title) (\(count.formatted()))")
                     .font(.caption)
                 if showsNewUpdate { NewUpdateLabel(count: newCount) }
                 Spacer()
@@ -622,9 +686,10 @@ private struct IgnoredHeader: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Ignored Incidents, \(count)")
+        .accessibilityLabel("\(title), \(count)")
         .accessibilityValue(isOpen ? "Expanded" : !showsNewUpdate ? "Collapsed" : newCount == 1 ? "Collapsed, new update" : "Collapsed, new updates")
-        .accessibilityIdentifier("ignored-incidents")
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier(identifier)
         // Outside the button, so its focus ring clears the panel's edges.
         .padding(4)
         .contentShape(Rectangle())

@@ -793,7 +793,8 @@ class StatusManager {
                 latestUpdate: incident.incidentUpdates?.first?.body,
                 updatedAt: StatusDate.parse(incident.updatedAt),
                 updates: updates,
-                componentIds: incident.components?.map(\.id) ?? []
+                componentIds: incident.components?.map(\.id) ?? [],
+                url: incident.hasPage ? provider.page("incidents/\(incident.id)") : nil
             )
         }
 
@@ -835,7 +836,8 @@ class StatusManager {
                 status: (incident.status ?? "").capitalized,
                 latestUpdate: incident.lastUpdate?.message,
                 updatedAt: (incident.lastUpdate?.createdAt ?? incident.updatedAt).flatMap(StatusDate.parse),
-                impactIsItsOwn: incident.impact != nil
+                impactIsItsOwn: incident.impact != nil,
+                url: provider.page(incident.id)
             )
         }
 
@@ -848,7 +850,8 @@ class StatusManager {
                 impact: .underMaintenance,
                 status: (maint.status ?? "").capitalized,
                 latestUpdate: maint.lastUpdate?.message,
-                updatedAt: (maint.lastUpdate?.createdAt ?? maint.updatedAt).flatMap(StatusDate.parse)
+                updatedAt: (maint.lastUpdate?.createdAt ?? maint.updatedAt).flatMap(StatusDate.parse),
+                url: provider.page(maint.id)
             )
         }
 
@@ -1156,7 +1159,10 @@ class StatusManager {
                 updatedAt: updateItems.first?.createdAt,
                 updates: updateItems,
                 componentIds: affected.filter { $0.status != "resolved" }.compactMap(\.resourceId?.value),
-                listsComponents: !affected.isEmpty
+                listsComponents: !affected.isEmpty,
+                // Better Stack redirects this to /maintenance/ when it is one.
+                // Pages that only copy its JSON have ids that aren't numbers.
+                url: Int(report.id) == nil ? nil : provider.page("incident/\(report.id)")
             )
         }
 

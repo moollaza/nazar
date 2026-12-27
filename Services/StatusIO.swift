@@ -16,6 +16,9 @@ enum StatusIO {
         let pageStatus = ComponentStatus(fromStatusIO: page.statusOverall.statusCode)
         let componentMax = components.map(\.status).max() ?? .operational
 
+        func url(_ kind: String, _ event: StatusIOEvent) -> URL? {
+            provider.pageId.flatMap { provider.page("pages/\(kind)/\($0)/\(event.id)") }
+        }
         // A resolved incident stays in the list while the page still shows it.
         let incidents = (page.incidents ?? []).filter { !$0.isResolved }.map { incident in
             let affected = Set(incident.componentIds)
@@ -23,12 +26,13 @@ enum StatusIO {
             return incident.snapshot(
                 impact: incident.latest.map { ComponentStatus(fromStatusIO: $0.status) } ?? affectedMax ?? pageStatus,
                 impactIsItsOwn: incident.latest != nil,
+                url: url("incident", incident),
                 stateLabel: \.incidentState
             )
         }
         // `upcoming` maintenance hasn't started, so only `active` counts.
         let maintenances = (page.maintenance?.active ?? []).map {
-            $0.snapshot(impact: .underMaintenance, impactIsItsOwn: true, stateLabel: \.maintenanceState)
+            $0.snapshot(impact: .underMaintenance, impactIsItsOwn: true, url: url("maintenance", $0), stateLabel: \.maintenanceState)
         }
 
         let open = incidents + maintenances
@@ -160,7 +164,7 @@ private struct StatusIOEvent: Decodable {
 
     var componentIds: [String] { (componentsAffected ?? []).map(\.id) }
 
-    func snapshot(impact: ComponentStatus, impactIsItsOwn: Bool, stateLabel: (Message) -> String) -> IncidentSnapshot {
+    func snapshot(impact: ComponentStatus, impactIsItsOwn: Bool, url: URL?, stateLabel: (Message) -> String) -> IncidentSnapshot {
         let messages = newestFirst
         let updates = messages.enumerated().map { index, message in
             IncidentUpdateSnapshot(
@@ -180,7 +184,8 @@ private struct StatusIOEvent: Decodable {
             updatedAt: updates.first?.createdAt ?? datetimeOpen.flatMap(StatusDate.parse),
             updates: updates,
             componentIds: componentIds,
-            impactIsItsOwn: impactIsItsOwn
+            impactIsItsOwn: impactIsItsOwn,
+            url: url
         )
     }
 }

@@ -614,6 +614,34 @@ final class JourneyUITests: XCTestCase {
         XCTAssertFalse(stop.waitForNonExistence(timeout: 2), "One click should toggle once")
     }
 
+    func testActiveIncidentsCloseUntilThePanelDoes() {
+        let app = launchWithGitHubInPanel()
+        let row = githubRow(in: app)
+        row.rightClick()
+        app.menuItems["Simulate Major Outage"].click()
+        row.click()
+
+        let ignore = app.buttons["incident-ignore"]
+        XCTAssertTrue(ignore.waitForExistence(timeout: 5), "The list should start open")
+        XCTAssertFalse(app.buttons["incident-view"].exists, "A simulated incident has no page")
+        let active = app.buttons["active-incidents"]
+        XCTAssertEqual(active.label, "Active Incidents, 1")
+        XCTAssertEqual(active.value as? String, "Expanded")
+
+        active.click()
+        XCTAssertTrue(ignore.waitForNonExistence(timeout: 5), "Clicking the heading should close the list")
+        XCTAssertEqual(active.value as? String, "Collapsed")
+        active.click()
+        XCTAssertTrue(ignore.waitForExistence(timeout: 5), "Clicking it again should open the list")
+
+        active.click()
+        XCTAssertTrue(ignore.waitForNonExistence(timeout: 5))
+        openPanelFromMenuBar(app)
+        XCTAssertTrue(active.waitForNonExistence(timeout: 5), "A second click on the icon should close the panel")
+        openPanelFromMenuBar(app)
+        XCTAssertTrue(ignore.waitForExistence(timeout: 5), "The list should be open when the panel opens")
+    }
+
     func testAnIgnoredIncidentThatChangesIsMarkedUntilItsListIsShown() {
         let app = launchWithGitHubInPanel()
         let row = githubRow(in: app)

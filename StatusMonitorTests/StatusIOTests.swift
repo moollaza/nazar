@@ -50,6 +50,7 @@ final class StatusIOTests: XCTestCase {
         XCTAssertEqual(snapshot.overallStatus, .partialOutage)
         XCTAssertEqual(snapshot.components.map(\.status), [.operational, .partialOutage, .degradedPerformance])
         XCTAssertEqual(snapshot.activeIncidents.map(\.id), ["i-vps", "i-web"])
+        XCTAssertEqual(snapshot.activeIncidents[0].url?.absoluteString, "https://status.us.ovhcloud.com/pages/incident/\(pageId)/i-vps")
     }
 
     func testIncidentTakesSeverityAndTextFromItsNewestMessage() throws {
@@ -73,6 +74,7 @@ final class StatusIOTests: XCTestCase {
         let snapshot = try parse(active)
         XCTAssertEqual(snapshot.overallStatus, .underMaintenance)
         XCTAssertEqual(snapshot.activeIncidents.map(\.name), ["Network Upgrade"])
+        XCTAssertEqual(snapshot.activeIncidents[0].url?.absoluteString, "https://status.us.ovhcloud.com/pages/maintenance/\(pageId)/m1")
     }
 
     func testStatusCodes() {

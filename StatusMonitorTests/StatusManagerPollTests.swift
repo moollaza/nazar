@@ -179,6 +179,56 @@ final class StatusManagerPollTests: XCTestCase {
         XCTAssertEqual(manager.snapshots[0].activeIncidents.count, 1)
     }
 
+    // MARK: - Incident pages
+
+    private func statuspageJSON(id: String) -> Data {
+        Data(String(decoding: majorOutageJSON, as: UTF8.self).replacingOccurrences(of: #""id": "i1""#, with: #""id": "\#(id)""#).utf8)
+    }
+
+    private func incidentURLs(_ type: ProviderType, _ path: String, _ json: Data) async -> [String?] {
+        let base = "https://status.example.com"
+        StubURLProtocol.register(url: URL(string: "\(base)/\(path)")!, response: (json, 200))
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy())
+        let provider = Provider(name: "Test", baseURL: base, type: type)
+        manager.providers = [provider]
+        await manager.poll(provider: provider)
+        return manager.snapshots[0].activeIncidents.map { $0.url?.absoluteString }
+    }
+
+    func testIncidentsLinkToTheirOwnPage() async {
+        let statuspage = await incidentURLs(.statuspage, "api/v2/summary.json", statuspageJSON(id: "zchzddvx94ls"))
+        XCTAssertEqual(statuspage, ["https://status.example.com/incidents/zchzddvx94ls"])
+        let incidentIO = await incidentURLs(.statuspage, "api/v2/summary.json", statuspageJSON(id: "01KDDZ6M3Q8R5T7V9X1B2C4D6F"))
+        XCTAssertEqual(incidentIO, ["https://status.example.com/incidents/01KDDZ6M3Q8R5T7V9X1B2C4D6F"])
+        let betterStack = await incidentURLs(.betterstack, "index.json", betterStackLiveJSON)
+        XCTAssertEqual(betterStack, ["https://status.example.com/incident/1162611"])
+        let instatus = await incidentURLs(.instatus, "summary.json", Data(#"""
+        {"page": {"name": "Test", "status": "HASISSUES"},
+         "activeIncidents": [{"id": "abc", "name": "Slow", "impact": "DEGRADEDPERFORMANCE"}],
+         "activeMaintenances": [{"id": "def", "name": "Upgrade", "status": "INPROGRESS"}]}
+        """#.utf8))
+        XCTAssertEqual(instatus, ["https://status.example.com/abc", "https://status.example.com/def"])
+    }
+
+    /// Some pages copy another service's JSON but have no page per incident.
+    /// Their ids give them away.
+    func testAPageThatOnlyCopiesTheJSONHasNoIncidentLinks() async {
+        let statuspage = await incidentURLs(.statuspage, "api/v2/summary.json", statuspageJSON(id: "a723910e-3e09-4c11-b727-e16b53f2265f"))
+        XCTAssertEqual(statuspage, [nil])
+        let betterStack = await incidentURLs(.betterstack, "index.json", betterStackOutageJSON)
+        XCTAssertFalse(betterStack.isEmpty)
+        XCTAssertTrue(betterStack.allSatisfy { $0 == nil })
+    }
+
+    func testASimulatedIncidentHasNoLink() {
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy())
+        let provider = Provider(name: "Test", baseURL: "https://status.example.com")
+        manager.providers = [provider]
+        manager.simulate(.majorOutage, for: provider.id)
+        XCTAssertEqual(manager.snapshots[0].activeIncidents.count, 1)
+        XCTAssertNil(manager.snapshots[0].activeIncidents[0].url)
+    }
+
     // MARK: - HTTP error branches
 
     func testPoll404SetsErrorAndRecordsFailure() async {

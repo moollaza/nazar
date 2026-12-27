@@ -68,6 +68,16 @@ filter() {
   ax type "zzz"; ax gone service-row-github
   ax key escape; ax wait service-row-github
 }
+collapse() {
+  open_panel
+  row "Simulate Major Outage"; ax wait "GitHub, Major Outage" --contains
+  ax click service-row-github; ax wait incident-ignore
+  ax press active-incidents; ax gone incident-ignore
+  shot dash-collapse
+  ax press active-incidents; ax wait incident-ignore
+  ax press detail-back
+  recover
+}
 detail() {
   open_panel
   ax click service-row-github
@@ -78,7 +88,7 @@ detail() {
 detail_filter() {
   open_panel
   ax click service-row-github; ax wait detail-filter
-  ax focus detail-filter; ax type "zzz"; ax wait "No matching components"
+  ax focus detail-filter; ax type "zzz"; ax wait "No matching components"; ax wait "All (0)"
   ax key escape; ax gone "No matching components"
   ax press detail-back; ax wait service-row-github
 }
@@ -363,6 +373,7 @@ check dash-refresh refresh
 check alert-row outage
 check alert-recover recover
 check dash-issues issues_only
+check dash-collapse collapse
 check dash-ignore ignore
 check set-preferences preferences
 check alert-mute mute

@@ -5,14 +5,14 @@ import XCTest
 
 @MainActor
 final class ServiceDetailViewTests: XCTestCase {
-    /// A healthy service opens on All, one with an issue on Issues Only.
+    /// A healthy service opens on All, one with an issue on Issues.
     func testFilterToggleFitsInPanel() throws {
         for status in [ComponentStatus.operational, .degradedPerformance] {
             let snapshot = ProviderSnapshot(
                 id: UUID(),
                 name: "Example",
                 overallStatus: status,
-                components: [ComponentSnapshot(id: "api", name: "API", status: status)],
+                components: (1...1234).map { ComponentSnapshot(id: "\($0)", name: "API \($0)", status: status) },
                 activeIncidents: [],
                 lastUpdated: Date(),
                 error: nil
@@ -32,6 +32,42 @@ final class ServiceDetailViewTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(frame.width, toggle.intrinsicContentSize.width, "\(status): toggle squeezed")
             XCTAssertTrue(panel.contains(frame), "\(status): toggle \(frame) leaves the panel \(panel)")
         }
+    }
+
+    func testEachChoiceListsWhatMatchesTheSearch() {
+        let all = [("SMS, Europe", ComponentStatus.degradedPerformance), ("SMS, Asia", .operational), ("Voice", .majorOutage), ("Fax", .underMaintenance)]
+            .map { ComponentSnapshot(id: $0.0, name: $0.0, status: $0.1) }
+        func names(_ filter: StatusFilter, _ search: String) -> [String] { filter.components(all, matching: search).map(\.name) }
+        XCTAssertEqual(names(.all, "").count, 4)
+        XCTAssertEqual(names(.issuesOnly, ""), ["SMS, Europe", "Voice", "Fax"])
+        XCTAssertEqual(names(.all, "sms"), ["SMS, Europe", "SMS, Asia"])
+        XCTAssertEqual(names(.issuesOnly, "sms"), ["SMS, Europe"])
+        XCTAssertEqual(names(.all, "zzz"), [])
+    }
+
+    func testClosedIncidentsOpenAgainOnlyForNews() {
+        func levels(_ incidents: [String: ComponentStatus]) -> ActiveIncidentLevels {
+            ActiveIncidentLevels(incidents: incidents.map { IncidentSnapshot(id: $0, name: $0, impact: $1, status: "", latestUpdate: nil, updatedAt: nil) })
+        }
+        let before = levels(["a": .partialOutage, "b": .underMaintenance])
+        XCTAssertFalse(before.hasNews(since: before))
+        XCTAssertFalse(levels(["a": .degradedPerformance, "b": .underMaintenance]).hasNews(since: before), "It got better")
+        XCTAssertFalse(levels(["a": .partialOutage]).hasNews(since: before), "One ended")
+        XCTAssertTrue(levels(["a": .majorOutage, "b": .underMaintenance]).hasNews(since: before), "It got worse")
+        XCTAssertTrue(levels(["a": .partialOutage, "b": .degradedPerformance]).hasNews(since: before), "Maintenance went wrong")
+        XCTAssertTrue(levels(["a": .partialOutage, "c": .degradedPerformance]).hasNews(since: before), "One joined as another ended")
+        XCTAssertTrue(levels([:]).hasNews(since: before), "The next incident must not start hidden")
+    }
+
+    func testAnotherIncidentUnderAReusedIdIsNews() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        func levels(postsAt minutes: [Double]) -> ActiveIncidentLevels {
+            let posts = minutes.map { IncidentUpdateSnapshot(id: "\($0)", status: "", body: "", createdAt: start.addingTimeInterval($0 * 60)) }
+            return ActiveIncidentLevels(incidents: [IncidentSnapshot(id: "ec2-us-east-1", name: "", impact: .partialOutage, status: "", latestUpdate: nil,
+                                                                     updatedAt: posts.first?.createdAt, updates: posts, idIsReused: true)])
+        }
+        XCTAssertFalse(levels(postsAt: [5, 0]).hasNews(since: levels(postsAt: [0])), "An update to the same incident")
+        XCTAssertTrue(levels(postsAt: [60]).hasNews(since: levels(postsAt: [5, 0])), "A later incident")
     }
 
     func testFooterSaysWhenThePageWasLastRead() {

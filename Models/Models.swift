@@ -350,6 +350,12 @@ struct Provider: Identifiable, Codable, Equatable {
         }
     }
 
+    /// A page inside this status page, such as `incidents/<id>`.
+    func page(_ path: String) -> URL? {
+        guard hasValidURL else { return nil }
+        return URL(string: baseURL)?.appending(path: path)
+    }
+
     /// URL suitable for opening in the user's browser (NSWorkspace.open). Nil
     /// when the baseURL is not a valid https URL — prevents `file://`,
     /// `javascript:`, `x-apple.*` and other schemes from reaching NSWorkspace.
@@ -467,6 +473,11 @@ struct StatuspageIncident: Codable, Identifiable {
     let updatedAt: String
     let incidentUpdates: [StatuspageIncidentUpdate]?
     let components: [StatuspageComponentRef]?
+
+    /// True for an id from Atlassian or incident.io, which give each incident
+    /// and maintenance a page at `/incidents/<id>`. Pages that only copy their
+    /// JSON use other ids, and that address can be a 404 there.
+    var hasPage: Bool { id.wholeMatch(of: #/[a-z0-9]{12}|[A-Z0-9]{26}/#) != nil }
 
     enum CodingKeys: String, CodingKey {
         case id, name, status, impact, components
@@ -1613,8 +1624,10 @@ struct IncidentSnapshot: Identifiable {
     /// own status, which moves with everything else on it, or a guess from the
     /// incident's text.
     let impactIsItsOwn: Bool
+    /// The incident's own page. Nil where the status page is not known to have one.
+    let url: URL?
 
-    init(id: String, name: String, impact: ComponentStatus, status: String, latestUpdate: String?, updatedAt: Date?, updates: [IncidentUpdateSnapshot] = [], componentIds: [String] = [], listsComponents: Bool? = nil, hasEnded: Bool = false, isQuiet: Bool = false, idIsReused: Bool = false, impactIsItsOwn: Bool = true) {
+    init(id: String, name: String, impact: ComponentStatus, status: String, latestUpdate: String?, updatedAt: Date?, updates: [IncidentUpdateSnapshot] = [], componentIds: [String] = [], listsComponents: Bool? = nil, hasEnded: Bool = false, isQuiet: Bool = false, idIsReused: Bool = false, impactIsItsOwn: Bool = true, url: URL? = nil) {
         self.id = id
         self.name = name
         self.impact = impact
@@ -1628,6 +1641,7 @@ struct IncidentSnapshot: Identifiable {
         self.isQuiet = isQuiet
         self.idIsReused = idIsReused
         self.impactIsItsOwn = impactIsItsOwn
+        self.url = url
     }
 
     /// True when this is `earlier` seen again. An id can be reused, so a later

@@ -118,13 +118,7 @@ struct ServiceDetailView: View {
                     }
                     .buttonStyle(HeaderLinkStyle())
                     .accessibilityIdentifier("detail-back")
-                    .onHover { hovering in
-                        if hovering {
-                            NSCursor.pointingHand.push()
-                        } else {
-                            NSCursor.pop()
-                        }
-                    }
+                    .modifier(PointingHand())
 
                     Spacer()
 
@@ -141,13 +135,7 @@ struct ServiceDetailView: View {
                         }
                         .buttonStyle(HeaderLinkStyle())
                         .accessibilityIdentifier("detail-view-status-page")
-                        .onHover { hovering in
-                            if hovering {
-                                NSCursor.pointingHand.push()
-                            } else {
-                                NSCursor.pop()
-                            }
-                        }
+                        .modifier(PointingHand())
                     }
                 }
 
@@ -479,6 +467,7 @@ struct IncidentRow: View {
                         .accessibilityLabel("\(ignoreTitle), \(incident.name)")
                         .help(ignoreHelp)
                         .accessibilityIdentifier(isIgnored ? "incident-stop-ignoring" : "incident-ignore")
+                        .modifier(PointingHand())
                     }
                 }
                 .frame(minHeight: Self.metaRowHeight)
@@ -556,6 +545,29 @@ private struct HeaderLinkStyle: PrimitiveButtonStyle {
         .buttonStyle(.plain)
         .padding(.horizontal, -5)
         .padding(.vertical, -3)
+    }
+}
+
+/// Shows the pointing hand over a text button, which has no other hover state.
+struct PointingHand: ViewModifier {
+    @State private var isPushed = false
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content.pointerStyle(.link)
+        } else {
+            content
+                .onHover { hovering in
+                    guard hovering != isPushed else { return }
+                    if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+                    isPushed = hovering
+                }
+                // A click can remove the button, and then no hover-out arrives.
+                .onDisappear {
+                    if isPushed { NSCursor.pop() }
+                    isPushed = false
+                }
+        }
     }
 }
 

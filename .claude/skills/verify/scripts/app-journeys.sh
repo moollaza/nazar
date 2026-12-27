@@ -214,7 +214,8 @@ catalog_remove() {
   gear "Browse Catalog"
   ax wait "Service Catalog"
   ax focus catalog-search; ax key cmd-a; ax type "GitHub"
-  ax press catalog-toggle-github
+  # The center of the row is empty space.
+  ax click catalog-toggle-github
   ax wait "0 monitoring"
   ax key cmd-w
   open_panel

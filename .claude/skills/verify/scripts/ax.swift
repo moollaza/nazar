@@ -24,6 +24,7 @@
 //                                    or its button (Allow, Don't Allow). It can belong to any app.
 //   ax key <pid> <escape|return|tab|cmd-a|cmd-r|cmd-w>
 //
+// click, rightclick, hover, and scroll take [--offset X,Y] to use a point that far from the center.
 // With AX_SLOW=1 the pointer glides and typing is slow enough to follow on video.
 
 import AppKit
@@ -195,9 +196,9 @@ func ownerAt(_ point: CGPoint) -> (pid: Int, name: String, bounds: CGRect)? {
 // The menu bar (and the status items in it) is drawn by these, not by the app.
 let menuBarOwners: Set<String> = ["Window Server", "Control Center", "SystemUIServer"]
 
-func clickCenter(_ el: AXUIElement, pid: pid_t, right: Bool, raise: Bool = true, menuBar: Bool = false) {
+func clickCenter(_ el: AXUIElement, pid: pid_t, right: Bool, raise: Bool = true, menuBar: Bool = false, offset: CGPoint = .zero) {
     guard let f = frame(el) else { die("element has no frame: \(describe(el))") }
-    let point = CGPoint(x: f.midX, y: f.midY)
+    let point = CGPoint(x: f.midX + offset.x, y: f.midY + offset.y)
     if raise {
         NSRunningApplication(processIdentifier: pid)?.activate(options: [])
         if let win = attr(el, kAXWindowAttribute) {
@@ -226,6 +227,14 @@ func clickCenter(_ el: AXUIElement, pid: pid_t, right: Bool, raise: Bool = true,
         die("refusing to click \(describe(el)): the point is covered by \(what)")
     }
     mouse(point, right: right)
+}
+
+/// `--offset X,Y` for click, rightclick, hover, and scroll: points right of and below the center.
+func offset(_ args: [String]) -> CGPoint {
+    guard let i = args.firstIndex(of: "--offset") else { return .zero }
+    let parts = i + 1 < args.count ? args[i + 1].split(separator: ",").compactMap { Double($0) } : []
+    guard parts.count == 2 else { die("--offset takes X,Y in points") }
+    return CGPoint(x: parts[0], y: parts[1])
 }
 
 func requireElement(_ args: [String], preferPressable: Bool = false) -> AXUIElement {
@@ -359,13 +368,14 @@ case "focus":
 
 case "click", "rightclick":
     let el = requireElement(args)
-    clickCenter(el, pid: pid_t(args[2])!, right: args[1] == "rightclick")
+    clickCenter(el, pid: pid_t(args[2])!, right: args[1] == "rightclick", offset: offset(args))
     print("\(args[1]) \(describe(el)) at \(clickedAt)")
 
 case "hover", "scroll":
     let el = requireElement(args)
     guard let f = frame(el) else { die("element has no frame: \(describe(el))") }
-    movePointer(to: CGPoint(x: f.midX, y: f.midY))
+    let by = offset(args)
+    movePointer(to: CGPoint(x: f.midX + by.x, y: f.midY + by.y))
     if args[1] == "scroll" {
         for _ in 0..<30 {
             CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -2, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)

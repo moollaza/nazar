@@ -458,9 +458,11 @@ struct DashboardView: View {
                             Label("Suggest “\(query)” for the catalog", systemImage: "plus.bubble")
                                 .font(.caption)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(Color(nsColor: .accessibleLink))
+                        .modifier(PointingHand())
                         .padding(.horizontal, 16)
                         .padding(.top, 8)
                     }
@@ -611,6 +613,7 @@ struct OnboardingPicker: View {
                     .buttonStyle(.plain)
                     .font(.caption)
                     .foregroundStyle(Color(nsColor: .accessibleLink))
+                    .modifier(PointingHand())
                 Spacer()
                 Button(watchTitle, action: watch)
                     .buttonStyle(.borderedProminent)
@@ -708,6 +711,7 @@ struct OnboardingPicker: View {
         .accessibilityLabel(entry.name)
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
+        .modifier(CheckboxRow(isOn: isOn, highlight: Color(nsColor: .quaternarySystemFill), inset: 4))
     }
 
     private func watch() {
@@ -735,6 +739,42 @@ struct SectionHeader: View {
         .padding(.top, 10)
         .padding(.bottom, 4)
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// MARK: - Checkbox Row
+
+/// Makes a whole row act as the checkbox in it. The clicks that the checkbox
+/// and its label don't take toggle it too, and the row under the pointer is
+/// highlighted.
+struct CheckboxRow: ViewModifier {
+    @Binding var isOn: Bool
+    let highlight: Color
+    /// Drawn under the highlight, to cover a list's stripe.
+    var base = Color.clear
+    /// Space between the row's sides and the highlight. Negative reaches past them.
+    let inset: CGFloat
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        content
+            // Behind the checkbox, so one click can't toggle twice.
+            .background {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { isOn.toggle() }
+                    .accessibilityHidden(true)
+            }
+            .background {
+                if isHovered && isEnabled {
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(highlight)
+                        .background(base, in: RoundedRectangle(cornerRadius: 6))
+                        .padding(.horizontal, inset)
+                }
+            }
+            .onHover { isHovered = $0 }
     }
 }
 

@@ -75,6 +75,7 @@ $S/nazar-app.sh ax wait "Settings and more" --timeout 5   # the panel is open
 $S/nazar-app.sh ax dump                    # whole AX tree: role, labels, center point, size, [disabled]
 $S/nazar-app.sh ax press "Settings and more" # AXPress, or a real click if no match has one; opens the gear menu
 $S/nazar-app.sh ax click "Catalog"                 # real click; refuses if another window covers the point
+$S/nazar-app.sh ax hover "catalog-search" --offset 0,52   # point 52 pt below its center; click takes --offset too
 $S/nazar-app.sh ax focus "catalog-search"         # keyboard focus without a click
 $S/nazar-app.sh ax type "GitHub"
 $S/nazar-app.sh ax press "catalog-toggle-github"   # catalog checkbox

@@ -345,10 +345,6 @@ struct CatalogSettingsView: View {
         Set(manager.providers.compactMap(\.catalogEntryId))
     }
 
-    private var unmonitoredSuggestions: [CatalogEntry] {
-        suggestions.filter { !monitoredIds.contains($0.id) }
-    }
-
     private var isSuggestedCategory: Bool {
         selectedCategory == Self.suggestedTag
     }
@@ -357,7 +353,7 @@ struct CatalogSettingsView: View {
         if !searchText.isEmpty {
             return catalog.search(searchText)
         } else if isSuggestedCategory {
-            return unmonitoredSuggestions
+            return suggestions
         } else if let category = selectedCategory {
             return catalog.entries(in: category)
         } else {
@@ -369,8 +365,10 @@ struct CatalogSettingsView: View {
         Array(allFilteredEntries.prefix(visibleCount))
     }
 
+    /// Leaves out what is monitored now. A service ticked later stays in the
+    /// list, so the next row doesn't move under the pointer.
     private func generateSuggestions() {
-        suggestions = catalog.suggestFromInstalledApps()
+        suggestions = catalog.suggestFromInstalledApps().filter { !monitoredIds.contains($0.id) }
         suggestionsGenerated = true
     }
 
@@ -467,9 +465,9 @@ struct CatalogSettingsView: View {
                             }
                         }
 
-                        if unmonitoredSuggestions.isEmpty && suggestionsGenerated {
+                        if suggestions.isEmpty {
                             Section {
-                                Text("No suggestions found. Try adding more apps or browse the catalog.")
+                                Text("No more suggestions. Browse the catalog to add other services.")
                                     .font(.caption)
                                     .foregroundStyle(.secondaryText)
                                     .frame(maxWidth: .infinity)
@@ -498,55 +496,78 @@ struct CatalogSettingsView: View {
                     }
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: true))
-                .onChange(of: selectedCategory) { visibleCount = Self.pageSize }
+                .onChange(of: selectedCategory) {
+                    visibleCount = Self.pageSize
+                    if isSuggestedCategory && suggestionsGenerated { generateSuggestions() }
+                }
                 .onChange(of: searchText) { visibleCount = Self.pageSize }
             }
         }
     }
 
-    @ViewBuilder
     private func catalogToggle(for entry: CatalogEntry) -> some View {
         let isMonitored = monitoredIds.contains(entry.id)
         let isIncluded = manager.providers.contains { $0.covers(Provider(from: entry)) }
-        HStack {
-            Toggle(isOn: Binding(
-                get: { isMonitored || isIncluded },
-                set: { newValue in
-                    if newValue {
-                        manager.addProvider(Provider(from: entry))
-                        logger.info("Added from catalog: \(entry.name)")
-                    } else if let provider = manager.providers.first(where: { $0.catalogEntryId == entry.id }) {
-                        if provider.awsScope == .everywhere {
-                            manager.removeAllOfAWS(provider)
-                        } else {
-                            manager.removeProvider(provider)
-                        }
-                        logger.info("Removed from catalog: \(entry.name)")
+        let detail = entry.awsSummary(monitored: manager.providers, matching: searchText) ?? URL(string: entry.baseURL)?.host
+        let isOn = Binding(
+            get: { isMonitored || isIncluded },
+            set: { newValue in
+                if newValue {
+                    manager.addProvider(Provider(from: entry))
+                    logger.info("Added from catalog: \(entry.name)")
+                } else if let provider = manager.providers.first(where: { $0.catalogEntryId == entry.id }) {
+                    if provider.awsScope == .everywhere {
+                        manager.removeAllOfAWS(provider)
+                    } else {
+                        manager.removeProvider(provider)
                     }
+                    logger.info("Removed from catalog: \(entry.name)")
                 }
-            )) {
+            }
+        )
+        return Toggle(isOn: isOn) {
+            HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.name)
                         .font(.body)
                         .foregroundStyle(isIncluded ? Color.secondaryText : .primary)
-                    if let detail = entry.awsSummary(monitored: manager.providers, matching: searchText) ?? URL(string: entry.baseURL)?.host {
+                    if let detail {
                         Text(detail)
                             .font(.caption)
                             .foregroundStyle(.secondaryText)
                     }
                 }
+                Spacer()
+                if selectedCategory == nil {
+                    Text(entry.category)
+                        .font(.caption)
+                        .foregroundStyle(.secondaryText)
+                }
             }
-            .toggleStyle(.checkbox)
-            .disabled(isIncluded)
-            .accessibilityIdentifier("catalog-toggle-\(entry.id)")
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .toggleStyle(.checkbox)
+        .accessibilityLabel([entry.name, detail].compactMap(\.self).joined(separator: ", "))
+        .accessibilityCustomContent("Category", entry.category)
+        .accessibilityIdentifier("catalog-toggle-\(entry.id)")
+        // The accent colour, because the grey of the panel's rows looks like one of
+        // this list's stripes. The stripes reach 6 pt past the row, where clicks don't arrive.
+        .modifier(CheckboxRow(isOn: isOn, highlight: .accentColor.opacity(0.15), base: Color(nsColor: .textBackgroundColor), inset: -6))
+        .disabled(isIncluded)
+        .modifier(IgnoresActivationClicks())
+        .listRowInsets(EdgeInsets())
+    }
+}
 
-            Spacer()
-
-            if selectedCategory == nil {
-                Text(entry.category)
-                    .font(.caption)
-                    .foregroundStyle(.secondaryText)
-            }
+/// A click that only brings the window to the front does nothing else. Without
+/// this it would also toggle a row, and unticking loses a service's settings.
+private struct IgnoresActivationClicks: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content.allowsWindowActivationEvents(false)
+        } else {
+            content
         }
     }
 }

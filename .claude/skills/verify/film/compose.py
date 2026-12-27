@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-SPEED, FPS, SCALE = 1.5, 30, 2
+FPS, SCALE = 30, 2
 PANE_W, PANE_H, MARGIN, HEADER, FOOTER = 920, 1140, 40, 84, 110
 WIDTH, HEIGHT = 2 * PANE_W + 3 * MARGIN, HEADER + PANE_H + FOOTER
 COLOURS = {  # background, text, quiet text
@@ -23,16 +23,16 @@ COLOURS = {  # background, text, quiet text
 
 
 def scenes(take):
-    """[(start, end, crop, caption)] in seconds from the start of the recording."""
+    """[(start, end, crop, caption, speed)], in seconds from the start of the recording."""
     log = take.with_suffix(".log").read_text()
     zero = float(re.search(r"^START ([\d.]+)", log, re.M)[1])
     found = []
     for line in log.splitlines():
         kind, *rest = line.split("\t")
         if kind == "SCENE":
-            start, crop, caption = rest
+            start, crop, caption, speed = rest
         elif kind == "END":
-            found.append((float(start) - zero, float(rest[0]) - zero, [int(n) for n in crop.split(",")], caption))
+            found.append((float(start) - zero, float(rest[0]) - zero, [int(n) for n in crop.split(",")], caption, float(speed)))
     return found
 
 
@@ -46,12 +46,13 @@ def font(weight):
 def render(before, after, shot_before, shot_after, look, folder, name):
     background, text, quiet = COLOURS[look]
     x, y, w, h = (SCALE * n for n in shot_after[2])
-    seconds = max(end - start for start, end, *_ in (shot_before, shot_after)) / SPEED
+    speed = shot_after[4]
+    seconds = max(end - start for start, end, *_ in (shot_before, shot_after)) / speed
     graph = []
     for i, (start, end, *_) in enumerate((shot_before, shot_after)):
         graph.append(
-            f"[{i}:v]fps={FPS},tpad=stop_mode=clone:stop_duration=120,trim=start={start}:end={end},"
-            f"setpts=(PTS-STARTPTS)/{SPEED},crop={w}:{h}:{x}:{y},"
+            f"[{i}:v]fps=60,tpad=stop_mode=clone:stop_duration=120,trim=start={start}:end={end},"
+            f"setpts=(PTS-STARTPTS)/{speed},crop={w}:{h}:{x}:{y},"
             f"scale={PANE_W}:{PANE_H}:force_original_aspect_ratio=decrease:flags=lanczos,"
             f"pad={PANE_W}:{PANE_H}:(ow-iw)/2:0:{background},"
             f"fps={FPS},tpad=stop_mode=clone:stop_duration=120,trim=duration={seconds}[side{i}]")

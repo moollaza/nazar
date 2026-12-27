@@ -22,24 +22,29 @@ setup() {
   for _ in $(seq 40); do grep -q 'px=' "$BIN/display.log" && break; sleep 0.25; done
   grep '^1 0 0 1200 760 px=2400' "$BIN/display.log" || { echo "no 2x display:"; cat "$BIN/display.log"; exit 1; }
   defaults write -g AppleShowScrollBars -string WhenScrolling
+  # GitHub's Macs have Reduce Motion on, which replaces the slides with a fade.
+  defaults write com.apple.universalaccess reduceMotion -bool false
   "$N" build
 }
 
 # --- What a film script can call. ---
 
 # ax <cmd> [args]: one step. A failed step is logged and filming goes on.
+# After a click, CLICKED is when the mouse button was released.
 ax() {
   local out
-  if out=$("$N" ax "$@" 2>&1); then echo "  ax $*" >> "$LOG"
+  if out=$("$N" ax "$@" 2>&1); then echo "  ax $*" >> "$LOG"; [[ "$1" != click ]] || CLICKED=${out##* at }
   else echo "MISS ax $*: $(tail -1 <<< "$out" | cut -c1-200)" | tee -a "$LOG"; fi
 }
 # ticked <label> <0|1>: whether a checkbox is off or on.
 ticked() { [[ $("$N" ax find "$1" 2> /dev/null) == *"\"$2\""* ]]; }
 has() { "$N" ax wait "$@" --timeout 1 > /dev/null 2>&1; }
 
-# scene <crop> <caption>: everything until the next scene or end_scene is one captioned shot.
+# scene <crop> <caption> [speed]: everything until the next scene or end_scene is one captioned shot.
 # Crops are x,y,w,h in points on the 1200x760 display. They fit the panel under the
 # menu bar icon, the icon and its tooltip, the right side of Settings, and a sheet on it.
+# The default speed is 1.5 times real time; 0.1 shows an animation 10 times slower.
+# `AT=$CLICKED scene …` starts the shot at the last click, so that both versions line up.
 scene() {
   local crop=$1
   case "$1" in
@@ -50,7 +55,7 @@ scene() {
   esac
   end_scene
   CAPTION=$2
-  mark SCENE "$crop" "$CAPTION"
+  mark SCENE "$crop" "$CAPTION" "${3:-1.5}"
 }
 # end_scene: leave out what happens until the next scene.
 end_scene() {
@@ -61,7 +66,7 @@ end_scene() {
 }
 mark() {
   local IFS=$'\t'
-  printf '%s\t%s\t%s\n' "$1" "$(perl -MTime::HiRes=time -e 'printf "%.2f", time')" "${*:2}" >> "$LOG"
+  printf '%s\t%s\t%s\n' "$1" "${AT:-$(perl -MTime::HiRes=time -e 'printf "%.2f", time')}" "${*:2}" >> "$LOG"
 }
 
 open_panel() { has "Settings and more" || ax statusitem; ax wait "Settings and more"; }
@@ -83,7 +88,7 @@ shoot() {
   [[ "$film" =~ ^[a-z0-9-]+$ && -f "$HERE/films/$film.sh" ]] || { echo "no film '$film' in $HERE/films" >&2; exit 1; }
   case "$look" in light) ;; dark) dark=true ;; *) echo "look is light or dark, not '$look'" >&2; exit 1 ;; esac
   mkdir -p "$out"
-  TAKE="$out/$film-$look"; LOG="$TAKE.log"; CAPTION=""
+  TAKE="$out/$film-$look"; LOG="$TAKE.log"; CAPTION=""; CLICKED=""
   : > "$LOG"; : > "$TAKE.txt"
   export AX_SLOW=1
   # A film defines `film`, and `prepare` if something must happen before the camera is on.

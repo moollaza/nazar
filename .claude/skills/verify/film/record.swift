@@ -23,7 +23,7 @@ Task {
         let mode = CGDisplayCopyDisplayMode(display.displayID)
         c.width = mode?.pixelWidth ?? display.width * 2
         c.height = mode?.pixelHeight ?? display.height * 2
-        c.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+        c.minimumFrameInterval = CMTime(value: 1, timescale: 60)
         c.showsCursor = true
         c.showMouseClicks = true
         let s = SCStream(filter: SCContentFilter(display: display, excludingWindows: []), configuration: c, delegate: recorder)

@@ -148,7 +148,7 @@ The branch must contain `preview.yml`. If it was cut before that file was on `ma
 | `base` | What "before" shows. By default, the commit where the branch left `main`. |
 | `with` | Other PR branches to merge in, for one test copy of several PRs. A conflict fails the run and names the files. |
 
-**Pick or write the film.** Film only what the PR changes, in under a minute. Reuse a film when it shows the change, or add one to `film/films/`: a `film` function made of `scene <crop> "<caption>"` lines and `ax` steps, with `end_scene` before steps to leave out, and a `prepare` function for setup that stays out of the video. Both versions run the same film, so write captions that are true of both. A step that fails in the new version fails the run. In the old version it is logged as `MISS` in `film-before`, because the control may not exist there.
+**Pick or write the film.** Film only what the PR changes, in under a minute. Reuse a film when it shows the change, or add one to `film/films/`: a `film` function made of `scene <crop> "<caption>" [speed]` lines (a speed of `0.1` shows an animation 10 times slower) and `ax` steps, with `end_scene` before steps to leave out, and a `prepare` function for setup that stays out of the video. Both versions run the same film, so write captions that are true of both. A step that fails in the new version fails the run. In the old version it is logged as `MISS` in `film-before`, because the control may not exist there.
 
 **Check the video before you share it.** Look at a frame from each scene (`ffmpeg -ss <s> -i <video> -frames:v 1 frame.png`), and compare the `.txt` files in `film-before` and `film-after`: they hold the words each scene had on screen.
 

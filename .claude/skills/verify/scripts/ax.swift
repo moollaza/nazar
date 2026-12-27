@@ -139,6 +139,9 @@ func movePointer(to end: CGPoint) {
     post(end)
 }
 
+/// When the last click was released, in seconds since 1970.
+var clickedAt = 0.0
+
 func mouse(_ point: CGPoint, right: Bool) {
     let down: CGEventType = right ? .rightMouseDown : .leftMouseDown
     let up: CGEventType = right ? .rightMouseUp : .leftMouseUp
@@ -154,6 +157,7 @@ func mouse(_ point: CGPoint, right: Bool) {
     usleep(slow ? 350_000 : 200_000)
     post(down)
     usleep(50_000)
+    clickedAt = Date().timeIntervalSince1970
     post(up)
 }
 
@@ -356,7 +360,7 @@ case "focus":
 case "click", "rightclick":
     let el = requireElement(args)
     clickCenter(el, pid: pid_t(args[2])!, right: args[1] == "rightclick")
-    print("\(args[1]) \(describe(el))")
+    print("\(args[1]) \(describe(el)) at \(clickedAt)")
 
 case "hover", "scroll":
     let el = requireElement(args)

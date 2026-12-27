@@ -101,6 +101,8 @@ struct DashboardView: View {
                 .transition(reduceMotion ? .opacity : .move(edge: .trailing))
             } else {
                 dashboardContent
+                    // Without this, the footer's `ViewThatFits` text shows at its final place at once.
+                    .geometryGroup()
                     .transition(reduceMotion ? .opacity : .move(edge: .leading))
             }
         }

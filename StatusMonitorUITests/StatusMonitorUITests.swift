@@ -511,6 +511,14 @@ final class JourneyUITests: XCTestCase {
         XCTAssertTrue(stop.waitForExistence(timeout: 5), "Clicking Ignored should open it")
         stop.click()
         XCTAssertTrue(ignore.waitForExistence(timeout: 5), "Stop Ignoring should bring it back")
+
+        ignore.click()
+        XCTAssertTrue(ignored.waitForExistence(timeout: 5))
+        XCTAssertFalse(stop.exists, "A new Ignored list should start closed")
+        // The space above the button toggles the row too, once per click.
+        ignored.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 2)).click()
+        XCTAssertTrue(stop.waitForExistence(timeout: 5), "The space around Ignored should open it")
+        XCTAssertFalse(stop.waitForNonExistence(timeout: 2), "One click should toggle once")
     }
 
     func testAnIgnoredIncidentThatChangesIsMarkedUntilItsListIsShown() {

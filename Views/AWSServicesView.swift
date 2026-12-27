@@ -19,8 +19,13 @@ struct AWSServicesSection: View {
         case .loaded:
             let results = search.results(in: board)
             Section {
-                rows(results)
-                if results.isEmpty { message(emptyText) }
+                if results.isEmpty {
+                    message(emptyText)
+                } else {
+                    ListEdgeSpace()
+                    rows(results)
+                    ListEdgeSpace()
+                }
             } header: {
                 header(results)
             }

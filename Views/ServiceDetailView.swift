@@ -48,13 +48,6 @@ struct ServiceDetailView: View {
         return result
     }
 
-    /// Such as " · 1 ignored, 2 auto-ignored".
-    private var ignoredSummary: String {
-        let user = snapshot.userIgnoredCount, auto = snapshot.autoIgnoredIds.count
-        let parts = [user > 0 ? "\(user) ignored" : nil, auto > 0 ? "\(auto) auto-ignored" : nil].compactMap { $0 }
-        return parts.isEmpty ? "" : " · " + parts.joined(separator: ", ")
-    }
-
     private var ignoredSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             IgnoredHeader(count: snapshot.ignoredIncidents.count, newCount: snapshot.newUpdateIds.count, isOpen: $showsIgnored)
@@ -97,21 +90,7 @@ struct ServiceDetailView: View {
     private var activeSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Active Incidents")
-                    .font(.caption2)
-                    .foregroundStyle(.secondaryText)
-                    .textCase(.uppercase)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 4)
-
-                if snapshot.activeIncidents.isEmpty {
-                    Text("No active incidents")
-                        .font(.caption)
-                        .foregroundStyle(.secondaryText)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
-                }
+                SectionHeader(title: "Active Incidents")
                 incidentRows(snapshot.activeIncidents, ignored: false)
             }
             .padding(.bottom, 4)
@@ -175,6 +154,7 @@ struct ServiceDetailView: View {
                 HStack(spacing: 8) {
                     Text(snapshot.name)
                         .font(.system(.headline))
+                        .accessibilityAddTraits(.isHeader)
 
                     Spacer()
 
@@ -185,13 +165,7 @@ struct ServiceDetailView: View {
                             .foregroundStyle(.secondaryText)
                     }
                 }
-
-                TimelineView(.periodic(from: .now, by: 30)) { context in
-                    Text((snapshot.lastUpdated.map { "Updated \(coarseTimeAgo($0, now: context.date))" } ?? "Never updated")
-                         + ignoredSummary)
-                        .font(.caption2)
-                        .foregroundStyle(.secondaryText)
-                }
+                .padding(.top, 6)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -199,7 +173,7 @@ struct ServiceDetailView: View {
             Divider()
 
             // One outer ScrollView wraps incidents + component list so the
-            // header (back button, title, timestamp) stays pinned and nothing
+            // header (back button, title, status) stays pinned and nothing
             // can grow offscreen. Previously the incidents section had no
             // scroll container, so services with many in-progress maintenance
             // items (e.g. Zoom) pushed the back button off the panel and
@@ -207,7 +181,7 @@ struct ServiceDetailView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                     // Active incidents, then the ignored ones, closed until asked for
-                    if snapshot.hasActiveIncidents || !snapshot.ignoredIncidents.isEmpty {
+                    if snapshot.hasActiveIncidents {
                         activeSection
                     }
                     if !snapshot.ignoredIncidents.isEmpty {
@@ -215,7 +189,7 @@ struct ServiceDetailView: View {
                     }
 
                     // Search + filter bar
-                    if let awsBoard, snapshot.unreadableError == nil {
+                    if let awsBoard, snapshot.hasReading {
                         AWSServicesSection(board: awsBoard, search: $awsSearch, pinnedRegion: pinnedRegion)
                     } else if !snapshot.components.isEmpty {
                         DetailFilterBar(prompt: "Filter components…", text: $searchText, filter: $statusFilter)
@@ -239,6 +213,7 @@ struct ServiceDetailView: View {
                             .frame(maxWidth: .infinity, minHeight: 60)
                             .padding(.vertical, 16)
                         } else {
+                            ListEdgeSpace()
                             ForEach(components) { comp in
                                 HStack(spacing: 8) {
                                     Circle()
@@ -254,6 +229,7 @@ struct ServiceDetailView: View {
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 5)
                             }
+                            ListEdgeSpace()
                         }
                     } else if let error = snapshot.unreadableError {
                         VStack(spacing: 4) {
@@ -287,6 +263,18 @@ struct ServiceDetailView: View {
             }
             .coordinateSpace(.named(AWSVisibleRow.space))
             .onPreferenceChange(AWSVisibleRow.Key.self) { pinnedRegion = AWSPinnedRegion($0) }
+
+            Divider()
+
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                Text(Self.updatedText(snapshot.lastUpdated, lastCheckFailed: snapshot.error != nil, now: context.date))
+                    .font(.caption2)
+                    .foregroundStyle(.secondaryText)
+                    .accessibilityIdentifier("detail-updated")
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
         }
         .onAppear {
             if !hasSetDefaultFilter {
@@ -302,6 +290,9 @@ struct ServiceDetailView: View {
             awsSearch = AWSServiceSearch()
             hasSetDefaultFilter = true
         }
+        .onChange(of: snapshot.ignoredIncidents.isEmpty) { _, isEmpty in
+            if isEmpty { showsIgnored = false }
+        }
         .onChange(of: awsBoard?.regionsThatOpen ?? []) { old, _ in
             if let awsBoard { awsSearch.keepOpen(old, in: awsBoard) }
         }
@@ -315,6 +306,11 @@ struct ServiceDetailView: View {
             // An update that arrives while the panel is closed hasn't been seen.
             if note.object is FloatingPanel { showsIgnored = false }
         }
+    }
+
+    static func updatedText(_ lastUpdated: Date?, lastCheckFailed: Bool, now: Date) -> String {
+        guard let lastUpdated else { return "Never updated" }
+        return "\(lastCheckFailed ? "Last updated" : "Updated") \(coarseTimeAgo(lastUpdated, now: now))"
     }
 
     private struct IgnoredList: Equatable {
@@ -346,8 +342,13 @@ struct DetailFilterBar: View {
             .labelsHidden()
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.vertical, 4)
     }
+}
+
+/// Room between a list's first or last row and the divider next to it.
+struct ListEdgeSpace: View {
+    var body: some View { Color.clear.frame(height: 4) }
 }
 
 // MARK: - Collapsible Incident Row
@@ -588,14 +589,15 @@ private struct IgnoredHeader: View {
 
     private var showsNewUpdate: Bool { newCount > 0 && !isOpen }
 
+    private func toggle() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { isOpen.toggle() }
+    }
+
     var body: some View {
-        Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { isOpen.toggle() }
-        } label: {
+        Button(action: toggle) {
             HStack(spacing: 6) {
                 Text("Ignored Incidents (\(count))")
-                    .font(.caption2)
-                    .textCase(.uppercase)
+                    .font(.caption)
                 if showsNewUpdate { NewUpdateLabel(count: newCount) }
                 Spacer()
                 Image(systemName: "chevron.down")
@@ -604,17 +606,19 @@ private struct IgnoredHeader: View {
             }
             .foregroundStyle(.secondaryText)
             .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // Outside the button, so its focus ring clears the panel's edges.
-        .padding(.horizontal, 4)
-        .background(isHovered ? Color(nsColor: .quaternarySystemFill) : .clear)
-        .onHover { isHovered = $0 }
         .accessibilityLabel("Ignored Incidents, \(count)")
         .accessibilityValue(isOpen ? "Expanded" : !showsNewUpdate ? "Collapsed" : newCount == 1 ? "Collapsed, new update" : "Collapsed, new updates")
         .accessibilityIdentifier("ignored-incidents")
+        // Outside the button, so its focus ring clears the panel's edges.
+        .padding(4)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: toggle)
+        .background(isHovered ? Color(nsColor: .quaternarySystemFill) : .clear)
+        .onHover { isHovered = $0 }
     }
 }
 

@@ -667,9 +667,10 @@ struct OnboardingPicker: View {
         _ title: String, note: String?, @ViewBuilder trailing: () -> Trailing
     ) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(title.uppercased())
-                .font(.caption.weight(.semibold))
+            Text(title)
+                .font(.caption)
                 .foregroundStyle(.secondaryText)
+                .accessibilityAddTraits(.isHeader)
             if let note {
                 Text("· \(note)")
                     .font(.caption)
@@ -723,9 +724,8 @@ struct SectionHeader: View {
 
     var body: some View {
         HStack {
-            Text(title.uppercased())
-                .font(.system(size: 10, weight: .semibold))
-                .tracking(0.5)
+            Text(title)
+                .font(.caption)
             Spacer()
         }
         .foregroundStyle(.secondaryText)

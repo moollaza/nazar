@@ -14,9 +14,9 @@ Nazar lives in the menu bar. Clicking its icon opens a floating panel listing th
 - `dash-issues` `Show issues only` hides healthy services and says `No issues right now.` when there are none. **[scripted]**
 - `dash-sort` `Sort` offers `Status (Issues First)` and `Name (A–Z)`. **[scripted]**
 - `dash-remove` right-click > `Remove <Name>…` asks in the footer before it removes the service. **[scripted]**
-- `dash-detail` clicking a row opens its detail view (`detail-view-status-page`, and `detail-filter` when the page has components); `detail-back` returns. **[scripted]**
+- `dash-detail` clicking a row opens its detail view (`detail-view-status-page`, and `detail-filter` when the page has components); `detail-back` returns. The footer says when the page was last read (`detail-updated`): `Updated …`, `Last updated …` after a failed check, or `Never updated`. **[scripted]**
 - `dash-detail-filter` typing in `detail-filter` narrows the components, and Escape clears it. `Issues Only` is preselected when something is wrong. **[scripted]**, except the preselection
-- `dash-ignore` an open incident has an `Ignore` button (`incident-ignore`). Ignored incidents move to `Ignored Incidents` (`ignored-incidents`) and stop counting.
+- `dash-ignore` an open incident has an `Ignore` button (`incident-ignore`). Ignored incidents move to `Ignored Incidents` (`ignored-incidents`) and stop counting. **[scripted]**
 - `dash-refresh` `Settings and more` > `Refresh Now` (or Cmd-R while the panel is open) polls again. **[scripted]**, except Cmd-R
 - `dash-reopen` opening Nazar again from Finder, Spotlight, or Launchpad shows the panel. **[scripted]**
 - `dash-about` `About Nazar` in the icon's right-click menu shows the version. **[scripted]**
@@ -48,7 +48,7 @@ Preconditions:
 - **Issues only and sort.** Right after `Reset to Operational`, `ax press "Show issues only"` shows `No issues right now.`; `ax press "Show all services"` brings the rows back. Run `ax press "Sort"`, `ax press "Name (A–Z)"`, `ax wait "Sorted by name (A–Z)"`.
 - **Detail.** Run `ax click "service-row-github"`. `ax wait "detail-view-status-page"` passes. `shot dash-detail`. `ax press "detail-back"` returns to the list.
 - **Refresh.** Run `ax press "Settings and more"`, then `ax press "Refresh Now"`. `log "Manual refresh triggered"` shows a new line. Cmd-R polls too, but writes no line.
-- **Ignore.** Needs a service with an open incident; `Simulate` does not make one. Pick one from the audit's or the panel's current issues, open it, and run `ax press incident-ignore`. `ax wait ignored-incidents` passes. With no open incident anywhere, report it as not verified.
+- **Ignore.** Needs a service with an open incident; `Simulate Major Outage` makes one. Open the service and run `ax press incident-ignore`. `ax wait ignored-incidents` passes. Press it, and `ax wait incident-stop-ignoring` passes.
 
 ## Gotchas
 

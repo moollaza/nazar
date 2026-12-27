@@ -273,6 +273,99 @@ final class JourneyUITests: XCTestCase {
         return app
     }
 
+    /// Clicks in the parts of a checkbox row that its text doesn't cover. Each
+    /// must toggle the row once.
+    private func clickEmptySpace(around checkbox: XCUIElement) {
+        let size = checkbox.frame.size
+        let points: KeyValuePairs = [
+            "right end": CGVector(dx: size.width - 1, dy: 2),
+            "middle": CGVector(dx: size.width * 0.6, dy: size.height / 2),
+            "space below the box": CGVector(dx: 6, dy: size.height - 1),
+        ]
+        for (place, point) in points {
+            let before = checkbox.value as? Int
+            checkbox.coordinate(withNormalizedOffset: .zero).withOffset(point).click()
+            let toggled = NSPredicate(format: "value == %d", before == 1 ? 0 : 1)
+            XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: toggled, evaluatedWith: checkbox)], timeout: 3), .completed,
+                           "A click at the \(place) should toggle the row")
+        }
+    }
+
+    private func searchCatalog(for text: String, in app: XCUIApplication) -> XCUIElement {
+        let settings = app.windows["Nazar Settings"]
+        let search = settings.textFields["catalog-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.click()
+        search.typeText(text)
+        return settings
+    }
+
+    func testCatalogRowTogglesFromItsEmptySpace() {
+        let settings = searchCatalog(for: "GitHub", in: launch(["-UITestOpenSettingsAt", "Catalog"]))
+        let checkbox = settings.checkBoxes["catalog-toggle-github"]
+        XCTAssertTrue(checkbox.waitForExistence(timeout: 5))
+        XCTAssertTrue(checkbox.label.hasPrefix("GitHub, "), "VoiceOver should read the name and address, got '\(checkbox.label)'")
+        clickEmptySpace(around: checkbox)
+    }
+
+    func testIncludedCatalogRowIgnoresClicks() {
+        let settings = searchCatalog(for: "aws", in: launch(["-UITestOpenSettingsAt", "Catalog"]))
+        let all = settings.checkBoxes["catalog-toggle-aws"], europe = settings.checkBoxes["catalog-toggle-aws-eu"]
+        XCTAssertTrue(all.waitForExistence(timeout: 5))
+        all.click()
+        XCTAssertFalse(europe.isEnabled)
+        europe.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).click()
+        XCTAssertEqual(europe.value as? Int, 1, "All of AWS still includes the area")
+        XCTAssertEqual(all.value as? Int, 1)
+    }
+
+    func testTickedSuggestionStaysInTheList() throws {
+        let app = launch(["-UITestOpenSettingsAt", "Catalog"])
+        let settings = app.windows["Nazar Settings"]
+        XCTAssertTrue(settings.popUpButtons.firstMatch.waitForExistence(timeout: 5))
+        settings.popUpButtons.firstMatch.click()
+        app.menuItems["Suggested for You"].firstMatch.click()
+        settings.buttons["Scan Apps"].click()
+        XCTAssertTrue(settings.buttons["Rescan"].waitForExistence(timeout: 5))
+        let first = settings.checkBoxes.firstMatch
+        try XCTSkipUnless(first.exists, "No installed app matches the catalog")
+        let id = first.identifier
+        first.click()
+        XCTAssertEqual(settings.checkBoxes[id].value as? Int, 1, "The ticked service should stay where it was")
+        settings.buttons["Rescan"].click()
+        XCTAssertTrue(settings.checkBoxes[id].waitForNonExistence(timeout: 5), "Rescan should leave out monitored services")
+    }
+
+    func testClickThatBringsSettingsToTheFrontDoesNotToggleACatalogRow() throws {
+        guard #available(macOS 15, *) else { throw XCTSkip("Needs allowsWindowActivationEvents") }
+        let app = launch(["-UITestOpenSettingsAt", "Catalog"])
+        let settings = searchCatalog(for: "GitHub", in: app)
+        let checkbox = settings.checkBoxes["catalog-toggle-github"]
+        XCTAssertTrue(checkbox.waitForExistence(timeout: 5))
+        let box = CGPoint(x: checkbox.frame.minX + 7, y: checkbox.frame.minY + 12)
+
+        // `checkbox.click()` would activate the app first, so click the same
+        // point of the screen through Finder.
+        let finder = XCUIApplication(bundleIdentifier: "com.apple.finder")
+        finder.activate()
+        XCTAssertTrue(finder.wait(for: .runningForeground, timeout: 5))
+        finder.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: box.x - finder.frame.minX, dy: box.y - finder.frame.minY)).click()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), "The click should bring Settings to the front")
+        // A toggle would show a moment after the window comes forward.
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(checkbox.value as? Int, 0, "The click that activates the window should not add the service")
+        checkbox.click()
+        XCTAssertEqual(checkbox.value as? Int, 1)
+    }
+
+    func testFirstRunRowTogglesFromItsEmptySpace() {
+        let app = launch(["-UITestFirstRun"])
+        let checkbox = app.checkBoxes["OpenAI"]
+        XCTAssertTrue(checkbox.waitForExistence(timeout: 5))
+        clickEmptySpace(around: checkbox)
+    }
+
     func testAllOfAWSReplacesItsAreasAndUntickingItBringsThemBack() {
         let app = launch(["-UITestOpenSettingsAt", "Catalog"])
         let settings = app.windows["Nazar Settings"]

@@ -4,7 +4,7 @@ Nazar lives in the menu bar. Clicking its icon opens a floating panel listing th
 
 ## Sub-features
 
-- `dash-onboarding` the panel opens by itself on first launch with `Welcome to Nazar` and a checkbox per suggested service. **[scripted]**
+- `dash-onboarding` the panel opens by itself on first launch with `Welcome to Nazar` and a checkbox per suggested service. A click anywhere on a row toggles it, and the row under the pointer turns grey. **[scripted]**, except the row clicks
 - `dash-pick` checking services and pressing `Watch <N> Services` adds them and shows the list. Services that match installed apps start checked. **[scripted]**, except the preselection
 - `dash-browse` `Browse all <N>+ services` (`onboarding-browse`) opens `Nazar Settings` on the Catalog tab and closes the panel. Driven by the `dash-onboarding` journey.
 - `dash-toggle` a left click on the menu bar icon opens the panel, and a second click or Escape closes it. **[scripted]**
@@ -16,7 +16,7 @@ Nazar lives in the menu bar. Clicking its icon opens a floating panel listing th
 - `dash-remove` right-click > `Remove <Name>…` asks in the footer before it removes the service. **[scripted]**
 - `dash-detail` clicking a row opens its detail view (`detail-view-status-page`, and `detail-filter` when the page has components); `detail-back` returns. The footer says when the page was last read (`detail-updated`): `Updated …`, `Last updated …` after a failed check, or `Never updated`. **[scripted]**
 - `dash-detail-filter` typing in `detail-filter` narrows the components, and Escape clears it. `Issues Only` is preselected when something is wrong. **[scripted]**, except the preselection
-- `dash-ignore` an open incident has an `Ignore` button (`incident-ignore`). Ignored incidents move to `Ignored Incidents` (`ignored-incidents`) and stop counting. **[scripted]**
+- `dash-ignore` an open incident has an `Ignore` button (`incident-ignore`), which shows the pointing hand, as `Stop Ignoring` does. Ignored incidents move to `Ignored Incidents` (`ignored-incidents`) and stop counting. **[scripted]**
 - `dash-refresh` `Settings and more` > `Refresh Now` (or Cmd-R while the panel is open) polls again. **[scripted]**, except Cmd-R
 - `dash-reopen` opening Nazar again from Finder, Spotlight, or Launchpad shows the panel. **[scripted]**
 - `dash-about` `About Nazar` in the icon's right-click menu shows the version. **[scripted]**

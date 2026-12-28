@@ -32,8 +32,9 @@ Preconditions:
 
 ## Gotchas
 
-- Simulation only edits the in-memory snapshot. The next real poll (default interval) overwrites it, and can post a recovery notification of its own, so check right after simulating.
+- Simulation only edits the in-memory snapshot. The next real poll overwrites it, and can post a recovery notification of its own. A new service is polled every minute, so set its interval to `15m` first (Settings > `Services` > `1m`).
 - Simulated changes do not go through backoff or the real parser. They prove the alert path, not that a real incident is detected. Parser coverage lives in `StatusMonitorTests`.
 - Release builds do not have the simulate items.
+- After `Simulate…`, Nazar is in front, so macOS asks it before it shows the banner. When that takes too long, macOS files the notification in its history and shows no banner: simulate again. The app logs nothing about it.
 - `ax notice` presses the first notification that contains the text, whichever app posted it.
 - Right after a right-click menu closes, Escape can go to the menu. Wait for the row to change before you press it.

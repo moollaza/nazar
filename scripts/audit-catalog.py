@@ -129,9 +129,17 @@ def aws_services_problem(services, events):
             return f"AWS region {region} is in {s['locale']}, not {area}: update AWSRegion.area"
         if region not in named:
             return f"AWS region {region} ({s.get('region_name')}) has no name in AWSRegion.names"
-    if not isinstance(events, list) or not all({"service", "impacted_services"} <= e.keys() for e in events):
+    if not isinstance(events, list) or not all(
+        "service" in e and ("impacted_services" in e or "status" in e) for e in events
+    ):
         return "AWS current events have a new shape"
-    if not all(i.get("current") in ("0", "1", "2", "3") for e in events for i in e["impacted_services"].values()):
+    # An event about one service has no impacted_services, only its own level.
+    levels = [
+        level
+        for e in events
+        for level in ([i.get("current") for i in e["impacted_services"].values()] if "impacted_services" in e else [e["status"]])
+    ]
+    if not all(level in ("0", "1", "2", "3") for level in levels):
         return "AWS current events have a new level"
     return None
 

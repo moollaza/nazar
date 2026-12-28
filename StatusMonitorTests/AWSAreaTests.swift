@@ -720,6 +720,32 @@ final class AWSAreaTests: XCTestCase {
         XCTAssertEqual(ignored?.rows.map(\.status), [.unknown, .unknown], "Ignoring it doesn't make them operational")
     }
 
+    func testAnEventAboutOneServiceHasNoListOfServices() async {
+        StubURLProtocol.register(url: AWSStatus.servicesURL, response: (services, 200))
+        StubURLProtocol.register(url: AWSStatus.currentEventsURL, response: (Data(#"""
+        [{"service": "connect-eu-central-1", "status": "0"},
+         {"service": "ec2-us-east-1", "status": "2"},
+         {"service": "multipleservices-me-south-1", "status": "3", "impacted_services": {"s3-me-south-1": {"current": "3"}}}]
+        """#.utf8), 200))
+        watch("aws-na", "aws-me")
+        await poll([virginia, bahrain])
+        await waitForServices { !manager.awsServices.affected.isEmpty }
+        XCTAssertEqual(board("aws-na").regions.first?.label, "Degraded · 1 of 2")
+        XCTAssertEqual(board("aws-na").regions.first?.rows.map(\.status), [.degradedPerformance, .operational])
+        XCTAssertEqual(board("aws-me").regions.first?.label, "Partial Outage · 1 of 2", "It doesn't hide what other events affect")
+    }
+
+    func testSeveralServicesWithoutAListStayUnknown() async {
+        StubURLProtocol.register(url: AWSStatus.servicesURL, response: (services, 200))
+        StubURLProtocol.register(url: AWSStatus.currentEventsURL, response: (Data(#"""
+        [{"service": "multipleservices-me-south-1", "status": "3"}, {"service": "ec2-us-east-1", "status": "2"}]
+        """#.utf8), 200))
+        watch("aws-me")
+        await poll([bahrain])
+        await waitForServices { !manager.awsServices.affected.isEmpty }
+        XCTAssertEqual(board("aws-me").regions.first?.rows.map(\.status), [.unknown, .unknown])
+    }
+
     func testAnotherShapeOfServiceListFails() {
         XCTAssertThrowsError(try AWSService.decodeList(Data(#"{"services": []}"#.utf8)))
         XCTAssertThrowsError(try AWSCurrentEvent.decodeList(Data(#"[{"service": "x"}]"#.utf8)))

@@ -720,6 +720,64 @@ final class StatusManagerPollTests: XCTestCase {
         XCTAssertNil(manager.recovery.recoverySeenAt[provider.id])
     }
 
+    func testAllClearLastsUntilTheUserHasSeenTheRecovery() async {
+        let url = URL(string: "https://status.example.com/api/v2/summary.json")!
+        var clock = Date(timeIntervalSince1970: 1_800_000_000)
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy(), defaults: freshDefaults(), now: { clock })
+        let provider = Provider(name: "R", baseURL: "https://status.example.com")
+        manager.providers = [provider]
+
+        StubURLProtocol.register(url: url, response: (operationalJSON, 200))
+        await manager.poll(provider: provider)
+        XCTAssertNil(manager.allClear, "Nothing recovered")
+
+        await recover(manager, provider, url: url)
+        let recoveredAt = clock
+        clock = recoveredAt.addingTimeInterval(3600)
+        XCTAssertEqual(manager.allClear, recoveredAt)
+
+        manager.markRecoveriesSeen()
+        XCTAssertEqual(manager.allClear, recoveredAt, "Opening the panel marks it as seen before the panel can show it")
+        clock = clock.addingTimeInterval(RecoveryTracker.firstLook)
+        XCTAssertNil(manager.allClear)
+    }
+
+    func testOnlyARecoveryGivesTheAllClear() async {
+        let brokenURL = URL(string: "https://broken.example.com/api/v2/summary.json")!
+        let url = URL(string: "https://status.example.com/api/v2/summary.json")!
+        let broken = Provider(name: "Broken", baseURL: "https://broken.example.com")
+        let provider = Provider(name: "R", baseURL: "https://status.example.com")
+        func manager() async -> StatusManager {
+            let manager = StatusManager(session: makeSession(), notifier: NotificationSpy(), defaults: freshDefaults())
+            manager.providers = [broken, provider]
+            StubURLProtocol.register(url: brokenURL, response: (majorOutageJSON, 200))
+            StubURLProtocol.register(url: url, response: (operationalJSON, 200))
+            await manager.poll(provider: broken)
+            await manager.poll(provider: provider)
+            return manager
+        }
+
+        let removed = await manager()
+        removed.removeProvider(broken)
+        XCTAssertEqual(removed.statusSummary?.text, "All operational")
+        XCTAssertNil(removed.allClear)
+
+        let muted = await manager()
+        muted.toggleMute(for: broken)
+        XCTAssertNil(muted.allClear)
+        await recover(muted, muted.providers[0], url: brokenURL)
+        XCTAssertEqual(muted.statusSummary?.text, "All operational")
+        XCTAssertNil(muted.allClear, "A muted service recovered")
+
+        let another = await manager()
+        await recover(another, provider, url: url)
+        XCTAssertNil(another.allClear, "One is still broken")
+        await recover(another, broken, url: brokenURL)
+        XCTAssertNotNil(another.allClear)
+        another.providers.append(Provider(name: "New", baseURL: "https://new.example.com"))
+        XCTAssertNil(another.allClear, "One has not been checked yet")
+    }
+
     func testMaintenanceEndingIsNotARecovery() {
         let manager = StatusManager(session: makeSession(), notifier: NotificationSpy(), defaults: freshDefaults())
         let id = UUID()

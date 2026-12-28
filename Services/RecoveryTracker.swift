@@ -9,6 +9,9 @@ struct RecoveryTracker {
     /// The badge goes away this long after the user first has the panel open
     /// while it is showing.
     static let recoverySeenWindow: TimeInterval = 5 * 60
+    /// Opening the panel marks a recovery as seen before the panel can draw
+    /// anything for it, so it still counts as unseen for this long.
+    static let firstLook: TimeInterval = 3
     private static let recoveredAtKey = "recoveredAt"
     private static let recoverySeenAtKey = "recoverySeenAt"
 
@@ -62,6 +65,12 @@ struct RecoveryTracker {
         guard let date = recoveredAt[id],
               Self.isShowing(recovered: date, seen: recoverySeenAt[id], now: now()) else { return nil }
         return date
+    }
+
+    /// `recentRecovery`, but only until the user has had a first look at it.
+    func unseenRecovery(for id: UUID) -> Date? {
+        if let seen = recoverySeenAt[id], now().timeIntervalSince(seen) >= Self.firstLook { return nil }
+        return recentRecovery(for: id)
     }
 
     /// Called when the panel is on screen. Starts the 5-minute clock for every

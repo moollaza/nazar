@@ -301,7 +301,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.openSettings(tab: tab)
             }, onSearchCatalog: { [weak self] text in
                 self?.openSettings(tab: .catalog, catalogSearch: text)
-            })
+            }, drawsHistoryIn: true)
             .environment(statusManager)
             .environment(statusManager.catalogStore)
             #if !MAS
@@ -454,7 +454,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Center panel horizontally below the menu bar icon
         var x = buttonFrame.midX - panelSize.width / 2
-        let y = buttonFrame.minY - panelSize.height - 4 // 4pt gap below menu bar
+        // 4pt below the menu bar. The button's own height changes with its
+        // symbol, so measuring from it moves an open panel when the status changes.
+        let y = buttonWindow.frame.minY - panelSize.height - 4
 
         // Clamp to screen edges with 8pt margin
         x = max(screenFrame.minX + 8, min(x, screenFrame.maxX - panelSize.width - 8))

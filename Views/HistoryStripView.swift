@@ -72,6 +72,7 @@ enum RowLayout {
 /// beside it, or above the strip's line.
 struct HistoryNameColumn<Name: View>: View {
     let display: HistoryDisplay
+    var isStripDrawn = true
     @ViewBuilder let name: () -> Name
 
     var body: some View {
@@ -85,7 +86,7 @@ struct HistoryNameColumn<Name: View>: View {
             }
         case .strip(let history, let showPercent):
             twoLines {
-                HistoryStrip(days: history.days)
+                HistoryStrip(days: history.days, isDrawn: isStripDrawn)
                     .help(history.issueSummary)
                 if showPercent {
                     IncidentFreeText(history: history)
@@ -134,6 +135,8 @@ struct IncidentFreeText: View {
 struct HistoryStrip: View {
     static let height: CGFloat = 8
     let days: [HistorySeverity]
+    /// False until the strip is drawn in, oldest day first.
+    var isDrawn = true
 
     var body: some View {
         HStack(spacing: 1) {
@@ -142,6 +145,11 @@ struct HistoryStrip: View {
                     .fill(color(for: day))
                     .frame(width: 3, height: Self.height)
             }
+        }
+        .mask(alignment: .leading) {
+            Rectangle()
+                .scaleEffect(x: isDrawn ? 1 : 0, anchor: .leading)
+                .animation(.easeOut(duration: 0.4), value: isDrawn)
         }
         .accessibilityHidden(true)
     }

@@ -23,7 +23,7 @@ const CHARMS = [
   { x: 588, y: 102, r: 15 },
 ];
 
-// Ring sizes, colours and highlight follow Resources/AppIcon.svg.
+// Ring sizes, colours and highlight follow website/favicon.svg.
 function charm({ x, y, r }) {
   const distance = Math.hypot(FOLDER_X - x, ICON_Y - y);
   const gazeX = (FOLDER_X - x) / distance;

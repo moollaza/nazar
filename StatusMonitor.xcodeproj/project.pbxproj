@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		0E1A5CBC0312F3F0D63E4FC9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 865777782F8DA018001FF1AB /* Assets.xcassets */; };
+		A71C0E5B2F9000010A1B2C03 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A71C0E5B2F9000010A1B2C01 /* AppIcon.icon */; };
 		397E0F7904B2A749D4388081 /* ServiceDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000010000000B000SDVEW /* ServiceDetailView.swift */; };
 		3B448DA27864F6F2DA6FA63B /* FeedbackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000100000009000FBVEW /* FeedbackView.swift */; };
 		40A053B9F2E1F285BC6F6870 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B2712F884C760063B14E /* Models.swift */; };
@@ -17,6 +18,7 @@
 		6141F969741F9B0D36568F03 /* RSSParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B2742F884C760063B14E /* RSSParser.swift */; };
 		723BF5F55FE91249EB43AB4F /* UpdaterConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC7DEBB5DFA9A34AE957180E /* UpdaterConfigurationTests.swift */; };
 		865777792F8DA018001FF1AB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 865777782F8DA018001FF1AB /* Assets.xcassets */; };
+		A71C0E5B2F9000010A1B2C02 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A71C0E5B2F9000010A1B2C01 /* AppIcon.icon */; };
 		8673B27C2F884C760063B14E /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B2732F884C760063B14E /* NotificationService.swift */; };
 		8673B27D2F884C760063B14E /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B2792F884C760063B14E /* DashboardView.swift */; };
 		8673B27E2F884C760063B14E /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8673B27A2F884C760063B14E /* SettingsView.swift */; };
@@ -122,6 +124,7 @@
 		48F86A1AABE4665EBE3BF3F3 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.0.sdk/System/Library/Frameworks/Cocoa.framework; sourceTree = DEVELOPER_DIR; };
 		640B4B7EBE7F8E7424FD55B7 /* Nazar-DMG.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; name = "Nazar-DMG.entitlements"; path = "Config/Nazar-DMG.entitlements"; sourceTree = "<group>"; };
 		865777782F8DA018001FF1AB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A71C0E5B2F9000010A1B2C01 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		8673B25C2F884BFF0063B14E /* StatusMonitor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StatusMonitor.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8673B2712F884C760063B14E /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		8673B2732F884C760063B14E /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
@@ -322,6 +325,7 @@
 			isa = PBXGroup;
 			children = (
 				865777782F8DA018001FF1AB /* Assets.xcassets */,
+				A71C0E5B2F9000010A1B2C01 /* AppIcon.icon */,
 				AA00000100000002000CATJN /* catalog.json */,
 			);
 			path = Resources;
@@ -511,6 +515,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				865777792F8DA018001FF1AB /* Assets.xcassets in Resources */,
+				A71C0E5B2F9000010A1B2C02 /* AppIcon.icon in Resources */,
 				AA00000100000001000CATJN /* catalog.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -527,6 +532,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0E1A5CBC0312F3F0D63E4FC9 /* Assets.xcassets in Resources */,
+				A71C0E5B2F9000010A1B2C03 /* AppIcon.icon in Resources */,
 				B836A7428081A142574F2DBE /* catalog.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

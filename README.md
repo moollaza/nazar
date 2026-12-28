@@ -28,7 +28,7 @@ Requires macOS 14 (Sonoma) or later.
 
 ## Development Setup
 
-**Prerequisites:** Xcode 15+, macOS 14+
+**Prerequisites:** Xcode 26+ on macOS 26+ (the app icon is an Icon Composer file). The app itself runs on macOS 14+.
 
 ```bash
 git clone https://github.com/moollaza/nazar.git

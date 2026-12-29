@@ -90,7 +90,9 @@ struct SettingsView: View {
             if !SettingsInitialTab.catalogSearch.isEmpty { catalogSearch = SettingsInitialTab.catalogSearch }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
-            if !(note.object is FloatingPanel) { manager.forgetReplacedAWSAreas() }
+            // An open panel can still offer Undo for all of AWS.
+            let isPanelOpen = NSApp.windows.contains { $0 is FloatingPanel && $0.isVisible }
+            if !(note.object is FloatingPanel) && !isPanelOpen { manager.forgetReplacedAWSAreas() }
         }
     }
 }
@@ -516,11 +518,7 @@ struct CatalogSettingsView: View {
                     manager.addProvider(Provider(from: entry))
                     logger.info("Added from catalog: \(entry.name)")
                 } else if let provider = manager.providers.first(where: { $0.catalogEntryId == entry.id }) {
-                    if provider.awsScope == .everywhere {
-                        manager.removeAllOfAWS(provider)
-                    } else {
-                        manager.removeProvider(provider)
-                    }
+                    manager.undoAdding(provider)
                     logger.info("Removed from catalog: \(entry.name)")
                 }
             }
@@ -551,9 +549,8 @@ struct CatalogSettingsView: View {
         .accessibilityLabel([entry.name, detail].compactMap(\.self).joined(separator: ", "))
         .accessibilityCustomContent("Category", entry.category)
         .accessibilityIdentifier("catalog-toggle-\(entry.id)")
-        // The accent colour, because the grey of the panel's rows looks like one of
-        // this list's stripes. The stripes reach 6 pt past the row, where clicks don't arrive.
-        .modifier(CheckboxRow(isOn: isOn, highlight: .accentColor.opacity(0.15), base: Color(nsColor: .textBackgroundColor), inset: -6))
+        // The stripes reach 6 pt past the row, where clicks don't arrive.
+        .modifier(CheckboxRow(isOn: isOn, base: Color(nsColor: .textBackgroundColor), inset: -6))
         .disabled(isIncluded)
         .modifier(IgnoresActivationClicks())
         .listRowInsets(EdgeInsets())

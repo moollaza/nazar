@@ -122,6 +122,10 @@ add_from_panel() {
   ax wait "Add Stripe, " --contains
   shot dash-add
   ax press "Add Stripe, " --contains
+  ax wait "Stripe, Added" --contains; ax wait "Undoes adding Stripe"
+  shot dash-added
+  ax press "Stripe, Added" --contains; ax wait "Add Stripe, " --contains
+  ax press "Add Stripe, " --contains; ax wait "Stripe, Added" --contains
   ax key escape
   ax wait service-row-stripe --timeout 30
 }

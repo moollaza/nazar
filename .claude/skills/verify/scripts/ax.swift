@@ -14,6 +14,7 @@
 //   ax gone <pid> <label> [--contains] [--timeout S]   wait until nothing matches
 //   ax press <pid> <label> [--contains]       AXPress, or a real click if the element has no AXPress
 //   ax click <pid> <label> [--contains]       real left click at the element's center
+//   ax doubleclick <pid> <label> [--contains] real double-click at the element's center
 //   ax focus <pid> <label> [--contains]       give a field keyboard focus without clicking
 //   ax rightclick <pid> <label> [--contains]  real right click at the element's center
 //   ax statusitem <pid> [--right|--hover]   click Nazar's menu bar icon, or point at it
@@ -24,7 +25,7 @@
 //                                    or its button (Allow, Don't Allow). It can belong to any app.
 //   ax key <pid> <escape|return|tab|cmd-a|cmd-r|cmd-w>
 //
-// click, rightclick, hover, and scroll take [--offset X,Y] to use a point that far from the center.
+// click, doubleclick, rightclick, hover, and scroll take [--offset X,Y] to use a point that far from the center.
 // With AX_SLOW=1 the pointer glides and typing is slow enough to follow on video.
 
 import AppKit
@@ -143,23 +144,26 @@ func movePointer(to end: CGPoint) {
 /// When the last click was released, in seconds since 1970.
 var clickedAt = 0.0
 
-func mouse(_ point: CGPoint, right: Bool) {
+func mouse(_ point: CGPoint, right: Bool, clicks: Int = 1) {
     let down: CGEventType = right ? .rightMouseDown : .leftMouseDown
     let up: CGEventType = right ? .rightMouseUp : .leftMouseUp
     let button: CGMouseButton = right ? .right : .left
     let source = CGEventSource(stateID: .hidSystemState)
-    func post(_ type: CGEventType) {
+    func post(_ type: CGEventType, click: Int) {
         let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button)
         e?.flags = []
-        e?.setIntegerValueField(.mouseEventClickState, value: 1)
+        e?.setIntegerValueField(.mouseEventClickState, value: Int64(click))
         e?.post(tap: .cghidEventTap)
     }
     movePointer(to: point)
     usleep(slow ? 350_000 : 200_000)
-    post(down)
-    usleep(50_000)
-    clickedAt = Date().timeIntervalSince1970
-    post(up)
+    for click in 1...clicks {
+        if click > 1 { usleep(120_000) }
+        post(down, click: click)
+        usleep(50_000)
+        clickedAt = Date().timeIntervalSince1970
+        post(up, click: click)
+    }
 }
 
 func pidAt(_ point: CGPoint) -> Int? {
@@ -196,7 +200,7 @@ func ownerAt(_ point: CGPoint) -> (pid: Int, name: String, bounds: CGRect)? {
 // The menu bar (and the status items in it) is drawn by these, not by the app.
 let menuBarOwners: Set<String> = ["Window Server", "Control Center", "SystemUIServer"]
 
-func clickCenter(_ el: AXUIElement, pid: pid_t, right: Bool, raise: Bool = true, menuBar: Bool = false, offset: CGPoint = .zero) {
+func clickCenter(_ el: AXUIElement, pid: pid_t, right: Bool, clicks: Int = 1, raise: Bool = true, menuBar: Bool = false, offset: CGPoint = .zero) {
     guard let f = frame(el) else { die("element has no frame: \(describe(el))") }
     let point = CGPoint(x: f.midX + offset.x, y: f.midY + offset.y)
     if raise {
@@ -226,10 +230,10 @@ func clickCenter(_ el: AXUIElement, pid: pid_t, right: Bool, raise: Bool = true,
         let what = owner.map { $0.pid == Int(pid) ? "another window of this app at \($0.bounds)" : "\($0.name) (pid \($0.pid)) at \($0.bounds)" } ?? "nothing"
         die("refusing to click \(describe(el)): the point is covered by \(what)")
     }
-    mouse(point, right: right)
+    mouse(point, right: right, clicks: clicks)
 }
 
-/// `--offset X,Y` for click, rightclick, hover, and scroll: points right of and below the center.
+/// `--offset X,Y` for click, doubleclick, rightclick, hover, and scroll: points right of and below the center.
 func offset(_ args: [String]) -> CGPoint {
     guard let i = args.firstIndex(of: "--offset") else { return .zero }
     let parts = i + 1 < args.count ? args[i + 1].split(separator: ",").compactMap { Double($0) } : []
@@ -366,9 +370,9 @@ case "focus":
     usleep(200_000)
     print("focused \(describe(el))")
 
-case "click", "rightclick":
+case "click", "doubleclick", "rightclick":
     let el = requireElement(args)
-    clickCenter(el, pid: pid_t(args[2])!, right: args[1] == "rightclick", offset: offset(args))
+    clickCenter(el, pid: pid_t(args[2])!, right: args[1] == "rightclick", clicks: args[1] == "doubleclick" ? 2 : 1, offset: offset(args))
     print("\(args[1]) \(describe(el)) at \(clickedAt)")
 
 case "hover", "scroll":

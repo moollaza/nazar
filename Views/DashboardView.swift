@@ -26,6 +26,10 @@ struct DashboardView: View {
     @State private var searchText = ""
     @State private var showIssuesOnly = false
     @State private var pendingRemoval: Provider?
+    /// The catalog rows as they were before the first add. They stay in place
+    /// until the text changes or the panel closes, so that the next click can't
+    /// land on another service.
+    @State private var heldMatches: [CatalogEntry]?
     @AppStorage("dashboardSort") private var sortOrder: DashboardSort = .severity
 
     /// Most catalog matches to list while filtering; enough to find a service
@@ -51,15 +55,22 @@ struct DashboardView: View {
         if showIssuesOnly {
             result = result.filter(needsAttention)
         }
+        if let heldMatches {
+            let held = Set(heldMatches.map(\.id)), lookup = providersById
+            result = result.filter { snapshot in
+                lookup[snapshot.id]?.catalogEntryId.map { !held.contains($0) } ?? true
+            }
+        }
         return result
     }
 
-    /// Catalog services matching the filter text that are not monitored yet, and
-    /// the monitored entry that covers some of the matches.
+    /// Catalog services matching the filter text that were not monitored when it
+    /// was typed, and the monitored entry that covers some of the matches.
     private var catalogMatches: (entries: [CatalogEntry], covering: Provider?) {
         guard !query.isEmpty else { return ([], nil) }
         let found = catalogStore.catalog.search(query).map { (entry: $0, provider: Provider(from: $0)) }
         let covering = manager.providers.first { monitored in found.contains { monitored.covers($0.provider) } }
+        if let heldMatches { return (heldMatches, covering) }
         let monitored = Set(manager.providers.compactMap(\.catalogEntryId))
         let entries = found.lazy
             .filter { entry, candidate in
@@ -109,11 +120,15 @@ struct DashboardView: View {
         .frame(width: 420, height: 520)
         .background(Color(nsColor: .windowBackgroundColor))
         .onDisappear { pendingRemoval = nil }
+        .onChange(of: query) { heldMatches = nil }
         .onChange(of: manager.providers.isEmpty) { _, isEmpty in
             if isEmpty { pendingRemoval = nil }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
-            if note.object is FloatingPanel { pendingRemoval = nil }
+            if note.object is FloatingPanel {
+                pendingRemoval = nil
+                heldMatches = nil
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .deepLinkToProvider)) { notification in
             if let id = notification.userInfo?["providerId"] as? UUID {
@@ -419,9 +434,11 @@ struct DashboardView: View {
 
                 if !query.isEmpty {
                     if snapshots.isEmpty {
+                        // The rows below can hold a match that was added a moment ago.
+                        let other = matches.contains { provider(for: $0) != nil } ? "other " : ""
                         Text(showIssuesOnly
-                             ? "No services with issues match “\(query)”"
-                             : "No monitored service matches “\(query)”")
+                             ? "No \(other)services with issues match “\(query)”"
+                             : "No \(other)monitored service matches “\(query)”")
                             .font(.caption)
                             .foregroundStyle(.secondaryText)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -431,11 +448,7 @@ struct DashboardView: View {
                     if !matches.isEmpty {
                         SectionHeader(title: "Add from Catalog")
                         ForEach(matches) { entry in
-                            CatalogAddRow(entry: entry, detail: entry.awsSummary(monitored: manager.providers, matching: query) ?? entry.category) {
-                                if manager.addProvider(Provider(from: entry)) {
-                                    logger.info("Added from dashboard: \(entry.name)")
-                                }
-                            }
+                            catalogRow(for: entry, in: matches)
                         }
                     }
                     if let covering {
@@ -489,6 +502,40 @@ struct DashboardView: View {
             // or last row doesn't touch the dividers above and below the list.
             .padding(.vertical, 4)
         }
+    }
+}
+
+// MARK: - Catalog Rows
+
+private extension DashboardView {
+    func provider(for entry: CatalogEntry) -> Provider? {
+        manager.providers.first { $0.catalogEntryId == entry.id }
+    }
+
+    func catalogRow(for entry: CatalogEntry, in matches: [CatalogEntry]) -> some View {
+        let added = provider(for: entry)
+        let phase: CatalogAddRow.Phase = if let added {
+            .added(manager.snapshots.first { $0.id == added.id })
+        } else if manager.providers.contains(where: { $0.covers(Provider(from: entry)) }) {
+            .included
+        } else {
+            .available
+        }
+        return CatalogAddRow(
+            name: entry.name,
+            detail: entry.awsSummary(monitored: manager.providers, matching: query) ?? entry.category,
+            phase: phase,
+            onAdd: {
+                guard manager.addProvider(Provider(from: entry)) else { return }
+                heldMatches = matches
+                logger.info("Added from dashboard: \(entry.name)")
+            },
+            onUndo: {
+                guard let added else { return }
+                manager.undoAdding(added)
+                logger.info("Undid adding from dashboard: \(entry.name)")
+            }
+        )
     }
 }
 
@@ -711,7 +758,7 @@ struct OnboardingPicker: View {
         .accessibilityLabel(entry.name)
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
-        .modifier(CheckboxRow(isOn: isOn, highlight: Color(nsColor: .quaternarySystemFill), inset: 4))
+        .modifier(CheckboxRow(isOn: isOn, inset: 4))
     }
 
     private func watch() {
@@ -742,6 +789,23 @@ struct SectionHeader: View {
     }
 }
 
+// MARK: - Row Highlight
+
+/// Marks the row under the pointer where a click adds a service. Rows that
+/// open something turn grey instead.
+struct RowHighlight: View {
+    var base = Color.clear
+    let inset: CGFloat
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 6)
+            // At 20%, small text with a yellow accent in dark mode is under 4.5:1.
+            .fill(Color.accentColor.opacity(0.15))
+            .background(base, in: RoundedRectangle(cornerRadius: 6))
+            .padding(.horizontal, inset)
+    }
+}
+
 // MARK: - Checkbox Row
 
 /// Makes a whole row act as the checkbox in it. The clicks that the checkbox
@@ -749,7 +813,6 @@ struct SectionHeader: View {
 /// highlighted.
 struct CheckboxRow: ViewModifier {
     @Binding var isOn: Bool
-    let highlight: Color
     /// Drawn under the highlight, to cover a list's stripe.
     var base = Color.clear
     /// Space between the row's sides and the highlight. Negative reaches past them.
@@ -768,56 +831,141 @@ struct CheckboxRow: ViewModifier {
             }
             .background {
                 if isHovered && isEnabled {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(highlight)
-                        .background(base, in: RoundedRectangle(cornerRadius: 6))
-                        .padding(.horizontal, inset)
+                    RowHighlight(base: base, inset: inset)
                 }
             }
             .onHover { isHovered = $0 }
+            .modifier(PointingHand(isOn: isEnabled))
     }
 }
 
 // MARK: - Catalog Add Row
 
 struct CatalogAddRow: View {
-    let entry: CatalogEntry
+    enum Phase {
+        case available
+        /// Nil until the service's first check ends.
+        case added(ProviderSnapshot?)
+        /// Another monitored entry covers this one.
+        case included
+    }
+
+    let name: String
     let detail: String
+    let phase: Phase
     let onAdd: () -> Void
+    let onUndo: () -> Void
     @State private var isHovered = false
+
+    private var isAvailable: Bool {
+        if case .available = phase { return true }
+        return false
+    }
 
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(entry.name)
+                Text(name)
                     .font(.system(.body, weight: .medium))
+                    .foregroundStyle(nameColor)
                     .lineLimit(1)
-                Text(detail)
+                secondLine
                     .font(.caption)
                     .foregroundStyle(.secondaryText)
                     .lineLimit(1)
             }
+            // Clicks on the text go to the tap area behind it.
+            .allowsHitTesting(false)
             Spacer()
-            Button(action: onAdd) {
-                Label("Add", systemImage: "plus")
-                    .font(.caption.weight(.semibold))
+            button
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        // Behind the button, so one click can't add twice.
+        .background {
+            if isAvailable {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { if !isDoubleClick { onAdd() } }
+                    .accessibilityHidden(true)
+            }
+        }
+        .background {
+            if isAvailable && isHovered { RowHighlight(inset: 4) }
+        }
+        .onHover { isHovered = $0 }
+        .modifier(PointingHand(isOn: isAvailable))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilityLabel)
+        // After the combining, or VoiceOver gets the name once per part of the row.
+        .help(name)
+        // After the tooltip, which sets the hint too.
+        .accessibilityHint(accessibilityHint)
+    }
+
+    private var nameColor: Color {
+        if case .included = phase { return .secondaryText }
+        return .primary
+    }
+
+    @ViewBuilder
+    private var secondLine: some View {
+        if case .added(let snapshot) = phase {
+            HStack(spacing: 4) {
+                Text("Added")
+                if let snapshot {
+                    let status = snapshot.shownStatus
+                    Text("·")
+                    Image(systemName: status.symbolName)
+                        .font(.system(size: 9))
+                        .foregroundStyle(Color(nsColor: status.color))
+                    Text(snapshot.shownStatusLabel)
+                        .foregroundStyle(status == .operational ? .secondaryText : Color(nsColor: status.badgeColors.text))
+                }
+            }
+        } else {
+            Text(detail)
+        }
+    }
+
+    /// One button for both actions, so it keeps the keyboard focus.
+    @ViewBuilder
+    private var button: some View {
+        if case .included = phase {
+            EmptyView()
+        } else {
+            Button {
+                guard !isDoubleClick else { return }
+                if isAvailable { onAdd() } else { onUndo() }
+            } label: {
+                Group {
+                    if isAvailable { Label("Add", systemImage: "plus") } else { Text("Undo") }
+                }
+                .font(.caption.weight(.semibold))
             }
             .controlSize(.small)
             .buttonStyle(.bordered)
-            .help("Monitor \(entry.name)")
         }
-        // Lines the name up with the service names above.
-        .padding(.leading, RowLayout.symbolWidth + RowLayout.spacing)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(isHovered ? Color(nsColor: .quaternarySystemFill) : .clear)
-                .padding(.horizontal, 4)
-        )
-        .onHover { isHovered = $0 }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Add \(entry.name), \(detail)")
+    }
+
+    /// True for the second click of a double-click, which would reverse the first.
+    /// The last event can be an old one, because VoiceOver presses without any.
+    private var isDoubleClick: Bool {
+        guard let event = NSApp.currentEvent, event.type == .leftMouseUp, event.clickCount > 1 else { return false }
+        return ProcessInfo.processInfo.systemUptime - event.timestamp < NSEvent.doubleClickInterval
+    }
+
+    private var accessibilityHint: String {
+        if case .added = phase { return "Undoes adding \(name)" }
+        return ""
+    }
+
+    private var accessibilityLabel: String {
+        switch phase {
+        case .available: return "Add \(name), \(detail)"
+        case .added(let snapshot): return [name, "Added", snapshot?.shownStatusLabel].compactMap(\.self).joined(separator: ", ")
+        case .included: return "\(name), \(detail)"
+        }
     }
 }
 

@@ -4,13 +4,13 @@ Nazar lives in the menu bar. Clicking its icon opens a floating panel listing th
 
 ## Sub-features
 
-- `dash-onboarding` the panel opens by itself on first launch with `Welcome to Nazar` and a checkbox per suggested service. A click anywhere on a row toggles it, and the row under the pointer turns grey. **[scripted]**, except the grey
+- `dash-onboarding` the panel opens by itself on first launch with `Welcome to Nazar` and a checkbox per suggested service. A click anywhere on a row toggles it, and the row under the pointer turns blue, with the pointing hand. **[scripted]**, except the blue
 - `dash-pick` checking services and pressing `Watch <N> Services` adds them and shows the list. Services that match installed apps start checked. **[scripted]**, except the preselection
 - `dash-browse` `Browse all <N>+ services` (`onboarding-browse`) opens `Nazar Settings` on the Catalog tab and closes the panel. Driven by the `dash-onboarding` journey.
 - `dash-toggle` a left click on the menu bar icon opens the panel, and a second click or Escape closes it. **[scripted]**
 - `dash-list` each monitored service is one row (`service-row-<catalogId>`) labelled `<Name>, <Status>`, then the affected region, `, muted`, ignored incidents, and the history summary when they apply. The footer shows `All operational`, `Offline`, or counts of issues, muted issues, maintenance, and unreachable services.
 - `dash-filter` typing in `Filter or add a service…` (`dashboard-filter`) narrows the rows; Escape clears the text. **[scripted]**
-- `dash-add` the same field offers catalog services under `Add from Catalog`, and `Suggest “<text>” for the catalog` when nothing matches. **[scripted]**, except the suggestion
+- `dash-add` the same field offers catalog services under `Add from Catalog`, and `Suggest “<text>” for the catalog` when nothing matches. A click anywhere on a row adds the service, and the row under the pointer turns blue, with the pointing hand. The added row stays in place with `Added`, the service's status, and `Undo`, until the text changes or the panel closes. **[scripted]**, except the suggestion and the clicks beside the button
 - `dash-issues` `Show issues only` hides healthy services and says `No issues right now.` when there are none. **[scripted]**
 - `dash-sort` `Sort` offers `Status (Issues First)` and `Name (A–Z)`. **[scripted]**
 - `dash-remove` right-click > `Remove <Name>…` asks in the footer before it removes the service. **[scripted]**
@@ -46,7 +46,8 @@ Preconditions:
 - **About.** Run `ax statusitem --right`, `ax press "About Nazar"`, `ax wait "Version " --contains`, `ax key cmd-w`.
 - **List.** With GitHub monitored, open the panel and run `ax wait "service-row-github" --timeout 20`, then `ax find "GitHub, " --contains` and quote the status. `GitHub, Unavailable` means the poll failed; check `log "Poll"`. `shot dash-list`.
 - **Filter.** The field has focus when the panel opens, but not after the sort or gear menu was used; then run `ax focus dashboard-filter` first. Run `ax type "zzz"`, `ax gone "service-row-github"`, `ax key escape`; the row comes back.
-- **Add and remove.** Type `stripe`, run `ax press "Add Stripe, " --contains`, `ax key escape`, `ax wait service-row-stripe --timeout 30`. Run `ax rightclick service-row-stripe`, `ax press "Remove Stripe…"`, `ax wait "Remove Stripe?"`, `ax press "Remove"`; the row goes.
+- **Add and remove.** Type `stripe`, run `ax press "Add Stripe, " --contains`, `ax wait "Stripe, Added" --contains`, `ax key escape`, `ax wait service-row-stripe --timeout 30`. Run `ax rightclick service-row-stripe`, `ax press "Remove Stripe…"`, `ax wait "Remove Stripe?"`, `ax press "Remove"`; the row goes.
+- **Undo an add.** Before that Escape, `ax press "Stripe, Added" --contains` presses `Undo`, and `ax wait "Add Stripe, " --contains` passes. To test a click beside the button, use `ax click "Add Stripe, " --contains`. A double-click on either button acts once: `ax doubleclick "Add Stripe, " --contains --offset 165,0`.
 - **Issues only and sort.** Right after `Reset to Operational`, `ax press "Show issues only"` shows `No issues right now.`; `ax press "Show all services"` brings the rows back. Run `ax press "Sort"`, `ax press "Name (A–Z)"`, `ax wait "Sorted by name (A–Z)"`.
 - **Detail.** Run `ax click "service-row-github"`. `ax wait "detail-view-status-page"` passes. `shot dash-detail`. `ax press "detail-back"` returns to the list.
 - **Refresh.** Run `ax press "Settings and more"`, then `ax press "Refresh Now"`. `log "Manual refresh triggered"` shows a new line. Cmd-R polls too, but writes no line.

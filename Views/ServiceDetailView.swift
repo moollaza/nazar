@@ -610,26 +610,34 @@ private struct TextLinkStyle: PrimitiveButtonStyle {
     }
 }
 
-/// Shows the pointing hand over a text button, which has no other hover state.
+/// Shows the pointing hand over a text button, which has no other hover state,
+/// or over a row that adds a service.
 struct PointingHand: ViewModifier {
+    var isOn = true
+    @State private var isHovered = false
     @State private var isPushed = false
 
     func body(content: Content) -> some View {
         if #available(macOS 15, *) {
-            content.pointerStyle(.link)
+            content.pointerStyle(isOn ? .link : nil)
         } else {
             content
                 .onHover { hovering in
-                    guard hovering != isPushed else { return }
-                    if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-                    isPushed = hovering
+                    isHovered = hovering
+                    push(hovering && isOn)
                 }
-                // A click can remove the button, and then no hover-out arrives.
-                .onDisappear {
-                    if isPushed { NSCursor.pop() }
-                    isPushed = false
-                }
+                .onChange(of: isOn) { push(isHovered && isOn) }
+                // A click can remove the button, or a key can close the window,
+                // and then no hover-out arrives.
+                .onDisappear { push(false) }
+                .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in push(false) }
         }
+    }
+
+    private func push(_ shows: Bool) {
+        guard shows != isPushed else { return }
+        if shows { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+        isPushed = shows
     }
 }
 

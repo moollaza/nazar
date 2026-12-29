@@ -35,7 +35,7 @@ Preconditions:
 - **See it in the dashboard.** Close Settings (`ax key cmd-w`), run `ax statusitem`, `ax wait "service-row-github" --timeout 20`. `shot cat-dashboard`.
 - **Persist.** Run `quit`, then `launch` (no `--fresh`), `ax statusitem`, `ax wait "service-row-github" --timeout 20`. Passing proves the provider list was saved. `shot cat-persist`.
 - **Remove.** Back in Settings > Catalog, search `GitHub` again and `ax click "catalog-toggle-github"`, which clicks the empty middle of the row (value goes to `0`, and the count to `0 monitoring`; custom services are not counted). `log "Removed from catalog"` shows a line and the dashboard shows `Welcome to Nazar`.
-- **Row hover.** Run `ax hover "catalog-toggle-github"`, then `shot cat-hover`. The row is light blue.
+- **Row hover.** Run `ax hover "catalog-toggle-github"`, then `shot cat-hover`. The row is light blue, with the pointing hand (only `.screen.png` can show the pointer).
 - **Suggestions.** Clear the search (`ax press "Clear"`). Run `ax press "All Categories (" --contains`, `ax press "Suggested for You"`, `ax press "Scan Apps"`, `ax wait "Rescan"`. `shot cat-scan`. Press a suggestion's `catalog-toggle-<id>`: its row stays. Press `Rescan`: it goes.
 - **Other entry points.** Repeat **Open** through `ax statusitem --right` > `ax press "Settings…"` and through `ax press "Browse Catalog"` on the Services tab.
 

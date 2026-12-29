@@ -512,6 +512,40 @@ final class JourneyUITests: XCTestCase {
         XCTAssertTrue(filter.waitForNonExistence(timeout: 5), "Escape in an empty filter should close the panel")
     }
 
+    func testPanelCatalogRowAddsOneServiceAndOffersUndo() {
+        let app = launch([])
+        openPanelFromMenuBar(app)
+        XCTAssertTrue(app.textFields["dashboard-filter"].waitForExistence(timeout: 5))
+        app.typeText("git")
+        func row(_ label: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+        }
+        let add = row("Add GitBook, "), added = row("GitBook, Added")
+        let button = { (row: XCUIElement) in
+            row.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -20, dy: 0))
+        }
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        let addable = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add Git'"))
+        let count = addable.count
+
+        button(add).doubleClick()
+        XCTAssertTrue(added.waitForExistence(timeout: 5), "The added row should stay in the list")
+        XCTAssertFalse(add.waitForExistence(timeout: 2), "The second click should not undo the first")
+        XCTAssertEqual(addable.count, count - 1, "A double-click should add one service")
+
+        added.click()
+        XCTAssertFalse(add.waitForExistence(timeout: 2), "Only Undo should remove the service")
+        button(added).doubleClick()
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "Undo should remove the service")
+        XCTAssertFalse(added.waitForExistence(timeout: 2), "The second click should not add the service again")
+
+        add.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        XCTAssertTrue(added.waitForExistence(timeout: 5), "A click on empty space should add the service")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.descendants(matching: .any)["service-row-gitbook"].waitForExistence(timeout: 30),
+                      "The added service should be in the list once the search is cleared")
+    }
+
     func testReportWrongInfoIsInGearAndRowMenus() {
         let app = launchWithGitHubInPanel()
         let report = app.menuItems["Report Wrong Service Info…"]

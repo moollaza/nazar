@@ -384,6 +384,12 @@ class StatusManager {
         recalcWorstStatus()
     }
 
+    /// Removes a service from the catalog row that added it. Where all of AWS
+    /// had replaced some areas, they come back.
+    func undoAdding(_ provider: Provider) {
+        if provider.awsScope == .everywhere { removeAllOfAWS(provider) } else { removeProvider(provider) }
+    }
+
     /// Undoes adding all of AWS in place of its areas.
     func removeAllOfAWS(_ provider: Provider) {
         let areas = replacedAWSAreas

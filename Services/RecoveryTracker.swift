@@ -91,6 +91,14 @@ struct RecoveryTracker {
         if removed { save() }
     }
 
+    /// Puts back what `clear` removed.
+    mutating func restore(for id: UUID, recovered: Date?, seen: Date?) {
+        guard let recovered else { return }
+        recoveredAt[id] = recovered
+        recoverySeenAt[id] = seen
+        save()
+    }
+
     /// Remembers when a provider returns to operational after a real incident
     /// (not after `.unknown`, which only means we had no data, nor after
     /// maintenance, which is not an incident), and forgets it when a new

@@ -27,7 +27,7 @@ gear() { open_panel; ax press "Settings and more"; ax press "$1"; }
 # A real check replaces a simulated outage, and a new service is checked every minute.
 # Needs exactly one service at 1m.
 check_rarely() {
-  gear "Settings…"; ax wait "Monitored Services"
+  gear "Settings…"; ax wait "Browse Catalog"
   ax press "1m"; ax press "15m"; ax gone "1m"
   ax key cmd-w
 }
@@ -145,11 +145,12 @@ sort_rows() {
 }
 remove_from_panel() {
   open_panel
-  ax rightclick service-row-stripe; ax press "Remove Stripe…"
-  ax wait "Remove Stripe?"
-  ax press "Cancel"; ax gone "Remove Stripe?"; ax find service-row-stripe
-  ax rightclick service-row-stripe; ax press "Remove Stripe…"
-  ax press "Remove"; ax gone service-row-stripe
+  ax rightclick service-row-stripe; ax press "Remove Stripe"
+  ax gone service-row-stripe; ax wait "Removed Stripe"
+  shot dash-remove
+  ax press "Undo removing Stripe"; ax wait service-row-stripe; ax gone "Removed Stripe"
+  ax rightclick service-row-stripe; ax press "Remove Stripe"; ax gone service-row-stripe
+  ax key escape; open_panel; ax gone "Removed Stripe"
 }
 refresh() {
   gear "Refresh Now"
@@ -209,14 +210,14 @@ context_menu() {
   ax wait "Check for Updates…" | tee /dev/stderr | grep -q disabled
   shot upd-menu
   ax press "Settings…"
-  ax wait "Monitored Services"
+  ax wait "Browse Catalog"
   open_settings_tab "Preferences" "28-day strip"
   ax find "Check for Updates…" | tee /dev/stderr | grep -q disabled
   open_settings_tab "Help" "How It Works"
   ax find "Check for Updates…" | tee /dev/stderr | grep -q disabled
 }
 custom_cancel() {
-  open_settings_tab "Services" "Monitored Services"
+  open_settings_tab "Your Services" "Browse Catalog"
   ax press "Add Custom..."; ax wait "Add Custom Service"
   ax press "Statuspage or incident.io"; ax press "RSS or Atom feed"
   ax wait "Enter the full address of the feed."
@@ -278,12 +279,15 @@ category() {
   ax press "$suggested"; ax wait "0 monitoring"
 }
 services_tab() {
-  open_settings_tab "Services" "Monitored Services"
+  open_settings_tab "Your Services" "Browse Catalog"
   ax press "Mute Example"; ax wait "Unmute Example"; ax press "Unmute Example"; ax wait "Mute Example"
   ax press "1m"; ax press "5m"; ax gone "1m"; ax find "5m"
   shot set-services
-  ax press "Remove Example"; ax wait "Remove Example? You'll need its URL to add it back."
-  ax press "Remove"; ax wait "No services added"
+  ax press "Remove Example"; ax wait "Removed for good when you close Settings"
+  shot set-remove
+  ax press "Undo removing Example"; ax wait "Remove Example"
+  ax press "Remove Example"; ax wait "Undo removing Example"
+  ax key cmd-w; gear "Settings…"; ax wait "No services added"
 }
 preferences() {
   gear "Settings…"

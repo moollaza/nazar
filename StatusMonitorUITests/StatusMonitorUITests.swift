@@ -41,7 +41,7 @@ final class StatusMonitorUITests: XCTestCase {
         XCTAssertTrue(window.waitForExistence(timeout: 5), "Settings window should appear")
 
         // All 5 tabs present in the sidebar.
-        for tab in ["Services", "Catalog", "Preferences", "Feedback", "Help"] {
+        for tab in ["Your Services", "Catalog", "Preferences", "Feedback", "Help"] {
             XCTAssertTrue(window.staticTexts[tab].exists, "Sidebar should contain \(tab) tab")
         }
     }
@@ -60,7 +60,7 @@ final class StatusMonitorUITests: XCTestCase {
     }
 
     func testCustomServiceURLValidatorRejectsHTTP() {
-        let app = launchSettings(tab: "Services")
+        let app = launchSettings(tab: "Your Services")
         let window = app.windows["Nazar Settings"]
         XCTAssertTrue(window.waitForExistence(timeout: 5))
 
@@ -92,7 +92,7 @@ final class StatusMonitorUITests: XCTestCase {
     }
 
     func testCustomServiceURLValidatorAcceptsHTTPS() {
-        let app = launchSettings(tab: "Services")
+        let app = launchSettings(tab: "Your Services")
         let window = app.windows["Nazar Settings"]
         XCTAssertTrue(window.waitForExistence(timeout: 5))
 
@@ -119,7 +119,7 @@ final class StatusMonitorUITests: XCTestCase {
     }
 
     func testCustomServiceSheetTakesEscapeAndReturnAndServiceCanBeRemoved() {
-        let app = launchSettings(tab: "Services")
+        let app = launchSettings(tab: "Your Services")
         let window = app.windows["Nazar Settings"]
         XCTAssertTrue(window.waitForExistence(timeout: 5))
         let addCustomButton = window.buttons["Add Custom..."]
@@ -146,11 +146,38 @@ final class StatusMonitorUITests: XCTestCase {
 
         window.buttons["Mute Example"].click()
         XCTAssertTrue(window.buttons["Unmute Example"].waitForExistence(timeout: 5), "The mute button should say what it does next")
-        window.buttons["Remove Example"].click()
-        XCTAssertTrue(sheet.staticTexts["Remove Example? You'll need its URL to add it back."].waitForExistence(timeout: 5),
-                      "A custom service is not in the catalog")
-        sheet.buttons["Remove"].click()
-        XCTAssertTrue(window.staticTexts["No services added"].waitForExistence(timeout: 5))
+        let remove = window.buttons["Remove Example"], undo = window.buttons["Undo removing Example"]
+        remove.doubleClick()
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "The removed service should stay in its place")
+        XCTAssertFalse(remove.waitForExistence(timeout: 2), "The second click should not undo the first")
+        XCTAssertTrue(window.staticTexts["Removed for good when you close Settings"].exists, "A custom service is not in the catalog")
+        addCustomButton.click()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(undo.exists, "Closing the sheet should keep the removed service")
+        undo.doubleClick()
+        XCTAssertTrue(window.buttons["Unmute Example"].waitForExistence(timeout: 5), "Undo should bring back its settings")
+        XCTAssertFalse(undo.waitForExistence(timeout: 2), "The second click should not remove it again")
+
+        // Removed in the panel, then Settings opens and closes on another tab.
+        window.typeKey("w", modifierFlags: .command)
+        app.statusItems.firstMatch.click()
+        let row = app.descendants(matching: .any)["service-row-Example"]
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        row.rightClick()
+        app.menuItems["Remove Example"].click()
+        let browse = app.buttons["onboarding-browse"]
+        XCTAssertTrue(browse.waitForExistence(timeout: 5))
+        browse.click()
+        XCTAssertTrue(window.staticTexts["Service Catalog"].waitForExistence(timeout: 5))
+        window.typeKey("w", modifierFlags: .command)
+        app.statusItems.firstMatch.click()
+        XCTAssertTrue(browse.waitForExistence(timeout: 5))
+        app.menuButtons["Settings and more"].click()
+        // The app's hidden main menu also has a "Settings…" item; click the visible one.
+        (app.menuItems.matching(identifier: "Settings…").allElementsBoundByIndex.first { $0.isHittable } ?? app.menuItems["Settings…"].firstMatch).click()
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "Settings has not said yet that the service goes for good")
     }
 
     func testPreferencesOfferNotificationsBeforePermissionWasAsked() {
@@ -163,7 +190,7 @@ final class StatusMonitorUITests: XCTestCase {
     }
 
     func testCustomServiceTypeMenuFitsAndListsEveryType() {
-        let app = launchSettings(tab: "Services")
+        let app = launchSettings(tab: "Your Services")
         let window = app.windows["Nazar Settings"]
         XCTAssertTrue(window.waitForExistence(timeout: 5))
 
@@ -568,6 +595,27 @@ final class JourneyUITests: XCTestCase {
         let check = app.menuItems["Check for Updates…"]
         XCTAssertTrue(check.waitForExistence(timeout: 5), "The gear menu should offer an update check")
         XCTAssertFalse(check.isEnabled, "The check should be off while the updater is stopped, as in UI tests")
+    }
+
+    func testPanelRemovesAtOnceAndOffersUndoUntilItCloses() {
+        let app = launchWithGitHubInPanel()
+        let row = githubRow(in: app), undo = app.buttons["Undo removing GitHub"]
+        row.rightClick()
+        app.menuItems["Remove GitHub"].click()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5), "Remove should not ask")
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "Undo should show with the last service gone")
+        undo.click()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 5))
+
+        row.rightClick()
+        app.menuItems["Remove GitHub"].click()
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 5), "Escape should close the panel")
+        openPanelFromMenuBar(app)
+        XCTAssertTrue(app.buttons["onboarding-browse"].waitForExistence(timeout: 5))
+        XCTAssertFalse(undo.exists, "Closing the panel ends Undo")
     }
 
     func testSimulatedOutageUpdatesRowAndResets() {

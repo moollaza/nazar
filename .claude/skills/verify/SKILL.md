@@ -9,7 +9,7 @@ Two surfaces, two harnesses:
 
 | Surface | Harness | Runs on |
 |---|---|---|
-| Mac menu bar app (`Nazar.app`) | `scripts/nazar-app.sh` + the `ax` driver (Accessibility API + real mouse/keyboard events) | macOS 14+ with Xcode only |
+| Mac menu bar app (`Nazar.app`) | `scripts/nazar-app.sh` + the `ax` driver (Accessibility API + real mouse/keyboard events) | macOS 26+ with Xcode 26+ only |
 | Website (`website/`, usenazar.com) | `scripts/web.sh` + `scripts/web-drive.cjs` (Playwright, Chromium) | macOS or Linux, after `npm ci` |
 
 All paths below are relative to the repo root. `S=.claude/skills/verify/scripts`.

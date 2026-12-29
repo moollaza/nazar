@@ -58,11 +58,13 @@ struct AWSService: Identifiable, Equatable {
 struct AWSCurrentEvent: Decodable {
     /// The event's key, which its posts in the feed have too.
     let key: String
-    /// The status of each affected service, by service key.
-    let services: [String: ComponentStatus]
+    /// The status of each affected service, by service key. Nil when AWS says
+    /// that several are affected and doesn't list them.
+    let services: [String: ComponentStatus]?
 
     enum CodingKeys: String, CodingKey {
         case key = "service"
+        case level = "status"
         case services = "impacted_services"
     }
 
@@ -73,8 +75,13 @@ struct AWSCurrentEvent: Decodable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         key = try container.decode(String.self, forKey: .key)
-        services = try container.decode([String: Impact].self, forKey: .services)
-            .mapValues { AWSStatus.status(ofLevel: $0.current) }
+        if let impacts = try container.decodeIfPresent([String: Impact].self, forKey: .services) {
+            services = impacts.mapValues { AWSStatus.status(ofLevel: $0.current) }
+        } else {
+            // An event about one service has no list: its key is the service.
+            let level = try container.decode(String.self, forKey: .level)
+            services = AWSServiceKey(key).service == "multipleservices" ? nil : [key: AWSStatus.status(ofLevel: level)]
+        }
     }
 
     static func decodeList(_ data: Data) throws -> [AWSCurrentEvent] {
@@ -180,7 +187,7 @@ final class AWSServiceStore {
     private nonisolated static func decodeEvents(_ data: Data) async -> [String: [String: ComponentStatus]]? {
         do {
             let events = try AWSCurrentEvent.decodeList(data)
-            return Dictionary(events.map { ($0.key, $0.services) }, uniquingKeysWith: { $0.merging($1, uniquingKeysWith: max) })
+            return Dictionary(events.compactMap { event in event.services.map { (event.key, $0) } }, uniquingKeysWith: { $0.merging($1, uniquingKeysWith: max) })
         } catch {
             logger.error("AWS current events have a new shape: \(String(describing: error))")
             return nil

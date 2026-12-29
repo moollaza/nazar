@@ -1269,7 +1269,6 @@
   {"id": "snapsheet", "name": "Snapsheet", "base_url": "https://status.snapsheetclaims.com", "type": "statuspage", "category": "Finance", "platform": "incident.io"},
   {"id": "solana", "name": "Solana", "base_url": "https://status.solana.com", "type": "statuspage", "category": "Finance", "platform": "incident.io"},
   {"id": "spendesk", "name": "Spendesk", "base_url": "https://status.spendesk.com", "type": "statuspage", "category": "Finance", "platform": "atlassian"},
-  {"id": "standard-bank", "name": "Standard Bank", "base_url": "https://statuspage.standardbank.co.za", "type": "statuspage", "category": "Finance", "platform": "incident.io"},
   {"id": "starling-bank", "name": "Starling Bank", "base_url": "https://starlingbank.statuspage.io", "type": "statuspage", "category": "Finance", "platform": "incident.io"},
   {"id": "stellarorg", "name": "Stellar.org", "base_url": "https://status.stellar.org", "type": "statuspage", "category": "Finance", "platform": "incident.io"},
   {"id": "step", "name": "Step", "base_url": "https://status.step.com", "type": "statuspage", "category": "Finance", "platform": "incident.io"},

@@ -17,15 +17,33 @@ check() {
 
 open_panel() {
   ax wait "Settings and more" --timeout 1 >/dev/null 2>&1 && return
-  ax statusitem; ax wait "Settings and more" --timeout 5
+  # A journey that failed can leave a service open, also while the panel is closed.
+  ax find detail-back >/dev/null 2>&1 || ax statusitem
+  if ax wait detail-back --timeout 1 >/dev/null 2>&1; then ax press detail-back; fi
+  ax wait "Settings and more" --timeout 5
 }
 open_settings_tab() { ax click "$1"; ax wait "$2"; }
 gear() { open_panel; ax press "Settings and more"; ax press "$1"; }
+# A real check replaces a simulated outage, and a new service is checked every minute.
+# Needs exactly one service at 1m.
+check_rarely() {
+  gear "Settings…"; ax wait "Monitored Services"
+  ax press "1m"; ax press "15m"; ax gone "1m"
+  ax key cmd-w
+}
 row() { ax rightclick service-row-github; ax press "$1"; }
 
+# ticked <checkbox>: its value, "0" or "1", with the quotes.
+ticked() { ax find "$1" | grep -oE '"[01]"'; }
 onboarding() {
   ax wait "Welcome to Nazar" --timeout 10
   shot dash-onboarding
+  # The middle of the row, right of the name.
+  before=$(ticked "OpenAI"); ax click "OpenAI"
+  for _ in 1 2 3 4 5 6; do after=$(ticked "OpenAI"); [[ "$after" != "$before" ]] && break; sleep 0.5; done
+  echo "OpenAI: $before, then $after"
+  # `set -e` in macOS's bash 3.2 ignores a failed `[[`.
+  [[ "$after" != "$before" ]] || return 1
   ax press onboarding-browse
   ax wait "Service Catalog"
   ax gone "Settings and more"
@@ -39,6 +57,7 @@ catalog_add() {
   open_panel
   ax wait service-row-github --timeout 30
   shot cat-dashboard
+  check_rarely
 }
 persist() {
   "$N" quit; "$N" launch
@@ -75,6 +94,10 @@ collapse() {
   ax press active-incidents; ax gone incident-ignore
   shot dash-collapse
   ax press active-incidents; ax wait incident-ignore
+  # Closing the panel opens the list again.
+  ax press active-incidents; ax gone incident-ignore
+  ax key escape; ax gone detail-back
+  ax statusitem; ax wait incident-ignore
   ax press detail-back
   recover
 }
@@ -238,7 +261,17 @@ category() {
   ax press "Clear"
   ax press "All Categories (" --contains; ax press "Suggested for You"
   ax press "Scan Apps"; ax wait "Rescan"
+  # Which services it suggests depends on the Mac. One that is ticked stays until Rescan.
+  if ax wait "No more suggestions" --contains --timeout 2; then
+    echo "no installed app matches, so nothing to tick"
+    shot cat-scan
+    return
+  fi
+  suggested=$(ax dump | awk 'match($0, /catalog-toggle-[a-z0-9-]+/) && !n++ { print substr($0, RSTART, RLENGTH) }')
+  [[ -n "$suggested" ]] || return 1
+  ax press "$suggested"; ax wait "1 monitoring"
   shot cat-scan
+  ax press "$suggested"; ax wait "0 monitoring"
 }
 services_tab() {
   open_settings_tab "Services" "Monitored Services"
@@ -314,17 +347,28 @@ notification_center() {
   done
   sleep 4
 }
+outage_with_panel_closed() {
+  open_panel; ax rightclick service-row-openai; ax press "Simulate Major Outage"
+  ax wait "OpenAI, Major Outage" --contains
+  ax key escape; ax gone "Settings and more"
+}
 notify() {
   notification_center on
   pick
   ax notice "Nazar" Allow
-  sleep 2
+  check_rarely
   outage="OpenAI: Major Outage"
-  open_panel; ax rightclick service-row-openai; ax press "Simulate Major Outage"
-  ax wait "OpenAI, Major Outage" --contains
-  ax key escape; ax gone "Settings and more"
+  outage_with_panel_closed
   shot alert-notify
-  ax notice "$outage"
+  # Nazar is in front here, so macOS asks it before it shows a banner. When that takes too long
+  # (29 ms once), macOS only files the notification in its history. So try twice.
+  ax notice "$outage" || {
+    echo "no banner the first time; trying again"
+    open_panel; ax rightclick service-row-openai; ax press "Reset to Operational"
+    ax gone "OpenAI, Major Outage" --contains
+    outage_with_panel_closed
+    ax notice "$outage"
+  }
   ax wait detail-view-status-page; ax find "OpenAI"
   shot alert-open
   ax press detail-back

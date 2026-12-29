@@ -4,7 +4,7 @@ Nazar lives in the menu bar. Clicking its icon opens a floating panel listing th
 
 ## Sub-features
 
-- `dash-onboarding` the panel opens by itself on first launch with `Welcome to Nazar` and a checkbox per suggested service. A click anywhere on a row toggles it, and the row under the pointer turns grey. **[scripted]**, except the row clicks
+- `dash-onboarding` the panel opens by itself on first launch with `Welcome to Nazar` and a checkbox per suggested service. A click anywhere on a row toggles it, and the row under the pointer turns grey. **[scripted]**, except the grey
 - `dash-pick` checking services and pressing `Watch <N> Services` adds them and shows the list. Services that match installed apps start checked. **[scripted]**, except the preselection
 - `dash-browse` `Browse all <N>+ services` (`onboarding-browse`) opens `Nazar Settings` on the Catalog tab and closes the panel. Driven by the `dash-onboarding` journey.
 - `dash-toggle` a left click on the menu bar icon opens the panel, and a second click or Escape closes it. **[scripted]**
@@ -17,7 +17,7 @@ Nazar lives in the menu bar. Clicking its icon opens a floating panel listing th
 - `dash-detail` clicking a row opens its detail view (`detail-view-status-page`, and `detail-filter` when the page has components); `detail-back` returns. The footer says when the page was last read (`detail-updated`): `Updated …`, `Last updated …` after a failed check, or `Never updated`. **[scripted]**
 - `dash-detail-filter` typing in `detail-filter` narrows the components, and Escape clears it. `All (<N>)` and `Issues (<N>)` count what each would list, with the search applied. `Issues` is preselected when something is wrong. **[scripted]**, except the preselection
 - `dash-ignore` an open incident has an `Ignore` button (`incident-ignore`), which shows the pointing hand, as `Stop Ignoring` and `View Incident` do. Ignored incidents move to `Ignored Incidents` (`ignored-incidents`) and stop counting. **[scripted]**
-- `dash-collapse` `Active Incidents (<N>)` (`active-incidents`) closes and opens the list of incidents. A closed list opens again when an incident joins or gets worse, when the panel closes, and when a notification opens the service. **[scripted]**, closing and opening only
+- `dash-collapse` `Active Incidents (<N>)` (`active-incidents`) closes and opens the list of incidents. A closed list opens again when an incident joins or gets worse, when the panel closes, and when a notification opens the service. **[scripted]**, except a new or worse incident and the notification
 - `dash-view-incident` an opened incident has `View Incident` (`incident-view`), which opens its own page in the browser. Only on Statuspage, incident.io, Better Stack, Instatus, and Status.io pages, and never on a simulated incident. Press it only on a GitHub Actions Mac.
 - `dash-refresh` `Settings and more` > `Refresh Now` (or Cmd-R while the panel is open) polls again. **[scripted]**, except Cmd-R
 - `dash-reopen` opening Nazar again from Finder, Spotlight, or Launchpad shows the panel. **[scripted]**
@@ -50,7 +50,8 @@ Preconditions:
 - **Issues only and sort.** Right after `Reset to Operational`, `ax press "Show issues only"` shows `No issues right now.`; `ax press "Show all services"` brings the rows back. Run `ax press "Sort"`, `ax press "Name (A–Z)"`, `ax wait "Sorted by name (A–Z)"`.
 - **Detail.** Run `ax click "service-row-github"`. `ax wait "detail-view-status-page"` passes. `shot dash-detail`. `ax press "detail-back"` returns to the list.
 - **Refresh.** Run `ax press "Settings and more"`, then `ax press "Refresh Now"`. `log "Manual refresh triggered"` shows a new line. Cmd-R polls too, but writes no line.
-- **Collapse.** With an incident open in the detail view, run `ax press active-incidents`; `ax gone incident-ignore` passes. Press it again and `ax wait incident-ignore` passes.
+- **Collapse.** With an incident open in the detail view, run `ax press active-incidents`; `ax gone incident-ignore` passes. Press it again and `ax wait incident-ignore` passes. Close the list, close the panel (`ax key escape`), and open it (`ax statusitem`): the list is open again.
+- **View Incident.** Needs a real open incident. Fauna's page has kept one open since 2025: add `Fauna` from the panel's filter, run `ax click service-row-fauna`, `ax press incident-view`. The browser opens `/incidents/<id>` on that page. Its `Issues` choice is preselected too.
 - **Ignore.** Needs a service with an open incident; `Simulate Major Outage` makes one. Open the service and run `ax press incident-ignore`. `ax wait ignored-incidents` passes. Press it, and `ax wait incident-stop-ignoring` passes.
 
 ## Gotchas

@@ -21,7 +21,7 @@ Preconditions:
 
 - Baseline. Network reaches `status.aws.amazon.com` and `servicedata-us-east-1-prod.s3.amazonaws.com`.
 
-- **Areas.** In Settings > Catalog, search `aws`. Run `ax press catalog-toggle-aws-eu`, `ax press catalog-toggle-aws-ap`, `ax wait "2 monitoring"`. Run `ax press catalog-toggle-aws`: the count is `1 monitoring`, and `ax find catalog-toggle-aws-eu` shows `"1"` and `[disabled]`. Press `catalog-toggle-aws` again: `2 monitoring`. `shot aws-included`.
+- **Areas.** In Settings > Catalog, search `aws`. Run `ax press catalog-toggle-aws-eu`, `ax press catalog-toggle-aws-ap`, `ax wait "2 monitoring"`. Run `ax press catalog-toggle-aws`: the count is `1 monitoring`, and `ax find catalog-toggle-aws-eu` shows `"1"` and `[disabled]`. Clicking that row changes nothing. Press `catalog-toggle-aws` again: `2 monitoring`. `shot aws-included`.
 - **Regions.** Open the panel, run `ax click service-row-aws-eu`, `ax wait aws-region-eu-west-1 --timeout 30`. Run `ax press aws-region-eu-west-1`, `ax wait "API Gateway" --contains`. `shot aws-region`. Run `ax focus detail-filter`, `ax type "frankfurt"`: `aws-region-eu-central-1` stays and `aws-region-eu-west-1` goes.
 - **Event.** Only a real AWS event shows this. With none open, report `aws-event` as not verified; `AWSAreaTests` covers the rules.
 

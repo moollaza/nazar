@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.8.0](https://github.com/moollaza/nazar/compare/v1.7.0...v1.8.0) (2026-12-31)
+
+
+### Features
+
+* **app:** animate status changes, the all clear, and the first history bars ([#176](https://github.com/moollaza/nazar/issues/176)) ([b1081b2](https://github.com/moollaza/nazar/commit/b1081b2a65bc7ad634f597dbe5778430f87eb066))
+* **app:** layered Liquid Glass app icon ([#177](https://github.com/moollaza/nazar/issues/177)) ([e95453e](https://github.com/moollaza/nazar/commit/e95453ee9472fbfc534985dc7c0923297451bcf3))
+* **app:** remove services at once, with Undo ([#179](https://github.com/moollaza/nazar/issues/179)) ([3e0e5c5](https://github.com/moollaza/nazar/commit/3e0e5c59a159499eba0450ce6c07a44ac5ccf677))
+* **dashboard:** add a service from anywhere on its catalog row, and offer Undo ([#175](https://github.com/moollaza/nazar/issues/175)) ([98106a1](https://github.com/moollaza/nazar/commit/98106a1786129efc7a5c15c7787e222b51805c5f))
+* **detail:** count and collapse active incidents, and link each to its page ([#172](https://github.com/moollaza/nazar/issues/172)) ([feb7d2a](https://github.com/moollaza/nazar/commit/feb7d2a6a4791413c4d65984add4e668a7cad81c))
+* **detail:** move "Updated" to a footer and give the service view more room ([#170](https://github.com/moollaza/nazar/issues/170)) ([5f136e4](https://github.com/moollaza/nazar/commit/5f136e4d4e53f5f0dedf3305df2fda831d3adad4))
+
+
+### Bug Fixes
+
+* **aws:** list affected services when an event names only one ([#178](https://github.com/moollaza/nazar/issues/178)) ([30d1925](https://github.com/moollaza/nazar/commit/30d1925153f3e852b6115c99b02bee3953bd0feb))
+* **catalog:** keep one catalog.json, move Gitpod to Ona, add 4 services ([#163](https://github.com/moollaza/nazar/issues/163)) ([dce91bf](https://github.com/moollaza/nazar/commit/dce91bf0f68dc2e28b28418494e399fb8654f905))
+* **catalog:** toggle a service from anywhere on its row, and show hover states ([#173](https://github.com/moollaza/nazar/issues/173)) ([6b77b40](https://github.com/moollaza/nazar/commit/6b77b406a501ce7d6789ce88fdeffa37c05633a3))
+* **dashboard:** slide the footer in with the list when going back ([#171](https://github.com/moollaza/nazar/issues/171)) ([0a72eab](https://github.com/moollaza/nazar/commit/0a72eab6bcaac71ef086beeea9dde3f79d6b8e4e))
+* **settings:** correct the remove, notification and VoiceOver text ([#169](https://github.com/moollaza/nazar/issues/169)) ([cc1a206](https://github.com/moollaza/nazar/commit/cc1a206a53ae4733e68ae4a3732dee13577ec280))
+* stop the panel covering the update window after a notification click ([#167](https://github.com/moollaza/nazar/issues/167)) ([0c55d80](https://github.com/moollaza/nazar/commit/0c55d80f414a87c03fd12c313f9aee3838b4f253))
+* **website:** load PostHog and Fathom on every page ([#166](https://github.com/moollaza/nazar/issues/166)) ([9e828bd](https://github.com/moollaza/nazar/commit/9e828bdfbe7acec7f30001d6737081f88f0c9338))
+
 ## [1.7.0](https://github.com/moollaza/nazar/compare/v1.6.0...v1.7.0) (2026-12-25)
 
 

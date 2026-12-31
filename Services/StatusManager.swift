@@ -1550,6 +1550,17 @@ class StatusManager {
         StatusSummary(snapshots: snapshots, mutedIds: mutedIds, worst: worstStatus)
     }
 
+    /// The latest recovery the user hasn't seen, once everything works. Muted
+    /// services don't count, and removing, muting, or ignoring a problem is not
+    /// a recovery.
+    var allClear: Date? {
+        guard statusSummary?.mark == .dot(.operational) else { return nil }
+        let watched = providers.filter { !$0.isMuted }.map(\.id)
+        // After a launch, the first services checked say nothing about the rest.
+        guard Set(snapshots.map(\.id)).isSuperset(of: watched) else { return nil }
+        return watched.compactMap { recovery.unseenRecovery(for: $0) }.max()
+    }
+
     var menuBarTooltip: String {
         statusSummary.map { "Nazar — \($0.text)" } ?? "Nazar"
     }

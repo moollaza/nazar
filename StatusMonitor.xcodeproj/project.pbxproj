@@ -40,8 +40,10 @@
 		C0FFEE0000000000000AWSN07 /* AWSAnnouncements.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000AWSN08 /* AWSAnnouncements.swift */; };
 		C0FFEE0000000000000HIST09 /* HistoryStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST11 /* HistoryStripView.swift */; };
 		C0FFEE0000000000000SRCH09 /* SearchField.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000SRCH11 /* SearchField.swift */; };
+		C0FFEE0000000000000MOTN09 /* PanelMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000MOTN11 /* PanelMotion.swift */; };
 		C0FFEE0000000000000HIST10 /* HistoryStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST11 /* HistoryStripView.swift */; };
 		C0FFEE0000000000000SRCH10 /* SearchField.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000SRCH11 /* SearchField.swift */; };
+		C0FFEE0000000000000MOTN10 /* PanelMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000MOTN11 /* PanelMotion.swift */; };
 		C0FFEE0000000000000AWVW09 /* AWSServicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000AWVW11 /* AWSServicesView.swift */; };
 		C0FFEE0000000000000AWVW10 /* AWSServicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000AWVW11 /* AWSServicesView.swift */; };
 		C0FFEE0000000000000HIST01 /* ServiceHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000HIST03 /* ServiceHistory.swift */; };
@@ -54,6 +56,7 @@
 		957E228354DC8AD60E450400 /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E5A2340904F9E21F99F7E08 /* Updater.swift */; };
 		A1C474777F21B11EA94CA72C /* UpdaterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D06D8B42A6C227E732A87E10 /* UpdaterTests.swift */; };
 		9AA8B0D54C6F7ABB2EA9E761 /* OutsideClickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F0875A72A7A7AB79B2E9DAE /* OutsideClickTests.swift */; };
+		C0FFEE0000000000000MOTN12 /* PanelMotionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000MOTN13 /* PanelMotionTests.swift */; };
 		7C1E52D09B3F4A6688D2E0A1 /* ReopenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C1E52D09B3F4A6688D2E0A2 /* ReopenTests.swift */; };
 		AA00000100000001000CATJN /* catalog.json in Resources */ = {isa = PBXBuildFile; fileRef = AA00000100000002000CATJN /* catalog.json */; };
 		AA00000100000008000FBVEW /* FeedbackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000100000009000FBVEW /* FeedbackView.swift */; };
@@ -138,6 +141,7 @@
 		C0FFEE0000000000000AWSN08 /* AWSAnnouncements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWSAnnouncements.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000HIST11 /* HistoryStripView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStripView.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000SRCH11 /* SearchField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchField.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000MOTN11 /* PanelMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelMotion.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000AWVW11 /* AWSServicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AWSServicesView.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000HIST03 /* ServiceHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceHistory.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000SUMM03 /* StatusSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusSummary.swift; sourceTree = "<group>"; };
@@ -178,6 +182,7 @@
 		CC00000100000003000UIXCT /* StatusMonitorUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StatusMonitorUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D06D8B42A6C227E732A87E10 /* UpdaterTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = UpdaterTests.swift; path = UpdaterTests.swift; sourceTree = "<group>"; };
 		4F0875A72A7A7AB79B2E9DAE /* OutsideClickTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = OutsideClickTests.swift; path = OutsideClickTests.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000MOTN13 /* PanelMotionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PanelMotionTests.swift; path = PanelMotionTests.swift; sourceTree = "<group>"; };
 		7C1E52D09B3F4A6688D2E0A2 /* ReopenTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ReopenTests.swift; path = ReopenTests.swift; sourceTree = "<group>"; };
 		DC7DEBB5DFA9A34AE957180E /* UpdaterConfigurationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = UpdaterConfigurationTests.swift; path = UpdaterConfigurationTests.swift; sourceTree = "<group>"; };
 		DD00000100000001000VRSCF /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Version.xcconfig; path = Config/Version.xcconfig; sourceTree = "<group>"; };
@@ -313,6 +318,7 @@
 				8673B2792F884C760063B14E /* DashboardView.swift */,
 				C0FFEE0000000000000HIST11 /* HistoryStripView.swift */,
 				C0FFEE0000000000000SRCH11 /* SearchField.swift */,
+				C0FFEE0000000000000MOTN11 /* PanelMotion.swift */,
 				C0FFEE0000000000000AWVW11 /* AWSServicesView.swift */,
 				AA00000100000009000FBVEW /* FeedbackView.swift */,
 				AA0000010000000B000SDVEW /* ServiceDetailView.swift */,
@@ -363,6 +369,7 @@
 				C47A10000000000000000004 /* CatalogStoreTests.swift */,
 				D06D8B42A6C227E732A87E10 /* UpdaterTests.swift */,
 				4F0875A72A7A7AB79B2E9DAE /* OutsideClickTests.swift */,
+				C0FFEE0000000000000MOTN13 /* PanelMotionTests.swift */,
 				7C1E52D09B3F4A6688D2E0A2 /* ReopenTests.swift */,
 				DC7DEBB5DFA9A34AE957180E /* UpdaterConfigurationTests.swift */,
 			);
@@ -573,6 +580,7 @@
 				C0FFEE0000000000000AWSN06 /* AWSAnnouncements.swift in Sources */,
 				C0FFEE0000000000000HIST09 /* HistoryStripView.swift in Sources */,
 				C0FFEE0000000000000SRCH09 /* SearchField.swift in Sources */,
+				C0FFEE0000000000000MOTN09 /* PanelMotion.swift in Sources */,
 				C0FFEE0000000000000AWVW09 /* AWSServicesView.swift in Sources */,
 				3B448DA27864F6F2DA6FA63B /* FeedbackView.swift in Sources */,
 				397E0F7904B2A749D4388081 /* ServiceDetailView.swift in Sources */,
@@ -606,6 +614,7 @@
 				C0FFEE0000000000000AWSN07 /* AWSAnnouncements.swift in Sources */,
 				C0FFEE0000000000000HIST10 /* HistoryStripView.swift in Sources */,
 				C0FFEE0000000000000SRCH10 /* SearchField.swift in Sources */,
+				C0FFEE0000000000000MOTN10 /* PanelMotion.swift in Sources */,
 				C0FFEE0000000000000AWVW10 /* AWSServicesView.swift in Sources */,
 				AA00000100000008000FBVEW /* FeedbackView.swift in Sources */,
 				AA0000010000000A000SDVEW /* ServiceDetailView.swift in Sources */,
@@ -646,6 +655,7 @@
 				C47A10000000000000000005 /* CatalogStoreTests.swift in Sources */,
 				A1C474777F21B11EA94CA72C /* UpdaterTests.swift in Sources */,
 				9AA8B0D54C6F7ABB2EA9E761 /* OutsideClickTests.swift in Sources */,
+				C0FFEE0000000000000MOTN12 /* PanelMotionTests.swift in Sources */,
 				7C1E52D09B3F4A6688D2E0A1 /* ReopenTests.swift in Sources */,
 				723BF5F55FE91249EB43AB4F /* UpdaterConfigurationTests.swift in Sources */,
 			);

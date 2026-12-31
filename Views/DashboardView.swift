@@ -22,6 +22,9 @@ struct DashboardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var onOpenSettings: ((SettingsTab) -> Void)?
     var onSearchCatalog: ((String) -> Void)?
+    /// Hides each service's history bars until the panel first shows them, then
+    /// draws them in. Leave it off outside the panel, where nothing would draw them.
+    var drawsHistoryIn = false
     @State private var selectedProviderId: UUID?
     @State private var searchText = ""
     @State private var showIssuesOnly = false
@@ -30,11 +33,15 @@ struct DashboardView: View {
     /// until the text changes or the panel closes, so that the next click can't
     /// land on another service.
     @State private var heldMatches: [CatalogEntry]?
+    @State private var motion = PanelMotion()
     @AppStorage("dashboardSort") private var sortOrder: DashboardSort = .severity
 
     /// Most catalog matches to list while filtering; enough to find a service
     /// without pushing the monitored matches out of view.
     private static let catalogMatchLimit = 8
+
+    /// Building every row of a longer list takes too long on each status update.
+    private static let shortList = 20
 
     private var query: String {
         searchText.trimmingCharacters(in: .whitespaces)
@@ -79,6 +86,30 @@ struct DashboardView: View {
             }
             .prefix(Self.catalogMatchLimit).map(\.entry)
         return (Array(entries), covering)
+    }
+
+    private var isListShown: Bool { motion.isPanelOpen && selectedProviderId == nil }
+
+    /// With only issues listed, a new one has no earlier place to move from.
+    private var rowsWait: Bool { isListShown && !showIssuesOnly && sortOrder == .severity }
+
+    private var isLongList: Bool { manager.snapshots.count > Self.shortList }
+
+    private var rowsSlide: Bool {
+        guard !reduceMotion else { return false }
+        // Before macOS 27 a lazy stack ignores `zIndex`, so a row that slides up
+        // would pass under the others and be out of sight.
+        if #available(macOS 27, *) { return true }
+        return !isLongList
+    }
+
+    private var statuses: [UUID: ComponentStatus] {
+        Dictionary(uniqueKeysWithValues: manager.snapshots.map { ($0.id, $0.overallStatus) })
+    }
+
+    private var stripsToDraw: Set<UUID> {
+        guard drawsHistoryIn, isListShown, showHistoryStrip else { return [] }
+        return Set(manager.snapshots.map(\.id).filter { !motion.drawnStrips.contains($0) && manager.history(for: $0) != nil })
     }
 
     private var selectedSnapshot: ProviderSnapshot? {
@@ -128,8 +159,18 @@ struct DashboardView: View {
             if note.object is FloatingPanel {
                 pendingRemoval = nil
                 heldMatches = nil
+                motion.isPanelOpen = false
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            if note.object is FloatingPanel { motion.isPanelOpen = true }
+        }
+        .onChange(of: statuses, initial: true) { _, new in motion.follow(new, waits: rowsWait, slides: rowsSlide) }
+        .onChange(of: rowsWait) { _, waits in motion.follow(statuses, waits: waits, slides: rowsSlide) }
+        .onChange(of: isListShown ? manager.allClear : nil) { _, recovery in
+            if let recovery { motion.playAllClear(for: recovery, animated: !reduceMotion) }
+        }
+        .onChange(of: stripsToDraw) { _, ids in motion.drawStrips(ids) }
         .onReceive(NotificationCenter.default.publisher(for: .deepLinkToProvider)) { notification in
             if let id = notification.userInfo?["providerId"] as? UUID {
                 withAnimation(.easeInOut(duration: 0.2)) {
@@ -326,9 +367,7 @@ struct DashboardView: View {
                 .frame(width: 8)
                 .accessibilityHidden(true)
         case .dot(let status):
-            Circle()
-                .fill(Color(nsColor: status.color))
-                .frame(width: 8, height: 8)
+            FooterMark(color: Color(nsColor: status.color), showsCheck: motion.isCheckShowing && status == .operational)
         }
         ViewThatFits(in: .horizontal) {
             Text(summary.text)
@@ -383,9 +422,8 @@ struct DashboardView: View {
         switch sortOrder {
         case .severity:
             return filteredSnapshots.sorted {
-                if $0.overallStatus != $1.overallStatus {
-                    return $0.overallStatus > $1.overallStatus
-                }
+                let ranks = (motion.ranks[$0.id] ?? $0.overallStatus, motion.ranks[$1.id] ?? $1.overallStatus)
+                if ranks.0 != ranks.1 { return ranks.0 > ranks.1 }
                 return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
             }
         case .alphabetical:
@@ -401,35 +439,50 @@ struct DashboardView: View {
         let (matches, covering) = catalogMatches
 
         return ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(snapshots) { snapshot in
-                    let provider = lookup[snapshot.id]
-                    ProviderRowView(
-                        snapshot: snapshot,
-                        catalogId: provider?.catalogEntryId,
-                        places: provider?.awsScope?.places(of: snapshot.activeIncidents) ?? [],
-                        isMuted: provider?.isMuted ?? false,
-                        statusPageURL: provider?.externalURL,
-                        recoveredAt: manager.recentRecovery(for: snapshot.id),
-                        historyDisplay: HistoryDisplay(history: manager.history(for: snapshot.id),
-                                                       isLoading: snapshot.error == nil
-                                                           && (provider.map { manager.historyStore.isLoading($0) } ?? false),
-                                                       showStrip: showHistoryStrip, showPercent: showIncidentFree),
-                        onTap: {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                selectedProviderId = snapshot.id
+            VStack(spacing: 0) {
+                RowStack(isLazy: isLongList) {
+                    ForEach(snapshots) { snapshot in
+                        let provider = lookup[snapshot.id]
+                        ProviderRowView(
+                            snapshot: snapshot,
+                            catalogId: provider?.catalogEntryId,
+                            places: provider?.awsScope?.places(of: snapshot.activeIncidents) ?? [],
+                            isMuted: provider?.isMuted ?? false,
+                            statusPageURL: provider?.externalURL,
+                            recoveredAt: manager.recentRecovery(for: snapshot.id),
+                            historyDisplay: HistoryDisplay(history: manager.history(for: snapshot.id),
+                                                           isLoading: snapshot.error == nil
+                                                               && (provider.map { manager.historyStore.isLoading($0) } ?? false),
+                                                           showStrip: showHistoryStrip, showPercent: showIncidentFree),
+                            isStripDrawn: !drawsHistoryIn || reduceMotion || motion.drawnStrips.contains(snapshot.id),
+                            onTap: {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    selectedProviderId = snapshot.id
+                                }
+                            },
+                            onToggleMute: {
+                                if let p = provider { manager.toggleMute(for: p) }
+                            },
+                            onRemove: {
+                                pendingRemoval = provider
+                            },
+                            onClearRecovery: {
+                                manager.clearRecovery(for: snapshot.id)
                             }
-                        },
-                        onToggleMute: {
-                            if let p = provider { manager.toggleMute(for: p) }
-                        },
-                        onRemove: {
-                            pendingRemoval = provider
-                        },
-                        onClearRecovery: {
-                            manager.clearRecovery(for: snapshot.id)
+                        )
+                        // Moves the row as one piece. Without it, the new symbol and
+                        // badge show at the row's final place while its name slides.
+                        .geometryGroup()
+                        .background(motion.lifted.isEmpty ? .clear : Color(nsColor: .windowBackgroundColor))
+                        .onGeometryChange(for: Bool.self) { row in
+                            row.bounds(of: .scrollView)?.intersects(CGRect(origin: .zero, size: row.size)) ?? true
+                        } action: { isVisible in
+                            if isVisible { motion.visibleRows.insert(snapshot.id) } else { motion.visibleRows.remove(snapshot.id) }
                         }
-                    )
+                        // The worst of the moving rows stays on top. Last, because the
+                        // stack doesn't see `zIndex` through another modifier.
+                        .zIndex(motion.lifted.contains(snapshot.id) ? 1 + Double(snapshot.overallStatus.severity) : 0)
+                    }
                 }
 
                 if !query.isEmpty {
@@ -536,6 +589,23 @@ private extension DashboardView {
                 logger.info("Undid adding from dashboard: \(entry.name)")
             }
         )
+    }
+}
+
+/// The services. A plain stack is too slow with a long list, and a lazy one
+/// can't keep a moving row on top everywhere (see `rowsSlide`). Changing from one
+/// to the other rebuilds the rows, so the catalog rows stay outside: adding a
+/// service there can make the list long.
+private struct RowStack<Content: View>: View {
+    let isLazy: Bool
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if isLazy {
+            LazyVStack(spacing: 0) { content }
+        } else {
+            VStack(spacing: 0) { content }
+        }
     }
 }
 
@@ -982,12 +1052,14 @@ struct ProviderRowView: View {
     /// Set while the Recovered badge should show (see StatusManager.recentRecovery).
     var recoveredAt: Date? = nil
     var historyDisplay: HistoryDisplay = .hidden
+    var isStripDrawn = true
     let onTap: () -> Void
     var onToggleMute: (() -> Void)?
     var onRemove: (() -> Void)?
     var onClearRecovery: (() -> Void)?
     @State private var isHovered = false
     @State private var isPressed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var openableURL: URL? {
         guard let url = statusPageURL, url.scheme?.lowercased() == "https" else { return nil }
@@ -1069,35 +1141,43 @@ struct ProviderRowView: View {
         }
     }
 
+    @ViewBuilder
+    private var statusText: some View {
+        switch rowStatus {
+        case .unavailable:
+            StatusBadge(label: snapshot.shownStatusLabel, status: .unknown)
+        case .recovered(let date):
+            // A tap gesture, not a Button: a Button inside the row stops
+            // `.accessibilityElement(children: .combine)` from merging the
+            // row into one element, so VoiceOver and UI tests lose its label.
+            StatusBadge(label: "Recovered", status: .operational, isClearable: true)
+                .onTapGesture { onClearRecovery?() }
+                .help("Recovered \(coarseTimeAgo(date)). Click to clear.")
+        case .operational:
+            Text("Operational")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondaryText)
+                .fixedSize()
+        case .issue(let status):
+            StatusBadge(label: status.label, status: status)
+        }
+    }
+
     var body: some View {
         HStack(spacing: RowLayout.spacing) {
             StatusSymbol(status: snapshot.shownStatus)
                 .frame(width: RowLayout.symbolWidth)
 
-            HistoryNameColumn(display: historyDisplay) { nameLine }
+            HistoryNameColumn(display: historyDisplay, isStripDrawn: isStripDrawn) { nameLine }
                 // Otherwise the spacer takes half the room and the text is cut.
                 .layoutPriority(1)
 
             Spacer(minLength: 0)
 
-            switch rowStatus {
-            case .unavailable:
-                StatusBadge(label: snapshot.shownStatusLabel, status: .unknown)
-            case .recovered(let date):
-                // A tap gesture, not a Button: a Button inside the row stops
-                // `.accessibilityElement(children: .combine)` from merging the
-                // row into one element, so VoiceOver and UI tests lose its label.
-                StatusBadge(label: "Recovered", status: .operational, isClearable: true)
-                    .onTapGesture { onClearRecovery?() }
-                    .help("Recovered \(coarseTimeAgo(date)). Click to clear.")
-            case .operational:
-                Text("Operational")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondaryText)
-                    .fixedSize()
-            case .issue(let status):
-                StatusBadge(label: status.label, status: status)
-            }
+            statusText
+                // The old text goes at once, so the two never overlap.
+                .id(isRecovered ? "Recovered" : statusLabel)
+                .transition(.asymmetric(insertion: .opacity, removal: .identity))
 
             Image(systemName: "chevron.right")
                 .font(.system(size: 9, weight: .medium))
@@ -1113,6 +1193,7 @@ struct ProviderRowView: View {
                       : Color.clear)
                 .padding(.horizontal, 4)
         )
+        .animation(reduceMotion ? nil : .easeInOut(duration: PanelMotion.slide), value: snapshot.shownStatus)
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
         .simultaneousGesture(
@@ -1206,14 +1287,26 @@ struct ProviderRowView: View {
 /// The menu bar icon's symbol for a status, in the status color.
 struct StatusSymbol: View {
     let status: ComponentStatus
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Symbols that share a circle keep it and change only their mark. The
+    /// others swap without a moment where the place is empty.
+    private static var morph: ContentTransition {
+        if #available(macOS 15, *) {
+            return .symbolEffect(.replace.magic(fallback: .offUp))
+        }
+        return .symbolEffect(.replace.offUp)
+    }
 
     var body: some View {
         Image(systemName: status.symbolName)
+            .contentTransition(reduceMotion ? .identity : Self.morph)
             // The wrench is wider than the other symbols.
             .font(.system(size: status == .underMaintenance ? 12 : 13))
             .foregroundStyle(Color(nsColor: status.color))
             // The name's line height, so no symbol makes the detail header taller.
             .frame(height: 16)
+            .animation(reduceMotion ? nil : .easeInOut(duration: PanelMotion.slide), value: status)
             .accessibilityHidden(true)
     }
 }

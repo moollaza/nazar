@@ -1,0 +1,26 @@
+name: Update rehearsal 1.7.0 to 1.8.0
+on:
+  push:
+    branches: [claude/project-thread-uq0or6]
+permissions:
+  contents: read
+jobs:
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - run: .claude/skills/verify/scripts/update-rehearsal.sh 1.7.0
+      - run: .claude/skills/verify/scripts/update-keeps-services-tmp.sh 1.7.0 1.8.0 219
+      - name: Print window screenshots as base64
+        if: always()
+        run: |
+          for f in .verify/evidence/update/*.png; do
+            [ -e "$f" ] || continue
+            sips -Z 1000 -s format jpeg -s formatOptions 60 "$f" --out "$RUNNER_TEMP/x.jpg" >/dev/null
+            echo "SHOT $(basename "$f" .png).jpg $(base64 -i "$RUNNER_TEMP/x.jpg" | tr -d '\n')"
+          done

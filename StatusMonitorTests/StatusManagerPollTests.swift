@@ -356,6 +356,12 @@ final class StatusManagerPollTests: XCTestCase {
         manager.providers = [provider]
         await manager.poll(provider: provider)
         XCTAssertEqual(manager.history(for: provider.id)?.days.enumerated().filter { $0.element != .clear }.map(\.offset), [24])
+
+        let history = manager.history(for: provider.id)?.days
+        manager.removeForUndo(provider)
+        XCTAssertNil(manager.history(for: provider.id))
+        manager.undoRemoving(provider.id)
+        XCTAssertEqual(manager.history(for: provider.id)?.days, history, "Undo brings it back before the next check")
     }
 
     func testPollBetterStackOperationalAppliesSnapshot() async {
@@ -379,6 +385,103 @@ final class StatusManagerPollTests: XCTestCase {
         XCTAssertEqual(manager.snapshots[0].components.count, 1)
         XCTAssertEqual(manager.snapshots[0].components[0].name, "API (Core)")
         XCTAssertEqual(manager.snapshots[0].components[0].status, .operational)
+    }
+
+    // MARK: - Undo a removal
+
+    func testUndoBringsAServiceBackAsItWas() async {
+        let url = URL(string: "https://status.example.com/api/v2/summary.json")!
+        StubURLProtocol.register(url: url, response: (majorOutageJSON, 200))
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy(), defaults: freshDefaults())
+        let service = Provider(name: "Test", baseURL: "https://status.example.com", pollIntervalSeconds: 300, isMuted: true)
+        manager.providers = [service]
+        await manager.poll(provider: service)
+        manager.ignoreIncident("i1", for: service.id)
+        let provider = manager.providers[0], snapshot = manager.snapshots[0]
+
+        manager.removeForUndo(provider)
+        XCTAssertTrue(manager.providers.isEmpty)
+        XCTAssertTrue(manager.snapshots.isEmpty)
+        XCTAssertEqual(manager.undoableRemovals, [provider])
+
+        manager.undoRemoving(provider.id)
+        XCTAssertEqual(manager.providers, [provider], "With its interval, mute and ignored incidents")
+        XCTAssertEqual(manager.snapshots.map(\.overallStatus), [snapshot.overallStatus], "Before the next check ends")
+        XCTAssertTrue(manager.undoableRemovals.isEmpty)
+    }
+
+    func testUndoKeepsTheRecoveredBadge() async {
+        let url = URL(string: "https://status.example.com/api/v2/summary.json")!
+        StubURLProtocol.register(url: url, response: (majorOutageJSON, 200))
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy(), defaults: freshDefaults())
+        let service = Provider(name: "Test", baseURL: "https://status.example.com")
+        manager.providers = [service]
+        await manager.poll(provider: service)
+        StubURLProtocol.register(url: url, response: (operationalJSON, 200))
+        await manager.poll(provider: service, force: true)
+        let recovered = manager.recentRecovery(for: service.id)
+        XCTAssertNotNil(recovered)
+        manager.removeForUndo(service)
+        manager.undoRemoving(service.id)
+        XCTAssertEqual(manager.recentRecovery(for: service.id), recovered)
+    }
+
+    func testAnOutageThatStartsBeforeUndoStillNotifies() async {
+        let url = URL(string: "https://status.example.com/api/v2/summary.json")!
+        StubURLProtocol.register(url: url, response: (operationalJSON, 200))
+        let spy = NotificationSpy()
+        let manager = StatusManager(session: makeSession(), notifier: spy, defaults: freshDefaults())
+        let service = Provider(name: "Test", baseURL: "https://status.example.com")
+        manager.providers = [service]
+        await manager.poll(provider: service)
+        manager.removeForUndo(service)
+        StubURLProtocol.register(url: url, response: (majorOutageJSON, 200))
+        manager.undoRemoving(service.id)
+        await manager.poll(provider: service)
+        XCTAssertEqual(spy.calls.map(\.to), [.majorOutage])
+    }
+
+    func testACheckThatFailsAfterTheRemovalDoesNotHoldBackTheNextOne() async {
+        let url = URL(string: "https://status.example.com/api/v2/summary.json")!
+        StubURLProtocol.register(url: url, response: (operationalJSON, 200))
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy(), defaults: freshDefaults())
+        let service = Provider(name: "Test", baseURL: "https://status.example.com")
+        manager.providers = [service]
+        await manager.poll(provider: service)
+        manager.removeForUndo(service)
+        StubURLProtocol.register(url: url, response: (Data(), 500))
+        await manager.poll(provider: service)
+        StubURLProtocol.register(url: url, response: (majorOutageJSON, 200))
+        manager.undoRemoving(service.id)
+        await manager.poll(provider: service)
+        XCTAssertEqual(manager.snapshots.map(\.overallStatus), [.majorOutage])
+    }
+
+    func testAServiceAddedAgainCannotBeUndoneOrListedTwice() {
+        let manager = StatusManager(session: makeSession(), notifier: NotificationSpy(), defaults: freshDefaults())
+        let first = Provider(name: "Test", baseURL: "https://status.example.com")
+        let second = Provider(name: "Test", baseURL: "https://status.example.com")
+        manager.providers = [first]
+        manager.removeForUndo(first)
+        manager.addProvider(second)
+        XCTAssertTrue(manager.undoableRemovals.isEmpty)
+        manager.undoRemoving(first.id)
+        XCTAssertEqual(manager.providers.map(\.id), [second.id])
+        manager.removeForUndo(second)
+        XCTAssertEqual(manager.undoableRemovals.map(\.id), [second.id])
+    }
+
+    func testClosingThePanelKeepsOnlyCustomServicesUndoable() throws {
+        let manager = StatusManager(session: makeSession(), catalogStore: CatalogStore(bundled: .bundled, cacheURL: nil),
+                                    notifier: NotificationSpy(), defaults: freshDefaults())
+        let github = Provider(from: try XCTUnwrap(manager.catalogStore.catalog.entries.first { $0.id == "github" }))
+        let custom = Provider(name: "Test", baseURL: "https://status.example.com")
+        manager.providers = [github, custom]
+        manager.providers.forEach(manager.removeForUndo)
+        manager.forgetCatalogRemovals()
+        XCTAssertEqual(manager.undoableRemovals.map(\.id), [custom.id])
+        manager.forgetRemovals()
+        XCTAssertTrue(manager.undoableRemovals.isEmpty)
     }
 
     /// Latitude.sh's incident.io page sends its updates without an `id`.

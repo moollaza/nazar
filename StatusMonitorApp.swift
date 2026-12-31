@@ -365,6 +365,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = NSHostingController(rootView: settingsView)
         let window = NSWindow(contentViewController: controller)
         window.title = "Nazar Settings"
+        window.identifier = .settings
         window.styleMask = [.titled, .closable, .resizable]
         window.setContentSize(NSSize(width: 680, height: 480))
         window.minSize = NSSize(width: 580, height: 400)

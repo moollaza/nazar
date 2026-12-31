@@ -15,7 +15,7 @@ film() {
   scene settings "Search the catalog"
   ax focus catalog-search; ax type git; sleep 3
   end_scene
-  ax click Services; sleep 1; ax click "Add Custom..."; ax wait "Add Custom Service"; sleep 1
+  ax click Services --contains; sleep 1; ax click "Add Custom..."; ax wait "Add Custom Service"; sleep 1
   scene sheet "Add a custom service"
   ax focus custom-service-name; ax type "Cloudflare test"
   ax focus custom-service-url; ax type "https://www.cloudflarestatus.com"; sleep 1

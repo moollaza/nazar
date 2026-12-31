@@ -31,7 +31,7 @@ Each feature file has an H1, one paragraph on the user-visible behavior, then ex
 
 - [First run and the dashboard panel](app-dashboard.md): first-run picker, menu bar icon toggle, filter, add, remove, sort, detail view.
 - [Add services from the catalog](app-catalog.md): Settings > Catalog search, checkbox add/remove, persistence, dashboard row.
-- [Add a custom service](app-custom-service.md): Settings > Services > Add Custom..., validation, page type, add.
+- [Add a custom service](app-custom-service.md): Settings > Your Services > Add Custom..., validation, page type, add.
 - [AWS by area](app-aws.md): all of AWS or its areas, services by region.
 - [Settings](app-settings.md): intervals, mute, remove, preferences, feedback, help.
 - [Outage alerts](app-outage-alert.md): a status change reaches the row, the menu bar icon, its tooltip, and a notification.

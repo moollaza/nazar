@@ -405,6 +405,63 @@ final class AWSAreaTests: XCTestCase {
         XCTAssertEqual(manager.providers.map(\.incidentIgnores.count), [1, 1, 1])
     }
 
+    func testUndoKeepsAGlobalEventThatTheOtherAreasStoppedIgnoring() async {
+        watch("aws-na", "aws-eu")
+        await poll([virginia, front])
+        let us = manager.providers[0], eu = manager.providers[1]
+        manager.ignoreIncident("ec2-us-east-1", for: us.id)
+        manager.ignoreIncident("cloudfront", for: us.id)
+
+        manager.removeForUndo(us)
+        manager.stopIgnoringIncident("cloudfront", for: eu.id)
+        manager.undoRemoving(us.id)
+        await poll([virginia, front])
+        XCTAssertEqual(snapshot("aws-na")?.activeIncidents.map(\.id), ["cloudfront"], "Its own event stays ignored")
+        XCTAssertEqual(snapshot("aws-eu")?.activeIncidents.map(\.id), ["cloudfront"])
+    }
+
+    func testUndoTakesOverWhatWasIgnoredInAnotherAreaWithoutARecovery() async {
+        watch("aws-na", "aws-eu")
+        await poll([front])
+        let us = manager.providers[0], eu = manager.providers[1]
+        manager.removeForUndo(us)
+        manager.ignoreIncident("cloudfront", for: eu.id)
+        manager.undoRemoving(us.id)
+        XCTAssertEqual(snapshot("aws-na")?.ignoredIncidents.map(\.id), ["cloudfront"])
+        await poll([front])
+        XCTAssertTrue(spy.calls.isEmpty, "The event is still open")
+        XCTAssertNil(manager.recentRecovery(for: us.id))
+    }
+
+    func testUndoDoesNotIgnoreAgainWhatTheUserStoppedIgnoringSince() async {
+        watch("aws-na", "aws-eu")
+        await poll([front])
+        let us = manager.providers[0], eu = manager.providers[1]
+        manager.ignoreIncident("cloudfront", for: us.id)
+        manager.removeForUndo(us)
+        manager.removeForUndo(eu)
+        manager.undoRemoving(us.id)
+        manager.stopIgnoringIncident("cloudfront", for: us.id)
+        manager.undoRemoving(eu.id)
+        await poll([front])
+        XCTAssertEqual(snapshot("aws-na")?.activeIncidents.map(\.id), ["cloudfront"])
+        XCTAssertEqual(snapshot("aws-eu")?.activeIncidents.map(\.id), ["cloudfront"])
+    }
+
+    func testAllOfAWSCannotBeUndoneWhileAnAreaIsWatched() {
+        watch("aws")
+        let all = manager.providers[0]
+        manager.removeForUndo(all)
+        let us = Provider(from: entry("aws-na"))
+        XCTAssertTrue(manager.addProvider(us))
+        XCTAssertTrue(manager.undoableRemovals.isEmpty)
+        manager.undoRemoving(all.id)
+        XCTAssertEqual(manager.providers.map(\.id), [us.id])
+        manager.undoAdding(us)
+        manager.undoRemoving(all.id)
+        XCTAssertEqual(manager.providers.map(\.id), [all.id])
+    }
+
     func testIgnoringAGlobalEventIgnoresItInEveryArea() async {
         watch("aws-na", "aws-eu")
         await poll([front, virginia])

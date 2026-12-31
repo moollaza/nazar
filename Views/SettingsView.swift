@@ -16,7 +16,7 @@ private let pollIntervalOptions: [(label: String, seconds: Int)] = [
 // MARK: - Main Settings View (Sidebar Navigation)
 
 enum SettingsTab: String, CaseIterable {
-    case services = "Services"
+    case services = "Your Services"
     case catalog = "Catalog"
     case preferences = "Preferences"
     case feedback = "Feedback"
@@ -45,6 +45,10 @@ enum SettingsInitialTab {
 
 extension Notification.Name {
     static let settingsTabRequested = Notification.Name("SettingsTabRequested")
+}
+
+extension NSUserInterfaceItemIdentifier {
+    static let settings = NSUserInterfaceItemIdentifier("settings")
 }
 
 struct SettingsView: View {
@@ -90,9 +94,14 @@ struct SettingsView: View {
             if !SettingsInitialTab.catalogSearch.isEmpty { catalogSearch = SettingsInitialTab.catalogSearch }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
-            // An open panel can still offer Undo for all of AWS.
+            // An open panel can still offer Undo.
             let isPanelOpen = NSApp.windows.contains { $0 is FloatingPanel && $0.isVisible }
-            if !(note.object is FloatingPanel) && !isPanelOpen { manager.forgetReplacedAWSAreas() }
+            guard !(note.object is FloatingPanel), !isPanelOpen else { return }
+            manager.forgetReplacedAWSAreas()
+            // Not for a sheet or another window. A custom service's URL goes with its
+            // row, so keep it when another tab was open, which doesn't say so.
+            guard (note.object as? NSWindow)?.identifier == .settings else { return }
+            if selectedTab == .services { manager.forgetRemovals() } else { manager.forgetCatalogRemovals() }
         }
     }
 }
@@ -102,19 +111,18 @@ struct SettingsView: View {
 struct ServicesSettingsView: View {
     @Environment(StatusManager.self) var manager
     var onAddServices: (() -> Void)?
-    @State private var providerToRemove: Provider?
     @State private var showAddCustom = false
     @State private var sortOrder = [KeyPathComparator(\Provider.name, comparator: .localizedStandard)]
 
-    var sortedProviders: [Provider] {
-        manager.providers.sorted(using: sortOrder)
-    }
-
     var body: some View {
+        // A removed row stays where it was, so the next click can't land on another service.
+        let removed = manager.undoableRemovals
+        let removedIds = Set(removed.map(\.id))
+        let rows = (manager.providers + removed).sorted(using: sortOrder + [KeyPathComparator(\Provider.id.uuidString)])
         VStack(spacing: 0) {
             // Header
             HStack {
-                Text("Monitored Services")
+                Text("Your Services")
                     .font(.headline)
                 Text("(\(manager.providers.count))")
                     .font(.subheadline)
@@ -127,7 +135,7 @@ struct ServicesSettingsView: View {
             }
             .padding()
 
-            if manager.providers.isEmpty {
+            if rows.isEmpty {
                 VStack(spacing: 12) {
                     Text("No services added")
                         .font(.subheadline)
@@ -143,63 +151,97 @@ struct ServicesSettingsView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                Table(sortedProviders, sortOrder: $sortOrder) {
+                Table(rows, sortOrder: $sortOrder) {
                     TableColumn("Service", value: \.name) { provider in
+                        let isRemoved = removedIds.contains(provider.id)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(provider.name)
                                 .font(.system(.body, weight: .medium))
-                            Text(provider.baseURL)
+                                .foregroundStyle(isRemoved ? Color.secondaryText : .primary)
+                                .help(provider.name)
+                            Text(isRemoved ? removedNote(for: provider) : provider.baseURL)
                                 .font(.caption2)
                                 .foregroundStyle(.secondaryText)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
+                                .help(provider.baseURL)
                         }
                     }
 
                     TableColumn("Interval") { provider in
-                        Menu {
-                            ForEach(pollIntervalOptions, id: \.seconds) { option in
-                                Button(option.label) {
-                                    manager.updatePollInterval(for: provider, seconds: option.seconds)
+                        if !removedIds.contains(provider.id) {
+                            Menu {
+                                ForEach(pollIntervalOptions, id: \.seconds) { option in
+                                    Button(option.label) {
+                                        manager.updatePollInterval(for: provider, seconds: option.seconds)
+                                    }
                                 }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(intervalLabel(for: provider.pollIntervalSeconds))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondaryText)
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 8, weight: .bold))
+                                        .accessibilityHidden(true)
+                                }
+                                .padding(.leading, 3)
+                                .padding(.trailing, 5)
+                                .frame(minHeight: 20)
+                                .contentShape(Rectangle())
                             }
-                        } label: {
-                            Text(intervalLabel(for: provider.pollIntervalSeconds))
-                                .font(.caption)
-                                .foregroundStyle(.secondaryText)
+                            // The borderless menu style draws the arrow, but ignores its label's height.
+                            .menuStyle(.button)
+                            .buttonStyle(.plain)
+                            .fixedSize()
                         }
-                        .menuStyle(.borderlessButton)
-                        .fixedSize()
                     }
                     .width(70)
 
                     TableColumn("Muted") { provider in
-                        Button {
-                            manager.toggleMute(for: provider)
-                        } label: {
-                            Image(systemName: provider.isMuted ? "speaker.slash.fill" : "speaker.wave.2")
-                                .foregroundStyle(provider.isMuted ? Color(nsColor: ComponentStatus.partialOutage.textColor) : .secondaryText)
-                                .font(.system(size: 12))
+                        if !removedIds.contains(provider.id) {
+                            Button {
+                                manager.toggleMute(for: provider)
+                            } label: {
+                                Image(systemName: provider.isMuted ? "speaker.slash.fill" : "speaker.wave.2")
+                                    .foregroundStyle(provider.isMuted ? Color(nsColor: ComponentStatus.partialOutage.textColor) : .secondaryText)
+                                    .font(.system(size: 12))
+                                    .frame(width: 28, height: 28, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help(provider.isMuted ? "Unmute" : "Mute")
+                            .accessibilityLabel(provider.isMuted ? "Unmute \(provider.name)" : "Mute \(provider.name)")
                         }
-                        .buttonStyle(.plain)
-                        .help(provider.isMuted ? "Unmute" : "Mute")
-                        .accessibilityLabel(provider.isMuted ? "Unmute \(provider.name)" : "Mute \(provider.name)")
                     }
                     .width(50)
 
                     TableColumn("") { provider in
-                        Button {
-                            providerToRemove = provider
-                        } label: {
-                            Image(systemName: "trash")
-                                .foregroundStyle(.secondaryText)
-                                .font(.system(size: 11))
+                        // One button replaces the other under the pointer, so the second
+                        // click of a double-click would reverse the first.
+                        if removedIds.contains(provider.id) {
+                            Button("Undo") {
+                                if !NSEvent.isRepeatedClick { manager.undoRemoving(provider.id) }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityLabel("Undo removing \(provider.name)")
+                        } else {
+                            Button {
+                                if !NSEvent.isRepeatedClick { manager.removeForUndo(provider) }
+                            } label: {
+                                Image(systemName: "trash")
+                                    .foregroundStyle(.secondaryText)
+                                    .font(.system(size: 11))
+                                    .frame(width: 28, height: 28, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Remove service")
+                            .accessibilityLabel("Remove \(provider.name)")
                         }
-                        .buttonStyle(.plain)
-                        .help("Remove service")
-                        .accessibilityLabel("Remove \(provider.name)")
                     }
-                    .width(30)
+                    .width(50)
                 }
                 .alternatingRowBackgrounds()
             }
@@ -208,16 +250,10 @@ struct ServicesSettingsView: View {
             AddCustomServiceView()
                 .environment(manager)
         }
-        .alert("Remove Service", isPresented: Binding(
-            get: { providerToRemove != nil },
-            set: { if !$0 { providerToRemove = nil } }
-        ), presenting: providerToRemove) { provider in
-            Button("Cancel", role: .cancel) {}
-            Button("Remove", role: .destructive) { manager.removeProvider(provider) }
-        } message: { provider in
-            let inCatalog = manager.catalogStore.catalog.entries.contains { $0.id == provider.catalogEntryId }
-            Text("Remove \(provider.name)? \(inCatalog ? "You can add it back from the catalog." : "You'll need its URL to add it back.")")
-        }
+    }
+
+    private func removedNote(for provider: Provider) -> String {
+        manager.isInCatalog(provider) ? "Removed" : "Removed for good when you close Settings"
     }
 
     private func intervalLabel(for seconds: Int) -> String {

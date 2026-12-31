@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import OSLog
 import AppKit
+import Accessibility
 
 private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "StatusMonitor", category: "polling")
 
@@ -49,8 +50,23 @@ class StatusManager {
     private var awsAnnouncements = AWSAnnouncements()
     /// The areas that adding all of AWS replaced.
     private var replacedAWSAreas: [Provider] = []
+    private var removals: [Removal] = []
     private var sleepObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
+
+    /// A removed service as it was at that moment.
+    private struct Removal {
+        var provider: Provider
+        let snapshot: ProviderSnapshot?
+        let parsedSnapshot: ProviderSnapshot?
+        let status: ComponentStatus?
+        let incidents: [IncidentSnapshot]?
+        let transitionTimes: [Date]?
+        let history: HistoryStore.Entry?
+        let recoveredAt: Date?
+        let recoverySeenAt: Date?
+        let replacedAWSAreas: [Provider]
+    }
 
     let session: URLSession
     let catalogStore: CatalogStore
@@ -289,6 +305,16 @@ class StatusManager {
 
     func stopIgnoringIncident(_ incidentId: String, for providerId: UUID) {
         providersShowing(incidentId, with: providerId).forEach { stopIgnoring(incidentId, in: $0) }
+        if providers.first(where: { $0.id == providerId })?.isAWSArea == true, !AWSServiceKey(incidentId).isInOneArea {
+            stopIgnoringInRemovedAreas(incidentId)
+        }
+    }
+
+    /// After this, Undo of an AWS area brings no ignore of this event back.
+    private func stopIgnoringInRemovedAreas(_ incidentId: String) {
+        for index in removals.indices where removals[index].provider.isAWSArea {
+            removals[index].provider.incidentIgnores.removeAll { $0.id == incidentId }
+        }
     }
 
     /// Records that the user has seen the latest update of each ignored incident
@@ -315,6 +341,7 @@ class StatusManager {
     /// every area, also in one that is polled only after it eased.
     private func stopIgnoringInOtherAreas(_ dropped: [IncidentIgnore], as provider: Provider, on page: ProviderSnapshot) {
         for ignore in dropped where !AWSServiceKey(ignore.id).isInOneArea && page.activeIncidents.contains(where: ignore.matches) {
+            stopIgnoringInRemovedAreas(ignore.id)
             for area in providers where area.isAWSArea && area.id != provider.id && area.incidentIgnores.contains(where: { $0.id == ignore.id }) {
                 updateIgnores(for: area.id) { $0.incidentIgnores.removeAll { $0.id == ignore.id } }
             }
@@ -415,6 +442,87 @@ class StatusManager {
         forgetPolls(of: provider.id)
         saveProviders()
         recalcWorstStatus()
+    }
+
+    // MARK: - Undo a removal
+
+    /// Removed services that Undo can bring back, the newest last. Leaves out
+    /// one that is monitored again, for example because the user added it from
+    /// the catalog. For all of AWS, one of its areas is enough.
+    var undoableRemovals: [Provider] { removals.filter(canUndo).map(\.provider) }
+
+    private func canUndo(_ removal: Removal) -> Bool {
+        !providers.contains {
+            $0.watchesSameFeed(as: removal.provider) || $0.covers(removal.provider) || removal.provider.covers($0)
+        }
+    }
+
+    /// Removes a service at the user's request, and keeps what `undoRemoving` needs.
+    func removeForUndo(_ provider: Provider) {
+        let id = provider.id
+        guard let current = providers.first(where: { $0.id == id }) else { return }
+        // An earlier removal of this service would show it twice.
+        removals.removeAll { !canUndo($0) }
+        removals.append(Removal(
+            provider: current,
+            snapshot: snapshots.first { $0.id == id },
+            parsedSnapshot: parsedSnapshots[id],
+            status: previousStatuses[id],
+            incidents: previousIncidents[id],
+            transitionTimes: transitionTimes[id],
+            history: historyStore.entry(for: id),
+            recoveredAt: recovery.recoveredAt[id],
+            recoverySeenAt: recovery.recoverySeenAt[id],
+            replacedAWSAreas: replacedAWSAreas
+        ))
+        removeProvider(current)
+        logger.info("Removed provider: \(current.name)")
+        AccessibilityNotification.Announcement("Removed \(current.name)").post()
+    }
+
+    /// Brings a service back with its settings. It keeps its last status, so a
+    /// change while it was away still notifies.
+    func undoRemoving(_ id: UUID) {
+        guard let index = removals.firstIndex(where: { $0.provider.id == id }), canUndo(removals[index]) else { return }
+        let removal = removals.remove(at: index)
+        // A check that was running at the removal can have failed since.
+        forgetPolls(of: id)
+        guard addProvider(removal.provider), let current = providers.first(where: { $0.id == id }) else { return }
+        if current.awsScope == .everywhere { replacedAWSAreas = removal.replacedAWSAreas }
+        // The catalog can move a service to another feed in the meantime.
+        guard current.pollsSameFeed(as: removal.provider) else { return }
+        if let snapshot = removal.snapshot { snapshots.append(snapshot) }
+        parsedSnapshots[id] = removal.parsedSnapshot
+        previousStatuses[id] = removal.status
+        previousIncidents[id] = removal.incidents
+        transitionTimes[id] = removal.transitionTimes
+        if let history = removal.history { historyStore.restore(history, for: current) }
+        recovery.restore(for: id, recovered: removal.recoveredAt, seen: removal.recoverySeenAt)
+        if current.isAWSArea {
+            // What the user chose for an AWS event in another area since holds here too.
+            let others = providers.filter { $0.isAWSArea && $0.id != id }
+            updateIgnores(for: id) { provider in
+                for area in others {
+                    let ignores = area.incidentIgnores.filter { !AWSServiceKey($0.id).isInOneArea }
+                    provider.incidentIgnores.removeAll { old in ignores.contains { $0.id == old.id } }
+                    provider.incidentIgnores += ignores
+                    provider.countedQuietIncidents += area.countedQuietIncidents.filter { new in
+                        !AWSServiceKey(new.id).isInOneArea && !provider.countedQuietIncidents.contains { $0.id == new.id }
+                    }
+                }
+            }
+        }
+        recalcWorstStatus()
+    }
+
+    func forgetRemovals() { removals = [] }
+
+    /// Called when the panel closes. A custom service can still be brought back
+    /// in Settings, because its URL is saved nowhere else.
+    func forgetCatalogRemovals() { removals.removeAll { isInCatalog($0.provider) } }
+
+    func isInCatalog(_ provider: Provider) -> Bool {
+        catalogStore.catalog.entries.contains { $0.id == provider.catalogEntryId }
     }
 
     // MARK: - Polling

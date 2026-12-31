@@ -42,6 +42,21 @@ final class HistoryStore {
         currentAt[provider.id] = now
     }
 
+    /// History that was read, so that Undo can put back what a removal drops.
+    struct Entry {
+        fileprivate let intervals: [IncidentInterval]
+        fileprivate let currentAt: Date
+    }
+
+    func entry(for id: UUID) -> Entry? {
+        guard let intervals = intervals[id], let currentAt = currentAt[id] else { return nil }
+        return Entry(intervals: intervals, currentAt: currentAt)
+    }
+
+    func restore(_ entry: Entry, for provider: Provider) {
+        record(entry.intervals, for: provider, now: entry.currentAt)
+    }
+
     func remove(_ id: UUID) {
         intervals.removeValue(forKey: id)
         attemptedAt.removeValue(forKey: id)

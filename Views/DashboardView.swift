@@ -28,12 +28,13 @@ struct DashboardView: View {
     @State private var selectedProviderId: UUID?
     @State private var searchText = ""
     @State private var showIssuesOnly = false
-    @State private var pendingRemoval: Provider?
     /// The catalog rows as they were before the first add. They stay in place
     /// until the text changes or the panel closes, so that the next click can't
     /// land on another service.
     @State private var heldMatches: [CatalogEntry]?
     @State private var motion = PanelMotion()
+    /// The services removed since the panel opened.
+    @State private var removedIds: Set<UUID> = []
     @AppStorage("dashboardSort") private var sortOrder: DashboardSort = .severity
 
     /// Most catalog matches to list while filtering; enough to find a service
@@ -88,7 +89,7 @@ struct DashboardView: View {
         return (Array(entries), covering)
     }
 
-    private var isListShown: Bool { motion.isPanelOpen && selectedProviderId == nil }
+    private var isListShown: Bool { motion.isPanelOpen && selectedSnapshot == nil }
 
     /// With only issues listed, a new one has no earlier place to move from.
     private var rowsWait: Bool { isListShown && !showIssuesOnly && sortOrder == .severity }
@@ -150,16 +151,16 @@ struct DashboardView: View {
         }
         .frame(width: 420, height: 520)
         .background(Color(nsColor: .windowBackgroundColor))
-        .onDisappear { pendingRemoval = nil }
         .onChange(of: query) { heldMatches = nil }
-        .onChange(of: manager.providers.isEmpty) { _, isEmpty in
-            if isEmpty { pendingRemoval = nil }
-        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
             if note.object is FloatingPanel {
-                pendingRemoval = nil
+                removedIds = []
                 heldMatches = nil
                 motion.isPanelOpen = false
+                // An open Settings window still offers Undo.
+                if !NSApp.windows.contains(where: { $0.identifier == .settings && ($0.isVisible || $0.isMiniaturized) }) {
+                    manager.forgetCatalogRemovals()
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
@@ -214,12 +215,14 @@ struct DashboardView: View {
             // Onboarding has its own bottom bar.
             if !(manager.providers.isEmpty && query.isEmpty) {
                 Divider()
-
-                if let provider = pendingRemoval {
-                    removalBar(for: provider)
-                } else {
-                    footer
+                footer
+            } else if let provider = lastRemoved {
+                Divider()
+                HStack(spacing: 6) {
+                    Spacer()
+                    undoRemoval(of: provider)
                 }
+                .modifier(FooterBar())
             }
         }
     }
@@ -332,9 +335,12 @@ struct DashboardView: View {
         HStack(spacing: 6) {
             if let summary = manager.statusSummary {
                 summaryLine(summary)
+                    .layoutPriority(1)
             }
             Spacer()
-            if let lastUpdate = manager.snapshots.compactMap(\.lastUpdated).max() {
+            if let provider = lastRemoved {
+                undoRemoval(of: provider)
+            } else if let lastUpdate = manager.snapshots.compactMap(\.lastUpdated).max() {
                 // Minute-resolution label (no seconds counter — the ticking
                 // display was distracting). TimelineView re-renders every
                 // 30s so the label stays fresh even if no poll lands.
@@ -345,8 +351,24 @@ struct DashboardView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .modifier(FooterBar())
+    }
+
+    private var lastRemoved: Provider? { manager.undoableRemovals.last { removedIds.contains($0.id) } }
+
+    @ViewBuilder
+    private func undoRemoval(of provider: Provider) -> some View {
+        Text("Removed \(provider.name)")
+            .font(.caption)
+            .lineLimit(1)
+            .help(provider.name)
+        Button("Undo") {
+            // The one removed before it takes this button's place.
+            if !NSEvent.isRepeatedClick { manager.undoRemoving(provider.id) }
+        }
+        .controlSize(.small)
+        .layoutPriority(1)
+        .accessibilityLabel("Undo removing \(provider.name)")
     }
 
     @ViewBuilder
@@ -385,29 +407,6 @@ struct DashboardView: View {
         case .muted, .dot(.operational): return .secondaryText
         case .dot(let status): return status.textColor
         }
-    }
-
-    private func removalBar(for provider: Provider) -> some View {
-        HStack(spacing: 8) {
-            Text("Remove \(provider.name)?")
-                .font(.caption)
-                .lineLimit(1)
-            Spacer()
-            Button("Cancel") { pendingRemoval = nil }
-                .controlSize(.small)
-                .keyboardShortcut(.cancelAction)
-            Button("Remove", role: .destructive) {
-                logger.info("Removed from dashboard: \(provider.name)")
-                if selectedProviderId == provider.id { selectedProviderId = nil }
-                manager.removeProvider(provider)
-                pendingRemoval = nil
-            }
-            .controlSize(.small)
-            .buttonStyle(.borderedProminent)
-            .tint(Color(red: 0.73, green: 0.11, blue: 0.11)) // #B91C1C: white label stays 6.5:1 in both modes
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
     }
 
     // MARK: - Service List
@@ -464,7 +463,9 @@ struct DashboardView: View {
                                 if let p = provider { manager.toggleMute(for: p) }
                             },
                             onRemove: {
-                                pendingRemoval = provider
+                                guard let provider else { return }
+                                manager.removeForUndo(provider)
+                                removedIds.insert(provider.id)
                             },
                             onClearRecovery: {
                                 manager.clearRecovery(for: snapshot.id)
@@ -840,6 +841,27 @@ struct OnboardingPicker: View {
     }
 }
 
+// MARK: - Footer Bar
+
+/// A fixed height, so the list doesn't move when Undo appears.
+private struct FooterBar: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 16)
+            .frame(height: 29)
+    }
+}
+
+extension NSEvent {
+    /// True for the second click of a double-click, which would reverse the first
+    /// where one button replaces another.
+    /// The last event can be an old one, because VoiceOver presses without any.
+    static var isRepeatedClick: Bool {
+        guard let event = NSApp.currentEvent, event.type == .leftMouseUp, event.clickCount > 1 else { return false }
+        return ProcessInfo.processInfo.systemUptime - event.timestamp < doubleClickInterval
+    }
+}
+
 // MARK: - Section Header
 
 struct SectionHeader: View {
@@ -956,7 +978,7 @@ struct CatalogAddRow: View {
             if isAvailable {
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture { if !isDoubleClick { onAdd() } }
+                    .onTapGesture { if !NSEvent.isRepeatedClick { onAdd() } }
                     .accessibilityHidden(true)
             }
         }
@@ -1005,7 +1027,7 @@ struct CatalogAddRow: View {
             EmptyView()
         } else {
             Button {
-                guard !isDoubleClick else { return }
+                guard !NSEvent.isRepeatedClick else { return }
                 if isAvailable { onAdd() } else { onUndo() }
             } label: {
                 Group {
@@ -1016,13 +1038,6 @@ struct CatalogAddRow: View {
             .controlSize(.small)
             .buttonStyle(.bordered)
         }
-    }
-
-    /// True for the second click of a double-click, which would reverse the first.
-    /// The last event can be an old one, because VoiceOver presses without any.
-    private var isDoubleClick: Bool {
-        guard let event = NSApp.currentEvent, event.type == .leftMouseUp, event.clickCount > 1 else { return false }
-        return ProcessInfo.processInfo.systemUptime - event.timestamp < NSEvent.doubleClickInterval
     }
 
     private var accessibilityHint: String {
@@ -1260,7 +1275,7 @@ struct ProviderRowView: View {
             Button(role: .destructive) {
                 onRemove?()
             } label: {
-                Label("Remove \(snapshot.name)…", systemImage: "trash")
+                Label("Remove \(snapshot.name)", systemImage: "trash")
             }
             #if DEBUG
             Divider()

@@ -96,12 +96,15 @@
 		A99000000000000000000012 /* SlackStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000011 /* SlackStatus.swift */; };
 		A99000000000000000000022 /* ChecklyStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000021 /* ChecklyStatus.swift */; };
 		A99000000000000000000032 /* StatusIO.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000031 /* StatusIO.swift */; };
+		A99000000000000000000042 /* LivckStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000041 /* LivckStatus.swift */; };
 		A99000000000000000000013 /* SlackStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000011 /* SlackStatus.swift */; };
 		A99000000000000000000023 /* ChecklyStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000021 /* ChecklyStatus.swift */; };
 		A99000000000000000000033 /* StatusIO.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000031 /* StatusIO.swift */; };
+		A99000000000000000000043 /* LivckStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000041 /* LivckStatus.swift */; };
 		A99000000000000000000015 /* SlackStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000014 /* SlackStatusTests.swift */; };
 		A99000000000000000000025 /* ChecklyStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000024 /* ChecklyStatusTests.swift */; };
 		A99000000000000000000035 /* StatusIOTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000034 /* StatusIOTests.swift */; };
+		A99000000000000000000045 /* LivckStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99000000000000000000044 /* LivckStatusTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -193,9 +196,11 @@
 		A99000000000000000000011 /* SlackStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlackStatus.swift; sourceTree = "<group>"; };
 		A99000000000000000000021 /* ChecklyStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChecklyStatus.swift; sourceTree = "<group>"; };
 		A99000000000000000000031 /* StatusIO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusIO.swift; sourceTree = "<group>"; };
+		A99000000000000000000041 /* LivckStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivckStatus.swift; sourceTree = "<group>"; };
 		A99000000000000000000014 /* SlackStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlackStatusTests.swift; sourceTree = "<group>"; };
 		A99000000000000000000024 /* ChecklyStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChecklyStatusTests.swift; sourceTree = "<group>"; };
 		A99000000000000000000034 /* StatusIOTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusIOTests.swift; sourceTree = "<group>"; };
+		A99000000000000000000044 /* LivckStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivckStatusTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -297,6 +302,7 @@
 				A99000000000000000000011 /* SlackStatus.swift */,
 				A99000000000000000000021 /* ChecklyStatus.swift */,
 				A99000000000000000000031 /* StatusIO.swift */,
+				A99000000000000000000041 /* LivckStatus.swift */,
 				8673B2732F884C760063B14E /* NotificationService.swift */,
 				8673B2742F884C760063B14E /* RSSParser.swift */,
 				8673B2752F884C760063B14E /* StatusManager.swift */,
@@ -345,6 +351,7 @@
 				A99000000000000000000014 /* SlackStatusTests.swift */,
 				A99000000000000000000024 /* ChecklyStatusTests.swift */,
 				A99000000000000000000034 /* StatusIOTests.swift */,
+				A99000000000000000000044 /* LivckStatusTests.swift */,
 				BB00000100000002000CATTF /* CatalogTests.swift */,
 				BB00000100000004000CODTF /* CodableTests.swift */,
 				BB00000100000006000CMPTF /* ComponentStatusTests.swift */,
@@ -562,6 +569,7 @@
 				A99000000000000000000013 /* SlackStatus.swift in Sources */,
 				A99000000000000000000023 /* ChecklyStatus.swift in Sources */,
 				A99000000000000000000033 /* StatusIO.swift in Sources */,
+				A99000000000000000000043 /* LivckStatus.swift in Sources */,
 				4C1842AAB7D45C745B187946 /* NotificationService.swift in Sources */,
 				FB7595698A5566C458096EBA /* DashboardView.swift in Sources */,
 				4DFDBC95E95C007BE71028AC /* SettingsView.swift in Sources */,
@@ -596,6 +604,7 @@
 				A99000000000000000000012 /* SlackStatus.swift in Sources */,
 				A99000000000000000000022 /* ChecklyStatus.swift in Sources */,
 				A99000000000000000000032 /* StatusIO.swift in Sources */,
+				A99000000000000000000042 /* LivckStatus.swift in Sources */,
 				8673B27C2F884C760063B14E /* NotificationService.swift in Sources */,
 				8673B27D2F884C760063B14E /* DashboardView.swift in Sources */,
 				8673B27E2F884C760063B14E /* SettingsView.swift in Sources */,
@@ -631,6 +640,7 @@
 				A99000000000000000000015 /* SlackStatusTests.swift in Sources */,
 				A99000000000000000000025 /* ChecklyStatusTests.swift in Sources */,
 				A99000000000000000000035 /* StatusIOTests.swift in Sources */,
+				A99000000000000000000045 /* LivckStatusTests.swift in Sources */,
 				BB00000100000001000CATTF /* CatalogTests.swift in Sources */,
 				BB00000100000003000CODTF /* CodableTests.swift in Sources */,
 				BB00000100000005000CMPTF /* ComponentStatusTests.swift in Sources */,

@@ -63,6 +63,7 @@ def try_url(url, ctx):
          SAP for Me), so both shapes are fingerprinted here.
       3. {url}/summary.json — Instatus
       4. {url}/api/v1/summary.json — Checkly
+      5. {url}/status.json — LIVCK. StatusCast pages answer there too, with another shape
 
     Returns (json_data, platform, type) or (None, None, None).
     """
@@ -90,6 +91,10 @@ def try_url(url, ctx):
         page = j.get("page") if isinstance(j, dict) else None
         if isinstance(page, dict) and isinstance(page.get("status"), str):
             return j, ptype, ptype
+
+    j = fetch_json(url.rstrip("/") + "/status.json", ctx)
+    if isinstance(j, dict) and isinstance(j.get("status"), dict) and "notices" in j and isinstance(j.get("components"), list):
+        return j, "livck", "livck"
 
     return None, None, None
 

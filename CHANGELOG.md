@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.0](https://github.com/moollaza/nazar/compare/v1.8.0...v1.9.0) (2027-01-02)
+
+
+### Features
+
+* **app:** read LIVCK status pages, and fix united hoster ([#180](https://github.com/moollaza/nazar/issues/180)) ([b0eba28](https://github.com/moollaza/nazar/commit/b0eba2854a43b17cd85de2ddba9c4fb24889da98))
+
 ## [1.8.0](https://github.com/moollaza/nazar/compare/v1.7.0...v1.8.0) (2026-12-31)
 
 

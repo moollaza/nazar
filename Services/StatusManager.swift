@@ -733,6 +733,14 @@ class StatusManager {
                     logger.error("Checkly schema mismatch for \(provider.name): \(String(describing: error))")
                     updateSnapshot(for: provider, error: .formatNotRecognized)
                 }
+            case .livck:
+                do {
+                    let snapshot = try LivckStatus.snapshot(from: data, provider: provider, now: now())
+                    applySnapshot(snapshot, for: provider)
+                } catch {
+                    logger.error("LIVCK schema mismatch for \(provider.name): \(String(describing: error))")
+                    updateSnapshot(for: provider, error: .formatNotRecognized)
+                }
             case .rss, .aws:
                 do {
                     try parseRSS(data: data, provider: provider)
@@ -790,7 +798,7 @@ class StatusManager {
     // MARK: - Incident history
 
     /// The last 28 days for `id`, or nil when its status page publishes no
-    /// history Nazar can read (most RSS feeds, Instatus, Checkly, Status.io) or none has loaded yet.
+    /// history Nazar can read (most RSS feeds, Instatus, Checkly, LIVCK, Status.io) or none has loaded yet.
     func history(for id: UUID) -> ServiceHistory? {
         let live = snapshots.first { $0.id == id && $0.error == nil }
         return historyStore.history(for: id, current: live.flatMap { HistorySeverity(componentStatus: $0.overallStatus) }, now: now())

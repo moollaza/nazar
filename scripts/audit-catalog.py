@@ -99,6 +99,9 @@ SLACK_HISTORY = "https://slack-status.com/api/v2.0.0/history"
 AWS_FEED = "https://status.aws.amazon.com/rss/all.rss"
 AWS_SERVICES = "https://servicedata-us-east-1-prod.s3.amazonaws.com/services.json"
 AWS_CURRENT_EVENTS = "https://health.aws.amazon.com/public/currentevents"
+LIVCK_STATUSES = {"operational", "degraded", "partial_outage", "major_outage", "under_maintenance", "unknown"}
+LIVCK_SEVERITIES = ("minor", "major", "critical")
+LIVCK_MAINTENANCE = ("scheduled", "in_progress", "completed", "cancelled")
 AWS_AREAS = {"AF", "AP", "EU", "GC", "ME", "NA", "SA"}
 AWS_AREA_BY_PREFIX = {
     "us": "NA", "ca": "NA", "mx": "NA", "eu": "EU", "ap": "AP", "me": "ME", "il": "ME", "sa": "SA", "af": "AF",
@@ -185,6 +188,7 @@ def endpoint(entry):
         "datadog": base + "/config.json",
         "pagerduty": base + "/api/impacted_services",
         "checkly": base + "/api/v1/summary.json",
+        "livck": base + "/status.json",
     }.get(entry["type"], base)
 
 
@@ -265,6 +269,20 @@ def check(entry, ctx, timeout=20):
             if not isinstance(page, dict) or not isinstance(page.get("status"), str):
                 return False, f"Missing page.status in {entry['type']} JSON", KIND_MALFORMED
             return True, f"status={page['status']}", None
+
+        if entry["type"] == "livck":
+            status = j.get("status")
+            if not isinstance(status, dict) or not isinstance(j.get("components"), list):
+                return False, "Missing status or components in LIVCK JSON", KIND_MALFORMED
+            # The app shows a value it does not know as Unknown.
+            unknown = {status.get("indicator"), *(c.get("status") for c in j["components"])} - LIVCK_STATUSES
+            if unknown:
+                return False, f"New LIVCK status: {', '.join(sorted(map(str, unknown)))}", KIND_MALFORMED
+            for key, field, known in (("incidents", "severity", LIVCK_SEVERITIES), ("maintenances", "status", LIVCK_MAINTENANCE)):
+                for event in j.get(key) or []:
+                    if not isinstance(event, dict) or not isinstance(event.get("id"), str) or event.get(field) not in known:
+                        return False, f"LIVCK {key} have a new shape", KIND_MALFORMED
+            return True, f"status={status['indicator']} components={len(j['components'])}", None
 
         if entry["type"] == "statusio":
             result = j.get("result")

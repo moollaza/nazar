@@ -305,7 +305,7 @@ struct Provider: Identifiable, Codable, Equatable {
         case .slack: return SlackStatus.isStatusPage(baseURL)
         case .statusio: return pageId.flatMap(StatusIO.statusURL(pageId:)) != nil
         case .aws: return awsScope != nil
-        case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly: return true
+        case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly, .livck: return true
         }
     }
 
@@ -326,6 +326,8 @@ struct Provider: Identifiable, Codable, Equatable {
             return URL(string: "\(baseURL)/api/impacted_services")
         case .checkly:
             return URL(string: "\(baseURL)/api/v1/summary.json")
+        case .livck:
+            return URL(string: "\(baseURL)/status.json")
         case .apple:
             return AppleSystemStatus.feedURL(for: baseURL)
         case .slack:
@@ -346,7 +348,7 @@ struct Provider: Identifiable, Codable, Equatable {
         case .statuspage: return .statuspage(url.appendingPathComponent("api/v2/incidents.json"), componentIds: componentIds)
         case .slack: return .slack
         case .rss where url.host == "status.cloud.google.com": return .googleCloud(productIds: componentIds)
-        case .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly, .apple, .statusio, .aws: return nil
+        case .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly, .livck, .apple, .statusio, .aws: return nil
         }
     }
 
@@ -372,6 +374,7 @@ enum ProviderType: String, Codable, CaseIterable {
     case datadog      // Datadog status page JSON (config.json)
     case pagerduty    // PagerDuty status page JSON (/api/impacted_services and siblings)
     case checkly      // Checkly status page JSON (/api/v1/summary.json and components.json)
+    case livck        // LIVCK status page JSON (/status.json)
     case rss          // Generic RSS/Atom feed
     case apple        // Apple System Status JSON feeds (fixed endpoints)
     case slack        // Slack status API (fixed endpoint)
@@ -382,7 +385,7 @@ enum ProviderType: String, Codable, CaseIterable {
     /// doesn't say its API id, so users cannot point one at a custom URL.
     var acceptsCustomURL: Bool {
         switch self {
-        case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly: return true
+        case .statuspage, .rss, .betterstack, .instatus, .datadog, .pagerduty, .checkly, .livck: return true
         case .apple, .slack, .statusio, .aws: return false
         }
     }
@@ -396,6 +399,7 @@ enum ProviderType: String, Codable, CaseIterable {
         case .datadog: return "Datadog"
         case .pagerduty: return "PagerDuty"
         case .checkly: return "Checkly"
+        case .livck: return "LIVCK"
         case .rss: return "RSS or Atom feed"
         case .apple: return "Apple System Status"
         case .slack: return "Slack"

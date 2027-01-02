@@ -487,7 +487,7 @@
   {"id": "uk2", "name": "UK2", "base_url": "https://status.uk2.net", "type": "betterstack", "category": "Cloud & Hosting", "platform": "betterstack"},
   {"id": "ultradns", "name": "UltraDNS", "base_url": "https://status.ultradns.com", "type": "statusio", "category": "Cloud & Hosting", "platform": "statusio", "page_id": "5f80d63ea1c48e04c1dfa100"},
   {"id": "umbrellar-service", "name": "Umbrellar", "base_url": "https://status.umbrellar.co.nz", "type": "statuspage", "category": "Cloud & Hosting", "platform": "incident.io"},
-  {"id": "united-hoster-gmbh", "name": "united hoster", "base_url": "https://status.united-hoster.de", "type": "statuspage", "category": "Cloud & Hosting", "platform": "atlassian"},
+  {"id": "united-hoster-gmbh", "name": "united hoster", "base_url": "https://status.united-hoster.de", "type": "livck", "category": "Cloud & Hosting", "platform": "livck"},
   {"id": "upcloud", "name": "UpCloud", "base_url": "https://status.upcloud.com", "type": "statuspage", "category": "Cloud & Hosting", "platform": "atlassian"},
   {"id": "vercel", "name": "Vercel", "base_url": "https://www.vercel-status.com", "type": "statuspage", "category": "Cloud & Hosting", "platform": "atlassian"},
   {"id": "victoriametrics-cloud", "name": "VictoriaMetrics Cloud", "base_url": "https://status.victoriametrics.com", "type": "statuspage", "category": "Cloud & Hosting", "platform": "incident.io"},
